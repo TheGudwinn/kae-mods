@@ -257,7 +257,7 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
       return r(undefined);
     }
     case "check_mod_updates":
-      return r({ updates: [{ mod_id: 7, name: "Old Ability Icons Restored", installed_version: "1.2", latest_version: "1.3", file_name: "old_icons_v13.zip" }], checked: 2, failed: 0, offline: false });
+      return r({ updates: [{ mod_id: 7, name: "Old Ability Icons Restored", installed_version: "1.2", latest_version: "1.3", file_name: "old_icons_v13.zip", newest_file_id: "1", choices: [] }], checked: 2, failed: 0, offline: false });
     case "update_mod":
       return r({ name: "Old Ability Icons Restored", slot: 2, overlaps: [] });
     case "list_queue":

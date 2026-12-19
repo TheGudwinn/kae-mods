@@ -22,6 +22,7 @@ import {
   type UpdateInfo,
   type UpdateReport,
 } from "./lib/api";
+import { skipUpdate, withoutSkipped } from "./lib/skipped";
 import { formatBytes, humanizeError } from "./lib/format";
 import { useCompat } from "./lib/compat";
 import { findSuspects, patchAcked } from "./lib/patch";
@@ -42,6 +43,7 @@ import gameMark from "./assets/deadlock/mark.webp";
 import Catalog from "./features/store/Catalog";
 import ModDrawer from "./features/store/ModDrawer";
 import Library from "./features/library/Library";
+import Community from "./features/community/Community";
 import Profiles from "./features/profiles/Profiles";
 import Loadouts from "./features/loadouts/Loadouts";
 import Settings from "./features/settings/Settings";
@@ -53,7 +55,7 @@ import Minecraft, { type McPage } from "./features/minecraft/Minecraft";
 const Skins = lazy(() => import("./features/skins/Skins")); // pulls in the 3D engine, so it loads on first visit
 
 type GameId = "deadlock" | "minecraft";
-type View = "home" | "catalog" | "library" | "profiles" | "loadouts" | "downloads" | "performance" | "fixes" | "skins" | "settings";
+type View = "home" | "catalog" | "library" | "profiles" | "loadouts" | "community" | "downloads" | "performance" | "fixes" | "skins" | "settings";
 
 export default function App() {
   const { t } = useTranslation();
@@ -257,7 +259,7 @@ export default function App() {
   const checkMods = useCallback(async (manual: boolean) => {
     setCheckingMods(true);
     try {
-      setModReport(await call<UpdateReport>("check_mod_updates"));
+      setModReport(withoutSkipped(await call<UpdateReport>("check_mod_updates")));
     } catch (e) {
       if (manual) setActivity({ kind: "error", text: humanizeError(t, e) });
     } finally {
@@ -273,8 +275,8 @@ export default function App() {
     }
   }, [installed, checkMods]);
 
-  /** Mods of other managers: the mod page has several files, so the person picks which one to update to. */
-  const [pick, setPick] = useState<{ remoteId: string; name: string; files: ModFile[] } | null>(null);
+  /** The mod page offers several files (or a new one that may be just a variant): the person picks. `modId` is set for this manager's mods. */
+  const [pick, setPick] = useState<{ remoteId: string; modId?: number; name: string; files: ModFile[] } | null>(null);
 
   async function updateForeign(remoteId: string, name: string, fileId?: string) {
     setPick(null);
@@ -316,6 +318,7 @@ export default function App() {
     let done = 0;
     const failed: string[] = [];
     const needChoice: string[] = [];
+    const updated: number[] = [];
     const say = (name: string) => setActivity({ kind: "progress", text: t("library.bulkUpdating", { name, n: done + failed.length + needChoice.length + 1, total }), pct: null });
     setBusy(true);
     try {
@@ -325,8 +328,9 @@ export default function App() {
         try {
           await call("update_mod", { id });
           done++;
-        } catch {
-          failed.push(name);
+          updated.push(id);
+        } catch (e) {
+          (String(e).includes("choose_file") ? needChoice : failed).push(name);
         }
       }
       for (const m of foreignMods) {
@@ -350,12 +354,18 @@ export default function App() {
     setHistoryKey((k) => k + 1);
     const sub = [needChoice.length > 0 && t("library.bulkUpdateChoice", { list: needChoice.join(", ") }), failed.length > 0 && t("library.bulkUpdateFailed", { list: failed.join(", ") })].filter(Boolean).join(" ");
     setActivity({ kind: done > 0 ? "ok" : "error", text: t("library.bulkUpdated", { count: done }), sub: sub || undefined });
-    setModReport((r) => (r ? { ...r, updates: r.updates.filter((u) => !ownIds.includes(u.mod_id)) } : r));
+    setModReport((r) => (r ? { ...r, updates: r.updates.filter((u) => !updated.includes(u.mod_id)) } : r));
     markChanged();
   }
 
-  async function updateMod(id: number) {
+  async function updateMod(id: number, fileId?: string) {
+    setPick(null);
     const name = installed?.find((m) => m.id === id)?.name ?? "";
+    const offer = modReport?.updates.find((u) => u.mod_id === id);
+    if (!fileId && offer && offer.choices.length > 0) {
+      setPick({ remoteId: "", modId: id, name, files: offer.choices });
+      return;
+    }
     setActivity({ kind: "progress", text: t("activity.downloading", { name }), pct: null });
     const unlisten = isTauri
       ? await listen<ProgressEvent>("install-progress", (ev) => {
@@ -364,7 +374,7 @@ export default function App() {
           else setActivity({ kind: "progress", text: t("activity.downloading", { name }), pct: p.total ? Math.round((p.downloaded / p.total) * 100) : null });
         })
       : () => {};
-    const res = await run(() => call<InstallResult>("update_mod", { id }));
+    const res = await run(() => call<InstallResult>("update_mod", { id, fileId: fileId ?? null }));
     unlisten();
     setHistoryKey((k) => k + 1);
     if (res) {
@@ -650,7 +660,7 @@ export default function App() {
   const patchBadge = patchAcked(patchBuild) ? 0 : findSuspects(installed, contents, patchBuild, modReport).filter((x) => x.risk !== "low").length;
   const order: View[] = ["home", "catalog", "library", "profiles", "skins", "settings"];
   // pages that live under another rail item: profiles under the library, performance under diagnostics
-  const railOf = (v: View): View | null => (v === "performance" || v === "fixes" ? "settings" : v === "loadouts" ? "profiles" : v === "downloads" ? null : v);
+  const railOf = (v: View): View | null => (v === "performance" || v === "fixes" ? "settings" : v === "loadouts" || v === "community" ? "profiles" : v === "downloads" ? null : v);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
@@ -680,7 +690,7 @@ export default function App() {
   );
   // settings, the checks and the performance page share one rail item; builds and profiles share another
   const diagTabs = tabBar(["settings", "fixes", "performance"], (id) => (id === "settings" ? t("nav.settings") : t(`diag.${id}`)), t("nav.settings"));
-  const buildTabs = tabBar(["profiles", "loadouts"], (id) => t(`nav.${id}`), t("nav.profilesAll"));
+  const buildTabs = tabBar(["profiles", "community", "loadouts"], (id) => t(`nav.${id}`), t("nav.profilesAll"));
   const navName = (id: View) => (id === "profiles" ? t("nav.profilesAll") : t(`nav.${id}`));
   const hint = (id: View) => `${navName(id)}  ·  Alt+${order.indexOf(id) + 1}`;
   const activeProfile = profiles?.find((x) => x.active);
@@ -908,6 +918,11 @@ export default function App() {
             }}
           />
           </>
+        ) : view === "community" ? (
+          <>
+          {buildTabs}
+          <Community builds={profiles} onInstalled={() => void refresh()} />
+          </>
         ) : view === "loadouts" ? (
           <>
           {buildTabs}
@@ -978,17 +993,30 @@ export default function App() {
           <div className="modal-wrap" onClick={() => setPick(null)}>
             <section className="pick" role="dialog" aria-modal="true" aria-label={pick.name} onClick={(e) => e.stopPropagation()}>
               <h2 className="pick-title">{t("library.pickTitle", { name: pick.name })}</h2>
-              <p className="note">{t("library.pickText")}</p>
+              <p className="note">{t(pick.modId != null ? "library.pickOwnText" : "library.pickText")}</p>
               <ul className="pick-list">
                 {pick.files.map((f) => (
                   <li key={f.id}>
-                    <button className="btn" onClick={() => void updateForeign(pick.remoteId, pick.name, f.id)}>
+                    <button className="btn" onClick={() => void (pick.modId != null ? updateMod(pick.modId, f.id) : updateForeign(pick.remoteId, pick.name, f.id))}>
                       <span className="pick-name">{f.name}</span>
                       <span className="pick-size">{formatBytes(f.size)}</span>
                     </button>
                   </li>
                 ))}
               </ul>
+              {pick.modId != null && (
+                <button
+                  className="btn btn-quiet"
+                  onClick={() => {
+                    const offer = modReport?.updates.find((u) => u.mod_id === pick.modId);
+                    if (offer) skipUpdate(offer);
+                    setModReport((r) => (r ? { ...r, updates: r.updates.filter((u) => u.mod_id !== pick.modId) } : r));
+                    setPick(null);
+                  }}
+                >
+                  {t("library.pickKeep")}
+                </button>
+              )}
               <button className="btn btn-quiet" onClick={() => setPick(null)}>
                 {t("library.cancel")}
               </button>

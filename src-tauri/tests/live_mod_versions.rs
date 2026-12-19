@@ -17,10 +17,9 @@ async fn the_file_we_just_installed_is_never_reported_as_an_update() {
         let Some(file) = d.files.iter().find(|f| installable(&f.name)) else { continue };
         let installed = InstalledFile { file_id: &file.id, version: d.summary.version.as_deref(), md5: file.md5.as_deref() };
         let hit = find_update(&installed, d.summary.version.as_deref(), &d.files, installable);
-        println!("{:<45} files={} installed={} -> {:?}", m.name, d.files.len(), file.id, hit.map(|f| f.id.clone()));
-        // Installing the first installable file and checking right away must say "up to date"
-        // unless the page lists a newer sibling AND a version we could not have seen (impossible here).
-        assert!(hit.is_none(), "false positive for {}", m.name);
+        println!("{:<45} files={} installed={} -> {:?}", m.name, d.files.len(), file.id, hit.as_ref().map(|u| u.files.iter().map(|f| &f.id).collect::<Vec<_>>()));
+        // Right after installing nothing may be replaced automatically; a later upload may still be offered.
+        assert!(hit.is_none_or(|u| !u.sure), "false positive for {}", m.name);
 
         // An older file id with an older version must be flagged.
         let old = InstalledFile { file_id: "1", version: Some("0.0.0-old"), md5: None };

@@ -1,6 +1,7 @@
 //! Tauri commands. Thin wrappers: all logic lives in the library modules.
 mod abilities;
 mod capture;
+mod community;
 mod hero_art;
 mod posters;
 mod content;
@@ -16,6 +17,7 @@ mod updates;
 
 pub use abilities::*;
 pub use capture::*;
+pub use community::*;
 pub use hero_art::*;
 pub use posters::*;
 pub use content::*;

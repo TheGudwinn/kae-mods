@@ -3481,3 +3481,37 @@ input.vw-switch[type="checkbox"]:checked::after {
   background: var(--ink-3);
   color: var(--text);
 }
+
+/* ---- Minecraft: compact tab bars, aligned target row ---- */
+.view.mc .tabs,
+.view.mc .seg {
+  width: fit-content;
+  max-width: 100%;
+  align-self: flex-start;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.mc-tabrow { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.mc-tabrow > .tabs, .mc-tabrow > .seg { margin: 0; }
+.mc-tabrow .tab, .mc-tabrow .seg-btn { padding: 0 16px; }
+.mc-target .note { margin: 0; }
+
+/* A label stays readable at every frame of the sliding pill: it is drawn as the difference with what is
+   under it, so it is light over the dark track and dark over the white pill, even half and half. */
+:root[data-theme="graphite"] [data-ind] > :is(.seg-btn, .tab) {
+  color: #a8a8a8;
+  mix-blend-mode: difference;
+  transition: none;
+}
+:root[data-theme="graphite"] [data-ind] > :is([aria-checked="true"], [aria-selected="true"], .is-on, .seg-on, .tab-on) {
+  color: #fff;
+}
+:root[data-theme="graphite"] [data-ind] > :is(.seg-btn, .tab):hover:not([aria-selected="true"], [aria-checked="true"], .tab-on, .seg-on, .is-on) {
+  color: #e8e8e8;
+}
+
+/* ---- switch: in the launcher's black and white, the knob stays visible when on ---- */
+.switch { background: var(--ink-0); border-color: var(--edge-hi); }
+.switch::after { background: var(--muted); }
+.switch[aria-checked="true"] { background: var(--text); border-color: var(--text); }
+.switch[aria-checked="true"]::after { background: var(--ink-0); }

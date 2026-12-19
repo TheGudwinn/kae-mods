@@ -675,16 +675,15 @@ function Detail(p: Common & { inst: Instance; running: boolean; play: (i: Instan
           </button>
         </div>
       )}
-      <div className="tabs" role="tablist">
-        {(["content", "logs", "shots"] as const).map((x) => (
-          <button key={x} role="tab" aria-selected={tab === x} className={`tab ${tab === x ? "tab-on" : ""}`} onClick={() => setTab(x)}>
-            {x === "content" ? `${t("mc.tabs.content")} (${files.length})` : t(`mc.tabs.${x}`)}
-          </button>
-        ))}
-      </div>
-
-      {tab === "content" && (
-        <div className="mc-content">
+      <div className="mc-tabrow">
+        <div className="tabs" role="tablist">
+          {(["content", "logs", "shots"] as const).map((x) => (
+            <button key={x} role="tab" aria-selected={tab === x} className={`tab ${tab === x ? "tab-on" : ""}`} onClick={() => setTab(x)}>
+              {x === "content" ? `${t("mc.tabs.content")} (${files.length})` : t(`mc.tabs.${x}`)}
+            </button>
+          ))}
+        </div>
+        {tab === "content" && (
           <div className="seg" role="tablist">
             {SUBS.map((s) => (
               <button key={s} role="tab" aria-selected={sub === s} className={`seg-btn ${sub === s ? "seg-on" : ""}`} onClick={() => setSub(s)}>
@@ -692,6 +691,11 @@ function Detail(p: Common & { inst: Instance; running: boolean; play: (i: Instan
               </button>
             ))}
           </div>
+        )}
+      </div>
+
+      {tab === "content" && (
+        <div className="mc-content">
           {sub !== "world" && (
             <div className="mc-row">
               {sub !== "datapack" && (

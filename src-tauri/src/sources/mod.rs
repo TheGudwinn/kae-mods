@@ -85,6 +85,9 @@ pub struct ModFile {
     pub md5: Option<String>,
     /// The source's own antivirus scan reported "clean".
     pub av_clean: bool,
+    /// Unix time the file was uploaded; 0 in data cached before this was recorded.
+    #[serde(default)]
+    pub added: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

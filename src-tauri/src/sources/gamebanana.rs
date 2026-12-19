@@ -70,6 +70,8 @@ struct WireFile {
     av: Option<String>,
     #[serde(rename = "_bIsArchived", default)]
     archived: bool,
+    #[serde(rename = "_tsDateAdded", default)]
+    added: i64,
 }
 
 /// Index/search records and the ProfilePage share these fields; the extras default to empty.
@@ -164,6 +166,7 @@ fn parse_details(body: &[u8]) -> Result<ModDetails, SourceError> {
             url: f.url.clone(),
             md5: f.md5.clone().filter(|m| m.len() == 32),
             av_clean: f.av.as_deref() == Some("clean"),
+            added: f.added,
         })
         .collect();
     let images = r.media.as_ref().map(|m| m.images.iter().filter_map(image_url).collect()).unwrap_or_default();

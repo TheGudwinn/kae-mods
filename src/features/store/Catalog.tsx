@@ -17,7 +17,7 @@ type Props = {
   onGoSettings: () => void;
 };
 
-const SORTS: Exclude<Sort, "default">[] = ["most_liked", "newest", "latest_modified", "most_viewed"];
+const SORTS: Exclude<Sort, "default">[] = ["newest", "most_liked", "latest_modified", "most_viewed"];
 
 function Heart() {
   return (
@@ -100,7 +100,7 @@ export default function Catalog({ installedIds, onOpen, search, preset, onGoSett
   const [text, setText] = useState(search?.text ?? "");
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<number | null>(null);
-  const [sort, setSort] = useState<Sort>("most_liked");
+  const [sort, setSort] = useState<Sort>("newest");
   const [page, setPage] = useState(1);
   const [cats, setCats] = useState<Category[]>([]);
   const [data, setData] = useState<Page | null>(null);
@@ -202,13 +202,13 @@ export default function Catalog({ installedIds, onOpen, search, preset, onGoSett
 
   const searching = query.length > 0;
   const items = hideInstalled ? acc.filter((m) => !installedIds.has(m.id)) : acc;
-  const dirty = !!text || category !== null || sub !== null || sort !== "most_liked" || hideInstalled;
+  const dirty = !!text || category !== null || sub !== null || sort !== "newest" || hideInstalled;
   const reset = () => {
     setText("");
     setQuery("");
     setCategory(null);
     setSub(null);
-    setSort("most_liked");
+    setSort("newest");
     setHideInstalled(false);
     setPage(1);
   };

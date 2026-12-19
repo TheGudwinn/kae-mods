@@ -60,6 +60,13 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::detect_game,
+            commands::pack_api,
+            commands::pack_draft,
+            commands::pack_install,
+            commands::account_status,
+            commands::account_link,
+            commands::account_poll,
+            commands::account_logout,
             commands::check_game_path,
             commands::search_mods,
             commands::mod_details,

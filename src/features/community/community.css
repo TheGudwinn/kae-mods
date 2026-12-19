@@ -1,0 +1,27 @@
+/* Player builds: the launcher's tiles and pills, only the grids are new. */
+.community { display: flex; flex-direction: column; gap: 16px; }
+.community > * { flex: none; }
+.cm-account { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+.cm-account .note, .community .cm-actions .note { margin: 0; }
+.cm-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.cm-grid, .cm-mods, .cm-comments { list-style: none; margin: 0; padding: 0; }
+.cm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
+.cm-card, .cm-mods button { display: flex; flex-direction: column; gap: 8px; width: 100%; height: 100%; padding: 10px 10px 16px; border: 0; border-radius: var(--r-card); background: var(--ink-1); color: var(--text); text-align: left; }
+.cm-card:hover, .cm-mods button:hover { background: var(--ink-2); }
+.cm-card img, .cm-mods img, .cm-ph { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 20px; display: grid; place-items: center; background: var(--ink-2); color: var(--muted); font-weight: 700; letter-spacing: 0.18em; }
+.cm-body { display: flex; flex-direction: column; gap: 4px; padding: 0 6px; min-width: 0; }
+.cm-card b, .cm-mods b { overflow-wrap: anywhere; }
+.cm-card small, .cm-mods small { color: var(--muted); font-size: 12px; }
+.cm-mods { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
+.cm-mods b, .cm-mods small { padding: 0 6px; }
+.cm-detail { display: flex; flex-direction: column; gap: 14px; }
+.cm-detail > p { margin: 0; }
+.cm-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.cm-text { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 80ch; margin: 0; }
+.cm-sub { margin: 12px 0 0; font-size: 18px; }
+.cm-form { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; max-width: 640px; }
+.cm-form .field { width: 100%; }
+.cm-form .note { margin: 0; }
+textarea.cm-area { height: auto; padding: 14px 20px; border-radius: 22px; resize: vertical; font: inherit; }
+.cm-comments { display: flex; flex-direction: column; gap: 14px; }
+.cm-comments p { margin: 0 0 4px; }

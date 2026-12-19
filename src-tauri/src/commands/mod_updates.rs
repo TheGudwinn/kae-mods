@@ -9,6 +9,7 @@ use crate::library::scan::Overlap;
 use crate::library::store::{self, Meta};
 use crate::library::updates::{find_update, installable, InstalledFile};
 use crate::net::download::Progress;
+use crate::sources::ModFile;
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use tauri::{AppHandle, Emitter, State};
@@ -20,6 +21,10 @@ pub struct ModUpdate {
     pub installed_version: Option<String>,
     pub latest_version: Option<String>,
     pub file_name: String,
+    /// Newest file on the page: what "keep the current one" remembers.
+    pub newest_file_id: String,
+    /// Files to choose from; empty when the update can be installed without asking.
+    pub choices: Vec<ModFile>,
 }
 
 #[derive(Serialize)]
@@ -67,13 +72,16 @@ pub async fn check_mod_updates(state: State<'_, AppState>) -> Result<UpdateRepor
             Ok(d) => {
                 report.offline |= d.cached_at.is_some();
                 let installed = InstalledFile { file_id, version: meta.version.as_deref(), md5: meta.file_md5.as_deref() };
-                if let Some(f) = find_update(&installed, d.summary.version.as_deref(), &d.files, installable) {
+                if let Some(u) = find_update(&installed, d.summary.version.as_deref(), &d.files, installable) {
+                    let newest = u.files.iter().max_by_key(|f| f.id.parse::<u64>().unwrap_or(0)).expect("an update has files");
                     report.updates.push(ModUpdate {
                         mod_id: m.id,
                         name: m.name.clone(),
                         installed_version: meta.version.clone(),
                         latest_version: d.summary.version.clone(),
-                        file_name: f.name.clone(),
+                        file_name: newest.name.clone(),
+                        newest_file_id: newest.id.clone(),
+                        choices: if u.sure { vec![] } else { u.files.iter().map(|f| (*f).clone()).collect() },
                     });
                 }
             }
@@ -84,11 +92,12 @@ pub async fn check_mod_updates(state: State<'_, AppState>) -> Result<UpdateRepor
 }
 
 /// Downloads the newer file and swaps it in as one undoable action. The mod keeps its slot and
-/// its enabled/disabled state.
+/// its enabled/disabled state. Without `file_id` the answer is `choose_file` when there is more than
+/// one sensible file.
 #[tauri::command]
-pub async fn update_mod(app: AppHandle, state: State<'_, AppState>, id: i64) -> Result<UpdateResult, String> {
+pub async fn update_mod(app: AppHandle, state: State<'_, AppState>, id: i64, file_id: Option<String>) -> Result<UpdateResult, String> {
     let name = installed_mods(&state).await.ok().and_then(|v| v.into_iter().find(|m| m.id == id)).map(|m| m.name).unwrap_or_default();
-    let r = update_mod_impl(app, &state, id).await;
+    let r = update_mod_impl(app, &state, id, file_id).await;
     log_update(&state, &name, None, &r);
     r
 }
@@ -103,7 +112,7 @@ fn log_update(state: &AppState, name: &str, file: Option<&str>, r: &Result<Updat
     crate::history::push(&state.app_dir, crate::history::Entry { at: crate::history::now(), kind: "update".into(), name: shown, file: file.map(str::to_string), state: st.into(), detail });
 }
 
-async fn update_mod_impl(app: AppHandle, state: &AppState, id: i64) -> Result<UpdateResult, String> {
+async fn update_mod_impl(app: AppHandle, state: &AppState, id: i64, chosen: Option<String>) -> Result<UpdateResult, String> {
     let _guard = state.busy.lock().await;
     let game = game(&state)?;
     let d = dirs(&state);
@@ -120,7 +129,17 @@ async fn update_mod_impl(app: AppHandle, state: &AppState, id: i64) -> Result<Up
 
     let details = source.get_mod_details(&remote).await.map_err(err)?;
     let installed_file = InstalledFile { file_id: &file_id, version: old_meta.version.as_deref(), md5: old_meta.file_md5.as_deref() };
-    let file = find_update(&installed_file, details.summary.version.as_deref(), &details.files, installable).ok_or("no_update")?.clone();
+    let file = match &chosen {
+        Some(want) => details.files.iter().find(|f| &f.id == want && installable(&f.name)).ok_or("no_update")?,
+        None => {
+            let u = find_update(&installed_file, details.summary.version.as_deref(), &details.files, installable).ok_or("no_update")?;
+            if !u.sure {
+                return Err("choose_file".into());
+            }
+            u.files[0]
+        }
+    }
+    .clone();
 
     let dest = d.downloads.join(format!("{}_{}", file.id, safe_file_name(&file.name)));
     let last = AtomicU64::new(0);

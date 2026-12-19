@@ -43,7 +43,7 @@ export type InstalledMod = {
   game_build: string | null;
   files: InstalledFile[];
 };
-export type ModUpdate = { mod_id: number; name: string; installed_version: string | null; latest_version: string | null; file_name: string };
+export type ModUpdate = { mod_id: number; name: string; installed_version: string | null; latest_version: string | null; file_name: string; newest_file_id: string; choices: ModFile[] };
 export type UpdateReport = { updates: ModUpdate[]; checked: number; failed: number; offline: boolean };
 export type ProfileMod = {
   source: string;

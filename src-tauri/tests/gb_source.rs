@@ -79,7 +79,7 @@ async fn html_block_page_instead_of_json_gives_parse_error() {
 
 fn file_for(srv: &MockServer, body: &[u8], md5: &str) -> ModFile {
     let _ = body;
-    ModFile { id: "1".into(), name: "m.zip".into(), size: body.len() as u64, url: format!("{}/dl/1", srv.uri()), md5: Some(md5.into()), av_clean: true }
+    ModFile { id: "1".into(), name: "m.zip".into(), size: body.len() as u64, url: format!("{}/dl/1", srv.uri()), md5: Some(md5.into()), av_clean: true, added: 0 }
 }
 
 #[tokio::test]
@@ -112,7 +112,7 @@ async fn download_falls_back_to_mirror_when_primary_is_down() {
     let mut cfg = NetConfig { proxy: ProxyConfig { mode: ProxyMode::None, ..Default::default() }, max_retries: 2, backoff_base_ms: 5, backoff_max_ms: 20, ..Default::default() };
     cfg.mirrors.insert("gamebanana".into(), vec![mirror.uri()]);
     let gb = GameBanana::new(Arc::new(NetService::new(cfg).unwrap()));
-    let f = ModFile { id: "1".into(), name: "m.zip".into(), size: 0, url: format!("{}/dl/1", dead.uri()), md5: None, av_clean: true };
+    let f = ModFile { id: "1".into(), name: "m.zip".into(), size: 0, url: format!("{}/dl/1", dead.uri()), md5: None, av_clean: true, added: 0 };
     let dir = tempfile::tempdir().unwrap();
     let dest = dir.path().join("m.zip");
     gb.download(&f, &dest, &AtomicBool::new(false), &|_| {}).await.unwrap();

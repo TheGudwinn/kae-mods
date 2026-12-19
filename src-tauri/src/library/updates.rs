@@ -21,12 +21,26 @@ fn numeric(id: &str) -> Option<u64> {
     id.parse().ok()
 }
 
-/// The file to update to, or `None` when the installed one is still the latest.
+/// What the mod page offers instead of the installed file.
+#[derive(Debug)]
+pub struct Update<'a> {
+    /// Files that can take the installed one's place, never empty.
+    pub files: Vec<&'a ModFile>,
+    /// The only file is safe to install without asking. Otherwise the person chooses: the files may be
+    /// variants (colour, no sound, another language) and picking one for them would change the mod.
+    pub sure: bool,
+}
+
+/// Variants of one release are uploaded together; a file this much later is a new upload.
+const SAME_UPLOAD: i64 = 24 * 60 * 60;
+
+/// What to update to, or `None` when the installed file is still the latest.
 ///
 /// Flagged when:
 /// - the installed file was removed from the mod page (the author replaced it), or
+/// - the installed file id still exists but its MD5 changed (re-uploaded in place), or
 /// - a file with a higher id exists AND the page version differs from the installed version, or
-/// - the installed file id still exists but its MD5 changed (re-uploaded in place).
+/// - a file was uploaded well after the installed one, even with the same version (never automatic).
 ///
 /// A higher id alone is not enough: authors often add an alternative variant next to the main file.
 pub fn find_update<'a>(
@@ -34,26 +48,32 @@ pub fn find_update<'a>(
     remote_version: Option<&str>,
     files: &'a [ModFile],
     installable: impl Fn(&str) -> bool,
-) -> Option<&'a ModFile> {
+) -> Option<Update<'a>> {
     let candidates: Vec<&ModFile> = files.iter().filter(|f| installable(&f.name)).collect();
-    let newest = candidates.iter().copied().max_by_key(|f| numeric(&f.id).unwrap_or(0))?;
-    let current = files.iter().find(|f| f.id == installed.file_id);
+    let choice = |files: Vec<&'a ModFile>| {
+        let sure = files.len() == 1;
+        (!files.is_empty()).then_some(Update { files, sure })
+    };
 
-    match current {
-        None => (newest.id != installed.file_id).then_some(newest),
-        Some(cur) => {
-            let md5_changed = matches!((installed.md5, cur.md5.as_deref()), (Some(a), Some(b)) if !a.eq_ignore_ascii_case(b));
-            if md5_changed && installable(&cur.name) {
-                return Some(cur);
-            }
-            let higher = match (numeric(&newest.id), numeric(&installed.file_id)) {
-                (Some(n), Some(i)) => n > i,
-                _ => newest.id != installed.file_id,
-            };
-            let version_differs = matches!((installed.version, remote_version), (Some(a), Some(b)) if a.trim() != b.trim());
-            (higher && version_differs).then_some(newest)
-        }
+    let Some(cur) = files.iter().find(|f| f.id == installed.file_id) else { return choice(candidates) };
+    let md5_changed = matches!((installed.md5, cur.md5.as_deref()), (Some(a), Some(b)) if !a.eq_ignore_ascii_case(b));
+    if md5_changed && installable(&cur.name) {
+        return choice(vec![cur]);
     }
+    let higher: Vec<&ModFile> = candidates
+        .iter()
+        .copied()
+        .filter(|f| match (numeric(&f.id), numeric(installed.file_id)) {
+            (Some(n), Some(i)) => n > i,
+            _ => f.id != installed.file_id,
+        })
+        .collect();
+    let later: Vec<&ModFile> = higher.iter().copied().filter(|f| f.added > cur.added + SAME_UPLOAD).collect();
+    let version_differs = matches!((installed.version, remote_version), (Some(a), Some(b)) if a.trim() != b.trim());
+    if version_differs {
+        return choice(if later.is_empty() { higher } else { later });
+    }
+    choice(later).map(|u| Update { sure: false, ..u })
 }
 
 #[cfg(test)]
@@ -61,7 +81,7 @@ mod tests {
     use super::*;
 
     fn f(id: &str, name: &str, md5: Option<&str>) -> ModFile {
-        ModFile { id: id.into(), name: name.into(), size: 1, url: String::new(), md5: md5.map(str::to_string), av_clean: true }
+        ModFile { id: id.into(), name: name.into(), size: 1, url: String::new(), md5: md5.map(str::to_string), av_clean: true, added: 0 }
     }
     fn ok(n: &str) -> bool {
         n.ends_with(".zip") || n.ends_with(".vpk") || n.ends_with(".rar") || n.ends_with(".7z")
@@ -79,7 +99,7 @@ mod tests {
     #[test]
     fn replaced_file_is_an_update() {
         let files = [f("200", "a_v2.zip", None)];
-        assert_eq!(find_update(&inst("100", Some("1.0"), None), Some("2.0"), &files, ok).unwrap().id, "200");
+        assert_eq!(find_update(&inst("100", Some("1.0"), None), Some("2.0"), &files, ok).unwrap().files[0].id, "200");
     }
 
     #[test]
@@ -88,7 +108,7 @@ mod tests {
         // Alternative variant added, version unchanged: not an update.
         assert!(find_update(&inst("100", Some("1.0"), None), Some("1.0"), &files, ok).is_none());
         // Same layout but the author bumped the version: update to the newest file.
-        assert_eq!(find_update(&inst("100", Some("1.0"), None), Some("1.1"), &files, ok).unwrap().id, "200");
+        assert_eq!(find_update(&inst("100", Some("1.0"), None), Some("1.1"), &files, ok).unwrap().files[0].id, "200");
         // Unknown versions are not enough evidence.
         assert!(find_update(&inst("100", None, None), None, &files, ok).is_none());
     }
@@ -96,7 +116,7 @@ mod tests {
     #[test]
     fn reuploaded_in_place_is_detected_by_md5() {
         let files = [f("100", "a.zip", Some("BB"))];
-        assert_eq!(find_update(&inst("100", None, Some("aa")), None, &files, ok).unwrap().id, "100");
+        assert_eq!(find_update(&inst("100", None, Some("aa")), None, &files, ok).unwrap().files[0].id, "100");
         // Case differences in hex are not a change.
         assert!(find_update(&inst("100", None, Some("bb")), None, &files, ok).is_none());
     }
@@ -106,5 +126,31 @@ mod tests {
         let files = [f("200", "setup.exe", None)];
         assert!(find_update(&inst("100", None, None), None, &files, ok).is_none());
         assert!(find_update(&inst("100", None, None), None, &[], ok).is_none());
+    }
+
+    fn at(id: &str, day: i64) -> ModFile {
+        ModFile { added: day * SAME_UPLOAD, ..f(id, "a.zip", None) }
+    }
+
+    #[test]
+    fn a_later_upload_with_the_same_version_is_offered_but_not_automatic() {
+        let files = [at("100", 1), at("101", 1), at("200", 18)];
+        let u = find_update(&inst("100", Some("1"), None), Some("1"), &files, ok).unwrap();
+        assert!(!u.sure);
+        assert_eq!(u.files.iter().map(|f| f.id.as_str()).collect::<Vec<_>>(), ["200"]);
+    }
+
+    #[test]
+    fn a_replaced_file_with_several_variants_asks_which_one() {
+        let files = [at("200", 18), at("201", 18)];
+        let u = find_update(&inst("100", Some("1.2"), None), Some("1.3"), &files, ok).unwrap();
+        assert!(!u.sure && u.files.len() == 2);
+    }
+
+    #[test]
+    fn a_new_version_does_not_offer_the_old_siblings() {
+        let files = [at("100", 1), at("101", 1), at("200", 18)];
+        let u = find_update(&inst("100", Some("1"), None), Some("2"), &files, ok).unwrap();
+        assert!(u.sure && u.files[0].id == "200");
     }
 }

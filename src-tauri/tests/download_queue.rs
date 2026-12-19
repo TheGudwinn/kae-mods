@@ -102,7 +102,7 @@ impl Host for Fake {
 }
 
 fn file(id: &str, name: &str) -> ModFile {
-    ModFile { id: id.into(), name: name.into(), size: CHUNKS, url: String::new(), md5: None, av_clean: true }
+    ModFile { id: id.into(), name: name.into(), size: CHUNKS, url: String::new(), md5: None, av_clean: true, added: 0 }
 }
 
 async fn wait_for(pool: &sqlx::PgPool, id: i64, state: &str) -> Item {

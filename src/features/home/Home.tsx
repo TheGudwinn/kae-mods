@@ -65,6 +65,17 @@ export default function Home({ installed, groups, known, report, busy, onOpen, o
   const [heroes, setHeroes] = useState<Category[]>([]);
   const [portraits, setPortraits] = useState<Record<string, string>>({});
   const [shelves, setShelves] = useState<Shelf[] | null>(null);
+  const [fresh, setFresh] = useState<Mod[]>([]);
+  useEffect(() => {
+    let stale = false;
+    call<Page>("search_mods", { query: { text: null, category: null, sort: "newest", page: 1, per_page: 12 } }).then(
+      (p) => !stale && setFresh(p.items),
+      () => {},
+    );
+    return () => {
+      stale = true;
+    };
+  }, []);
   useEffect(() => {
     let stale = false;
     (async () => {
@@ -105,6 +116,24 @@ export default function Home({ installed, groups, known, report, busy, onOpen, o
   const foreignShown = [...groups].sort((a, b) => Number(b.enabled > 0) - Number(a.enabled > 0)).slice(0, Math.max(0, SHOWN - mods.length));
   const updateOf = (id: number) => report?.updates.find((u) => u.mod_id === id);
   const disk = mods.reduce((s, m) => s + m.files.reduce((a, f) => a + f.size, 0), 0) + groups.reduce((s, g) => s + g.size, 0);
+
+  const card = (m: Mod) => (
+    <li key={m.id}>
+      <button className="tcard" onClick={() => onOpen(m)}>
+        {m.thumbnail ? <img src={m.thumbnail} alt="" loading="lazy" decoding="async" /> : <span className="tcard-ph">{m.name.slice(0, 1)}</span>}
+        <span className="tcard-go" aria-hidden="true">
+          <Icon name="downloads" size={16} />
+        </span>
+        <span className="tcard-body">
+          <b title={m.name}>{m.name}</b>
+          <small>{m.author}</small>
+          <span className="tcard-likes">
+            <Icon name="heart" size={13} /> {compact(m.likes)}
+          </span>
+        </span>
+      </button>
+    </li>
+  );
 
   return (
     <section className="view">
@@ -189,6 +218,18 @@ export default function Home({ installed, groups, known, report, busy, onOpen, o
                 ))}
               </Carousel>
             )}
+            {fresh.length > 0 && (
+              <Carousel
+                title={t("home.fresh")}
+                action={
+                  <button className="btn btn-sm btn-ghost" onClick={() => onBrowse(null, null)}>
+                    {t("home.seeAll")} <Icon name="right" size={14} />
+                  </button>
+                }
+              >
+                {fresh.map(card)}
+              </Carousel>
+            )}
             {(shelves ?? []).map(({ cat, items }) => (
               <Carousel
                 key={cat.id}
@@ -203,23 +244,7 @@ export default function Home({ installed, groups, known, report, busy, onOpen, o
                   </button>
                 }
               >
-                {items.map((m) => (
-                  <li key={m.id}>
-                    <button className="tcard" onClick={() => onOpen(m)}>
-                      {m.thumbnail ? <img src={m.thumbnail} alt="" loading="lazy" decoding="async" /> : <span className="tcard-ph">{m.name.slice(0, 1)}</span>}
-                      <span className="tcard-go" aria-hidden="true">
-                        <Icon name="downloads" size={16} />
-                      </span>
-                      <span className="tcard-body">
-                        <b title={m.name}>{m.name}</b>
-                        <small>{m.author}</small>
-                        <span className="tcard-likes">
-                          <Icon name="heart" size={13} /> {compact(m.likes)}
-                        </span>
-                      </span>
-                    </button>
-                  </li>
-                ))}
+                {items.map(card)}
               </Carousel>
             ))}
             {shelves && shelves.length === 0 && <p className="note">{t("home.noCatalog")}</p>}
