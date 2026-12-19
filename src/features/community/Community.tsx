@@ -5,6 +5,7 @@ import { call, type Profile } from "../../lib/api";
 import { openExternal } from "../../lib/open";
 import Select from "../../components/Select";
 import { forgetPublished, rememberPublished } from "./published";
+import { useSiteAccount } from "../account/account";
 import Icon from "../../components/Icons";
 import { useHeroPortraits } from "../../lib/portraits";
 import "./community.css";
@@ -76,31 +77,29 @@ export default function Community({ builds, request, onRequestDone, onInstalled 
   const [heroes, setHeroes] = useState<string[]>([]);
   const [more, setMore] = useState(false);
   const [open, setOpen] = useState<Detail | null>(null);
-  const [me, setMe] = useState<Author | null>(null);
-  const [code, setCode] = useState<string | null>(null);
   const [note, setNote] = useState<Note>(null);
   const [version, setVersion] = useState(0);
   const [form, setForm] = useState<{ build: string; title: string; description: string; editing?: string } | null>(null);
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);
-  const waiting = useRef(0);
+  const forgetRef = useRef(() => {});
 
   const fail = useCallback(
     (e: unknown) => {
       const s = String(e).replace(/^Error: /, "");
       const key = s.startsWith("site:") ? s.slice(5).split(":")[0] : "server";
-      if (key === "auth") setMe(null);
+      if (key === "auth") forgetRef.current();
       setNote({ bad: true, text: t(`community.errors.${key}`, { defaultValue: t("community.errors.server") }) });
     },
     [t],
   );
 
+
+  const { me, code, signIn, signOut, forget } = useSiteAccount(fail);
+  forgetRef.current = forget;
   useEffect(() => {
-    void call<Author | null>("account_status").then(setMe, () => {});
-    return () => {
-      waiting.current++;
-    };
-  }, []);
+    if (!me) setMine(false);
+  }, [me]);
 
   useEffect(() => {
     let stale = false;
@@ -150,30 +149,6 @@ export default function Community({ builds, request, onRequestDone, onInstalled 
     setNote(null);
     setForm(null);
     api<Detail>(`${id}/`).then(setOpen, fail);
-  };
-
-  const signIn = async () => {
-    try {
-      const link = await call<{ secret: string; code: string }>("account_link", { lang: i18n.language });
-      setCode(link.code);
-      const mineRun = ++waiting.current;
-      for (let i = 0; i < 150 && mineRun === waiting.current; i++) {
-        await new Promise((r) => setTimeout(r, 2000));
-        const author = await call<Author | null>("account_poll", { secret: link.secret });
-        if (author) {
-          setMe(author);
-          break;
-        }
-      }
-    } catch (e) {
-      fail(e);
-    }
-    setCode(null);
-  };
-  const signOut = async () => {
-    await call("account_logout").catch(() => {});
-    setMe(null);
-    setMine(false);
   };
 
   const run = async (job: () => Promise<void>) => {

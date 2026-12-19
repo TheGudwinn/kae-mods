@@ -206,6 +206,13 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
       ]);
     case "apply_profile":
       return r({ enabled: 1, disabled: 1, missing: [] });
+    case "account_status":
+      return r(null);
+    case "account_sync":
+      return r(true);
+    case "set_account_sync":
+    case "sync_library":
+      return r(undefined);
     case "get_settings":
       return r(settings);
     case "save_settings": {

@@ -43,6 +43,7 @@ import gameMark from "./assets/deadlock/mark.webp";
 import Catalog from "./features/store/Catalog";
 import ModDrawer from "./features/store/ModDrawer";
 import Library from "./features/library/Library";
+import { useLibrarySync } from "./features/account/account";
 import LinkInstall from "./features/community/LinkInstall";
 import Community, { type PublishRequest } from "./features/community/Community";
 import Profiles from "./features/profiles/Profiles";
@@ -277,6 +278,9 @@ export default function App() {
       void checkMods(false);
     }
   }, [installed, checkMods]);
+
+  // the site learns what is installed, when the player is signed in there
+  useLibrarySync(game ? installed : null, foreign, modReport);
 
   /** The mod page offers several files (or a new one that may be just a variant): the person picks. `modId` is set for this manager's mods. */
   const [pick, setPick] = useState<{ remoteId: string; modId?: number; name: string; files: ModFile[] } | null>(null);

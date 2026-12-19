@@ -1438,6 +1438,13 @@
     },
     "playing": "Playing {{name}}"
   },
+  "account": {
+    "title": "keamods.ru account",
+    "signedIn": "Signed in as {{name}}",
+    "hint": "Sign in to see on the site which mods you already have, and to publish builds",
+    "sync": "Show on the site which mods are installed",
+    "syncHint": "Only catalog mod numbers are sent. Only you see the list"
+  },
   "community": {
     "title": "Player builds",
     "signIn": "Sign in with Steam",

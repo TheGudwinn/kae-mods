@@ -30,6 +30,13 @@ pub struct SiteAuthor {
 struct Account {
     token: String,
     author: SiteAuthor,
+    /// The player switched off sending the list of installed mods to the site.
+    #[serde(default)]
+    no_sync: bool,
+}
+
+fn save_account(state: &AppState, account: &Account) -> Result<(), String> {
+    std::fs::write(account_file(state), serde_json::to_vec(account).map_err(err)?).map_err(err)
 }
 
 fn account_file(state: &AppState) -> std::path::PathBuf {
@@ -103,16 +110,57 @@ pub async fn account_poll(state: State<'_, AppState>, secret: String) -> Result<
     let v = send(&state, "POST", "/api/launcher/poll/", Some(json!({ "secret": secret }))).await?;
     let Some(token) = v["token"].as_str() else { return Ok(None) };
     let author: SiteAuthor = serde_json::from_value(v["author"].clone()).map_err(err)?;
-    let file = serde_json::to_vec(&Account { token: token.into(), author: author.clone() }).map_err(err)?;
-    std::fs::write(account_file(&state), file).map_err(err)?;
+    save_account(&state, &Account { token: token.into(), author: author.clone(), no_sync: false })?;
     Ok(Some(author))
 }
 
 #[tauri::command]
 pub async fn account_logout(state: State<'_, AppState>) -> Result<(), String> {
+    // signing out takes the mod list off the site too
+    let _ = send(&state, "DELETE", "/api/me/library/", None).await;
     let _ = send(&state, "POST", "/api/launcher/logout/", Some(json!({}))).await;
     let _ = std::fs::remove_file(account_file(&state));
     Ok(())
+}
+
+/// Catalog numbers of the installed mods: the only thing about them the site is told.
+#[derive(Serialize, Deserialize)]
+pub struct SyncList {
+    on: Vec<String>,
+    off: Vec<String>,
+    update: Vec<String>,
+}
+
+fn catalog_ids(mut ids: Vec<String>) -> Vec<String> {
+    ids.retain(|i| crate::library::foreign_id::is_catalog_id(i));
+    ids.truncate(1000);
+    ids
+}
+
+#[tauri::command]
+pub fn account_sync(state: State<'_, AppState>) -> bool {
+    account(&state).is_some_and(|a| !a.no_sync)
+}
+
+/// Turning syncing off also removes the list the site already has.
+#[tauri::command]
+pub async fn set_account_sync(state: State<'_, AppState>, enabled: bool) -> Result<(), String> {
+    let Some(mut a) = account(&state) else { return Ok(()) };
+    if !enabled {
+        send(&state, "DELETE", "/api/me/library/", None).await?;
+    }
+    a.no_sync = !enabled;
+    save_account(&state, &a)
+}
+
+/// Does nothing without a signed-in account or with syncing off.
+#[tauri::command]
+pub async fn sync_library(state: State<'_, AppState>, list: SyncList) -> Result<(), String> {
+    if !account(&state).is_some_and(|a| !a.no_sync) {
+        return Ok(());
+    }
+    let list = SyncList { on: catalog_ids(list.on), off: catalog_ids(list.off), update: catalog_ids(list.update) };
+    send(&state, "PUT", "/api/me/library/", Some(serde_json::to_value(list).map_err(err)?)).await.map(|_| ())
 }
 
 #[derive(Serialize, Deserialize)]
@@ -210,5 +258,17 @@ mod tests {
         for bad in ["/api/launcher/approve/", "/api/packs/../me/", "https://evil.example/", "@evil.example/api/packs/", "/api/packs/#x"] {
             assert!(!pack_path(bad), "{bad}");
         }
+    }
+
+    #[test]
+    fn only_catalog_numbers_are_synced() {
+        let ids = ["12345", "", "my mod.vpk", "C:\\x", "-1"].map(String::from).to_vec();
+        assert_eq!(catalog_ids(ids), vec!["12345".to_string()]);
+    }
+
+    #[test]
+    fn an_account_saved_by_an_older_version_syncs() {
+        let a: Account = serde_json::from_str(r#"{"token":"t","author":{"id":1,"name":"n","avatar":null}}"#).unwrap();
+        assert!(!a.no_sync);
     }
 }

@@ -7,6 +7,7 @@ import GameOptions from "./GameOptions";
 import Presence from "./Presence";
 import McSettings from "./McSettings";
 import Appearance from "./Appearance";
+import SiteAccount from "../account/SiteAccount";
 import Select from "../../components/Select";
 
 type Props = {
@@ -180,6 +181,7 @@ export default function Settings({ game, onSaved, onCheckUpdate }: Props) {
       </header>
 
       <div className="settings" hidden={tab !== "general"}>
+        <SiteAccount />
         <Appearance />
       </div>
       <div className="settings" hidden={tab !== "apps"}>
