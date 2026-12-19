@@ -3515,3 +3515,9 @@ input.vw-switch[type="checkbox"]:checked::after {
 .switch::after { background: var(--muted); }
 .switch[aria-checked="true"] { background: var(--text); border-color: var(--text); }
 .switch[aria-checked="true"]::after { background: var(--ink-0); }
+
+/* settings are split into sections; hidden parts keep their form state */
+.view:has(> form.settings) > [hidden], form.settings > [hidden], .settings[hidden] { display: none; }
+.view:has(> form.settings) > .settings, .view:has(> form.settings) > section.block { grid-column: 1 / -1; }
+.sett-tabs { width: fit-content; max-width: 100%; margin-top: 12px; background: var(--ink-1); }
+form.settings > fieldset { grid-column: 1 / -1; }

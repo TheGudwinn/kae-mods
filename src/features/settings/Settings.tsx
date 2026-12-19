@@ -16,6 +16,8 @@ type Props = {
   onCheckUpdate: () => Promise<UpdateInfo | null>;
 };
 
+const SECTIONS = ["general", "game", "network", "updates", "apps"] as const;
+
 type Form = {
   mode: ProxyMode;
   kind: "http" | "https" | "socks5";
@@ -56,6 +58,7 @@ export default function Settings({ game, onSaved, onCheckUpdate }: Props) {
   const [version, setVersion] = useState<string | null>(null);
   const [updateNote, setUpdateNote] = useState<string | null>(null);
   const [updChecking, setUpdChecking] = useState(false);
+  const [tab, setTab] = useState<(typeof SECTIONS)[number]>("general");
 
   useEffect(() => {
     call<string>("app_version").then(setVersion, () => {});
@@ -166,17 +169,26 @@ export default function Settings({ game, onSaved, onCheckUpdate }: Props) {
     <section className="view">
       <header className="view-head">
         <h1 className="view-title">{t("settings.title")}</h1>
-        <p className="view-sub">{t("settings.subtitle")}</p>
+        <p className="view-sub">{t(`settings.sections.${tab}.hint`)}</p>
+        <div className="tabs sett-tabs" role="tablist" aria-label={t("settings.title")}>
+          {SECTIONS.map((id) => (
+            <button key={id} type="button" role="tab" aria-selected={tab === id} className={`tab ${tab === id ? "tab-on" : ""}`} onClick={() => setTab(id)}>
+              {t(`settings.sections.${id}.title`)}
+            </button>
+          ))}
+        </div>
       </header>
 
-      <div className="settings">
+      <div className="settings" hidden={tab !== "general"}>
         <Appearance />
+      </div>
+      <div className="settings" hidden={tab !== "apps"}>
         <Presence />
         <McSettings />
       </div>
 
-      <form className="settings" onSubmit={save}>
-        <fieldset className="block">
+      <form className="settings" onSubmit={save} hidden={tab === "apps" || (tab === "general" && !dirty)}>
+        <fieldset className="block" hidden={tab !== "game"}>
           <legend>{t("settings.game.title")}</legend>
           <p className="note">
             {game ? t("settings.game.current", { path: game.root }) : t("settings.game.none")}
@@ -205,7 +217,7 @@ export default function Settings({ game, onSaved, onCheckUpdate }: Props) {
           <p className="note">{t("settings.game.hint")}</p>
         </fieldset>
 
-        <fieldset className="block">
+        <fieldset className="block" hidden={tab !== "network"}>
           <legend>{t("settings.proxy.title")}</legend>
           <div className="choices" role="radiogroup" aria-label={t("settings.proxy.title")}>
             {(["system", "none", "custom"] as const).map((m) => (
@@ -267,7 +279,7 @@ export default function Settings({ game, onSaved, onCheckUpdate }: Props) {
           )}
         </fieldset>
 
-        <fieldset className="block">
+        <fieldset className="block" hidden={tab !== "network"}>
           <legend>{t("settings.mirrors.title")}</legend>
           <textarea
             className="field mono"
@@ -280,7 +292,7 @@ export default function Settings({ game, onSaved, onCheckUpdate }: Props) {
           <p className="note">{t("settings.mirrors.hint")}</p>
         </fieldset>
 
-        <fieldset className="block">
+        <fieldset className="block" hidden={tab !== "updates"}>
           <legend>{t("settings.updates.title")}</legend>
           <p className="note">{version ? t("settings.updates.current", { version }) : ""}</p>
           <label className="check">
@@ -319,7 +331,7 @@ export default function Settings({ game, onSaved, onCheckUpdate }: Props) {
         </div>
       </form>
 
-      <section className="block diag">
+      <section className="block diag" hidden={tab !== "network"}>
         <h2 className="block-title">{t("settings.diag.title")}</h2>
         <p className="note">{t("settings.diag.hint")}</p>
         <div className="row">
@@ -354,9 +366,11 @@ export default function Settings({ game, onSaved, onCheckUpdate }: Props) {
         )}
       </section>
 
-      <GameOptions />
+      <div className="settings" hidden={tab !== "game"}>
+        <GameOptions />
+      </div>
 
-      <section className="block">
+      <section className="block" hidden={tab !== "general"}>
         <h2 className="block-title">{t("settings.language.title")}</h2>
         <div className="row">
           {(["ru", "en"] as const).map((l) => (

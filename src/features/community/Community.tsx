@@ -4,6 +4,9 @@ import { useTranslation } from "react-i18next";
 import { call, type Profile } from "../../lib/api";
 import { openExternal } from "../../lib/open";
 import Select from "../../components/Select";
+import { forgetPublished, rememberPublished } from "./published";
+import Icon from "../../components/Icons";
+import { useHeroPortraits } from "../../lib/portraits";
 import "./community.css";
 
 interface Author { id: number; name: string; avatar: string | null }
@@ -16,7 +19,53 @@ type Note = { bad?: boolean; text: string } | null;
 
 const api = <T,>(path: string, method = "GET", body?: unknown) => call<T>("pack_api", { method, path: `/api/packs/${path}`, body: body ?? null });
 
-export default function Community({ builds, onInstalled }: { builds: Profile[] | null; onInstalled: () => void }) {
+export interface PublishRequest {
+  profileId: number;
+  title: string;
+  packId?: string;
+}
+
+type Props = { builds: Profile[] | null; request: PublishRequest | null; onRequestDone: () => void; onInstalled: () => void };
+
+/** Mods, likes and installs as pictures with numbers. */
+function Stats({ mods, likes, installs }: { mods: number; likes: number; installs: number }) {
+  const { t } = useTranslation();
+  const one = (icon: "catalog" | "heart" | "downloads", n: number, label: string) => (
+    <span title={label} aria-label={`${label}: ${n}`}>
+      <Icon name={icon} size={14} />
+      {n}
+    </span>
+  );
+  return (
+    <span className="cm-stats">
+      {one("catalog", mods, t("community.statMods"))}
+      {one("heart", likes, t("community.statLikes"))}
+      {one("downloads", installs, t("community.statInstalls"))}
+    </span>
+  );
+}
+
+/** One hero is named on the library's tag; several are a row of portraits, so every card keeps one height. */
+function Heroes({ names }: { names: string[] }) {
+  const portrait = useHeroPortraits();
+  return (
+    <span className="cm-heroes">
+      {names.length === 1 ? (
+        <span className="tag tag-hero">
+          {portrait(names[0]) && <img className="tag-ico" src={portrait(names[0])} alt="" />}
+          {names[0]}
+        </span>
+      ) : (
+        <>
+          {names.slice(0, 6).map((n) => (portrait(n) ? <img key={n} src={portrait(n)} alt={n} title={n} /> : <span key={n} className="tag">{n}</span>))}
+          {names.length > 6 && <span className="tag">+{names.length - 6}</span>}
+        </>
+      )}
+    </span>
+  );
+}
+
+export default function Community({ builds, request, onRequestDone, onInstalled }: Props) {
   const { t, i18n } = useTranslation();
   const [sort, setSort] = useState<"new" | "popular">("new");
   const [hero, setHero] = useState("");
@@ -76,6 +125,22 @@ export default function Community({ builds, onInstalled }: { builds: Profile[] |
       clearTimeout(id);
     };
   }, [sort, hero, text, mine, page, version, fail]);
+
+  // "Publish" or "Update in the catalog" pressed on a local build
+  useEffect(() => {
+    if (!request) return;
+    const base = { build: String(request.profileId), title: request.title, description: "" };
+    setOpen(null);
+    setNote(null);
+    setForm(base);
+    if (request.packId) {
+      api<Detail>(`${request.packId}/`).then(
+        (d) => setForm({ build: base.build, title: d.title, description: d.description, editing: d.id }),
+        () => forgetPublished(request.packId!),
+      );
+    }
+    onRequestDone();
+  }, [request, onRequestDone]);
 
   const reset = <T,>(set: (v: T) => void) => (v: T) => {
     set(v);
@@ -147,6 +212,7 @@ export default function Community({ builds, onInstalled }: { builds: Profile[] |
       }
       const body = { title: f.title, description: f.description, mods: mods.map((m) => ({ id: m.id, fileId: m.fileId })) };
       const made = await api<{ id: string }>(f.editing ? `${f.editing}/` : "", f.editing ? "PUT" : "POST", body);
+      if (f.build) rememberPublished(Number(f.build), made.id);
       setForm(null);
       setVersion((v) => v + 1);
       setPage(1);
@@ -158,6 +224,7 @@ export default function Community({ builds, onInstalled }: { builds: Profile[] |
     run(async () => {
       if (!window.confirm(t("community.deleteConfirm"))) return;
       await api(`${open!.id}/`, "DELETE");
+      forgetPublished(open!.id);
       setOpen(null);
       setPage(1);
       setVersion((v) => v + 1);
@@ -227,7 +294,8 @@ export default function Community({ builds, onInstalled }: { builds: Profile[] |
               <input className="field" required minLength={3} maxLength={80} value={form.title} placeholder={t("community.name")} aria-label={t("community.name")} onChange={(e) => setForm({ ...form, title: e.target.value })} />
               <textarea className="field cm-area" rows={5} maxLength={2000} value={form.description} placeholder={t("community.description")} aria-label={t("community.description")} onChange={(e) => setForm({ ...form, description: e.target.value })} />
               <p className="note">{t("community.publishHint")}</p>
-              <button className="btn btn-primary" disabled={busy}>
+              {!me && <p className="note note-warn">{t("community.signInToPublish")}</p>}
+              <button className="btn btn-primary" disabled={busy || !me}>
                 {form.editing ? t("community.save") : t("community.publish")}
               </button>
             </>
@@ -236,8 +304,9 @@ export default function Community({ builds, onInstalled }: { builds: Profile[] |
       ) : open ? (
         <article className="cm-detail">
           <h2 className="view-title">{open.title}</h2>
-          <p className="note">
-            {open.author.name} · {t("community.stats", { mods: open.modCount, likes: open.likes, installs: open.installs })}
+          <p className="note cm-by">
+            <span>{open.author.name}</span>
+            <Stats mods={open.modCount} likes={open.likes} installs={open.installs} />
           </p>
           <div className="cm-actions">
             <button className="btn btn-primary" disabled={busy} onClick={() => void install(open)}>
@@ -319,7 +388,7 @@ export default function Community({ builds, onInstalled }: { builds: Profile[] |
           <div className="toolbar cm-bar">
             <div className="seg" role="radiogroup" aria-label={t("community.order")}>
               {(["new", "popular"] as const).map((v) => (
-                <button key={v} role="radio" aria-checked={sort === v} className="seg-btn" onClick={() => reset(setSort)(v)}>
+                <button key={v} role="radio" aria-checked={sort === v} className={`seg-btn ${sort === v ? "seg-on" : ""}`} onClick={() => reset(setSort)(v)}>
                   {t(`community.sort_${v}`)}
                 </button>
               ))}
@@ -327,11 +396,16 @@ export default function Community({ builds, onInstalled }: { builds: Profile[] |
             <Select className="select-filter" label={t("community.hero")} value={hero} onChange={reset(setHero)} options={[{ value: "", label: t("community.allHeroes") }, ...heroes.map((h) => ({ value: h, label: h }))]} />
             <input className="field search" value={text} placeholder={t("community.search")} aria-label={t("community.search")} onChange={(e) => reset(setText)(e.target.value)} />
             {me && (
-              <button className="btn" aria-pressed={mine} onClick={() => reset(setMine)(!mine)}>
-                {mine ? t("community.showAll") : t("community.mine")}
-              </button>
+              <div className="seg" role="radiogroup" aria-label={t("community.title")}>
+                {[false, true].map((v) => (
+                  <button key={String(v)} role="radio" aria-checked={mine === v} className={`seg-btn ${mine === v ? "seg-on" : ""}`} onClick={() => reset(setMine)(v)}>
+                    {v ? t("community.mine") : t("community.showAll")}
+                  </button>
+                ))}
+              </div>
             )}
           </div>
+          {mine && <p className="note">{t("community.mineHint")}</p>}
           {items === null && <p className="note">{t("community.loading")}</p>}
           {items?.length === 0 && !note && <p className="note">{t("community.empty")}</p>}
           <ul className="cm-grid">
@@ -340,10 +414,10 @@ export default function Community({ builds, onInstalled }: { builds: Profile[] |
                 <button className="cm-card" onClick={() => show(b.id)}>
                   {b.cover ? <img src={b.cover} alt="" loading="lazy" /> : <span className="cm-ph">KAE MODS</span>}
                   <span className="cm-body">
-                    <b>{b.title}</b>
-                    <small>{b.author.name}</small>
-                    {b.heroes.length > 0 && <small>{b.heroes.slice(0, 4).join(" · ")}</small>}
-                    <small>{t("community.stats", { mods: b.modCount, likes: b.likes, installs: b.installs })}</small>
+                    <b className="cm-title">{b.title}</b>
+                    <small className="cm-author">{b.author.name}</small>
+                    <Heroes names={b.heroes} />
+                    <Stats mods={b.modCount} likes={b.likes} installs={b.installs} />
                   </span>
                 </button>
               </li>

@@ -15,8 +15,25 @@ pub mod settings;
 pub mod sources;
 pub mod steam;
 
-use std::sync::Arc;
-use tauri::Manager;
+use std::sync::{Arc, Mutex};
+use tauri::{Emitter, Manager};
+use tauri_plugin_deep_link::DeepLinkExt;
+
+/// The last `kaemods://` link nobody has read yet.
+#[derive(Default)]
+struct PendingLink(Mutex<Option<String>>);
+
+#[tauri::command]
+fn take_link(pending: tauri::State<'_, PendingLink>) -> Option<String> {
+    pending.0.lock().ok()?.take()
+}
+
+fn keep_link(app: &tauri::AppHandle, url: String) {
+    if let Ok(mut slot) = app.state::<PendingLink>().0.lock() {
+        *slot = Some(url);
+    }
+    let _ = app.emit("deep-link", ());
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -27,10 +44,35 @@ pub fn run() {
     let gb = Arc::new(sources::gamebanana::GameBanana::new(net.clone()));
 
     tauri::Builder::default()
+        // first, so that a second start (a link clicked on the site) hands over to the running window
+        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+        }))
+        .plugin(tauri_plugin_deep_link::init())
+        .manage(PendingLink::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(move |app| {
+            // a development build must not take the scheme over from the installed launcher
+            #[cfg(all(windows, not(debug_assertions)))]
+            if let Err(e) = app.deep_link().register_all() {
+                eprintln!("kaemods links are not registered: {e}");
+            }
+            if let Ok(Some(urls)) = app.deep_link().get_current() {
+                if let Some(url) = urls.first() {
+                    keep_link(app.handle(), url.to_string());
+                }
+            }
+            let links = app.handle().clone();
+            app.deep_link().on_open_url(move |event| {
+                if let Some(url) = event.urls().first() {
+                    keep_link(&links, url.to_string());
+                }
+            });
             let app_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&app_dir)?;
             let mut loaded = settings::load(&app_dir.join("settings.json"));
@@ -63,6 +105,7 @@ pub fn run() {
             commands::pack_api,
             commands::pack_draft,
             commands::pack_install,
+            take_link,
             commands::account_status,
             commands::account_link,
             commands::account_poll,

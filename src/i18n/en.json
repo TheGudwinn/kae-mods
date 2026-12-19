@@ -364,7 +364,7 @@
     "empty": "No profiles yet. Set up your mods in the library and save the set, for example “Ranked” without skins.",
     "active": "Active",
     "apply": "Apply",
-    "update": "Update from current",
+    "update": "Save current mods",
     "export": "Export",
     "rename": "Rename",
     "save": "Save",
@@ -388,7 +388,23 @@
     "switch": "Profile",
     "pick": "Profile...",
     "emptyTitle": "No profiles",
-    "toLibrary": "Go to the library"
+    "toLibrary": "Go to the library",
+    "publish": "Publish",
+    "republish": "Update in catalog",
+    "steps": {
+      "create": {
+        "title": "1. Assemble",
+        "text": "Enable the mods you want in the library and make a build from them."
+      },
+      "apply": {
+        "title": "2. Use",
+        "text": "Apply switches the build on. Save current mods writes your changes into it."
+      },
+      "publish": {
+        "title": "3. Share",
+        "text": "Publish sends the mod list to the catalog. Later, Update in catalog on the same build."
+      }
+    }
   },
   "settings": {
     "title": "Settings",
@@ -500,6 +516,28 @@
       "windowed": "Windowed (-windowed)",
       "fullscreen": "Fullscreen (-fullscreen)",
       "extra": "Your own launch options, for example -novid +fps_max 144"
+    },
+    "sections": {
+      "general": {
+        "title": "General",
+        "hint": "Look and language."
+      },
+      "game": {
+        "title": "Game",
+        "hint": "The Deadlock folder and launch options."
+      },
+      "network": {
+        "title": "Network",
+        "hint": "Proxy, mirrors and a connection check. Only needed if something does not load."
+      },
+      "updates": {
+        "title": "Updates",
+        "hint": "Updates of the launcher itself."
+      },
+      "apps": {
+        "title": "Discord and Minecraft",
+        "hint": "Discord status and settings shared by Minecraft packs."
+      }
     }
   },
   "update": {
@@ -1414,12 +1452,11 @@
     "hero": "Hero",
     "allHeroes": "All heroes",
     "search": "Search by name and description",
-    "mine": "My builds",
-    "showAll": "All builds",
+    "mine": "Mine",
+    "showAll": "All",
     "loading": "Loading…",
     "empty": "No builds yet. Publish the first one.",
     "more": "Show more",
-    "stats": "mods: {{mods}} · likes: {{likes}} · installs: {{installs}}",
     "install": "Install",
     "installed": "Build “{{name}}” was added to Builds. Queued: {{queued}}, already installed: {{already}}. Apply the build when the downloads finish.",
     "failed": "Could not install: {{list}}.",
@@ -1452,6 +1489,18 @@
       "gamebanana_unavailable": "GameBanana is not answering, try later.",
       "not_found": "This build no longer exists.",
       "server": "That did not work. Try again."
-    }
+    },
+    "signInToPublish": "To publish, press Sign in with Steam at the top.",
+    "mineHint": "Open your build to change its name and description or delete it. Mods are updated with Update in catalog on the Builds tab.",
+    "statMods": "Mods",
+    "statLikes": "Likes",
+    "statInstalls": "Installs"
+  },
+  "link": {
+    "title": "Install mods from the site?",
+    "defaultName": "Mods from the site",
+    "cancel": "Cancel",
+    "done": "Done",
+    "missing": "Not found on GameBanana: {{count}}."
   }
 }

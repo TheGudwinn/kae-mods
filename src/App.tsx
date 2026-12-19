@@ -43,7 +43,8 @@ import gameMark from "./assets/deadlock/mark.webp";
 import Catalog from "./features/store/Catalog";
 import ModDrawer from "./features/store/ModDrawer";
 import Library from "./features/library/Library";
-import Community from "./features/community/Community";
+import LinkInstall from "./features/community/LinkInstall";
+import Community, { type PublishRequest } from "./features/community/Community";
 import Profiles from "./features/profiles/Profiles";
 import Loadouts from "./features/loadouts/Loadouts";
 import Settings from "./features/settings/Settings";
@@ -62,6 +63,8 @@ export default function App() {
   const look = useAppearance();
   const wallpaper = useEffectiveWallpaper();
   const ownWallpaper = useWallpaper();
+  // a local build the player asked to publish (or to update in the catalog)
+  const [publish, setPublish] = useState<PublishRequest | null>(null);
   const [view, setViewRaw] = useState<View>("home");
   const [gameId, setGameId] = useState<GameId>(() => {
     try {
@@ -921,7 +924,7 @@ export default function App() {
         ) : view === "community" ? (
           <>
           {buildTabs}
-          <Community builds={profiles} onInstalled={() => void refresh()} />
+          <Community builds={profiles} request={publish} onRequestDone={() => setPublish(null)} onInstalled={() => void refresh()} />
           </>
         ) : view === "loadouts" ? (
           <>
@@ -937,6 +940,10 @@ export default function App() {
             onCreate={createProfile}
             onApply={applyProfile}
             onUpdate={updateProfile}
+            onPublish={(p, packId) => {
+              setPublish({ profileId: p.id, title: p.name, packId });
+              setView("community");
+            }}
             onRename={renameProfile}
             onDelete={deleteProfile}
             onGoLibrary={() => setView("library")}
@@ -1026,6 +1033,7 @@ export default function App() {
       )}
       <Activity state={installing ? { kind: "progress", text: t("update.auto", { version: installing }), pct: updatePct != null && updatePct >= 0 ? updatePct : null } : activity} onDismiss={() => setActivity(null)} />
       {confirm && <Confirm state={confirm} onCancel={() => setConfirm(null)} />}
+      <LinkInstall onInstalled={() => void refresh()} />
     </div>
   );
 }

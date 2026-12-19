@@ -10,6 +10,8 @@ import { useHeroPortraits } from "../../lib/portraits";
 import { catClass } from "../../lib/format";
 import Icon from "../../components/Icons";
 import Select from "../../components/Select";
+import { publishedBuilds } from "../community/published";
+import "../community/community.css";
 import EmptyState from "../../components/EmptyState";
 
 /** Catalog categories that name a kind of mod; any other category is a hero. */
@@ -21,6 +23,8 @@ type Props = {
   onCreate: (name: string) => Promise<boolean>;
   onApply: (p: Profile) => void;
   onUpdate: (p: Profile) => void;
+  /** Opens the publish form for this build; `packId` when it is already in the catalog. */
+  onPublish: (p: Profile, packId?: string) => void;
   onRename: (id: number, name: string) => Promise<boolean>;
   onDelete: (id: number) => void;
   onExport: (p: Profile) => void;
@@ -31,7 +35,7 @@ type Props = {
   onOpen: (m: Mod) => void;
 };
 
-export default function Profiles({ profiles, busy, onCreate, onApply, onUpdate, onRename, onDelete, onExport, onImport, onCopyCode, onImportCode, onGoLibrary, onOpen }: Props) {
+export default function Profiles({ profiles, busy, onCreate, onApply, onUpdate, onPublish, onRename, onDelete, onExport, onImport, onCopyCode, onImportCode, onGoLibrary, onOpen }: Props) {
   const { t } = useTranslation();
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
@@ -51,6 +55,7 @@ export default function Profiles({ profiles, busy, onCreate, onApply, onUpdate, 
       setSuggestNote(t("collections.copied"));
     } else setSuggestNote(t("collections.opened"));
   };
+  const published = publishedBuilds();
   const [editing, setEditing] = useState<{ id: number; value: string } | null>(null);
   const portrait = useHeroPortraits();
   // a tile opens the mod's card, built from what the catalog told us about it
@@ -68,6 +73,14 @@ export default function Profiles({ profiles, busy, onCreate, onApply, onUpdate, 
           </button>
         </div>
         <p className="view-sub">{t("profiles.subtitle")}</p>
+        <ol className="cm-steps">
+          {(["create", "apply", "publish"] as const).map((k) => (
+            <li key={k}>
+              <b>{t(`profiles.steps.${k}.title`)}</b>
+              <span>{t(`profiles.steps.${k}.text`)}</span>
+            </li>
+          ))}
+        </ol>
         <form
           className="toolbar"
           onSubmit={async (e) => {
@@ -175,6 +188,9 @@ export default function Profiles({ profiles, busy, onCreate, onApply, onUpdate, 
               <div className="profile-actions">
                 <button className="btn btn-primary" disabled={busy} onClick={() => onApply(p)}>
                   {t("profiles.apply")}
+                </button>
+                <button className="btn" disabled={busy || p.mods.length === 0} onClick={() => onPublish(p, published[p.id])}>
+                  {published[p.id] ? t("profiles.republish") : t("profiles.publish")}
                 </button>
                 <button className="btn" disabled={busy} onClick={() => onUpdate(p)}>
                   {t("profiles.update")}

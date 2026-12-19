@@ -1,6 +1,6 @@
 [package]
 name = "deadlock-mm"
-version = "0.2.6"
+version = "0.2.7"
 description = "Kae Mods"
 license = "GPL-3.0-only"
 authors = ["you"]
@@ -45,6 +45,8 @@ sevenz-rust2 = "0.25.0"
 unrar = "0.5.8"
 tauri-plugin-dialog = "2.8.4"
 tauri-plugin-updater = "2"
+tauri-plugin-deep-link = "2"
+tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 source2-model = { path = "source2-model" }
 
 
