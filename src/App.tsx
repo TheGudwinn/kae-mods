@@ -9,6 +9,7 @@ import {
   type ApplyResult,
   type Profile,
   type AddonContent,
+  type Finding,
   type ForeignAddon,
   type GameInstall,
   type InstallResult,
@@ -217,6 +218,21 @@ export default function App() {
     void detectGame();
     void refresh();
   }, [detectGame, refresh]);
+
+  // Will the game load the mods? A game patch can reset gameinfo.gi. Asked at start, when the window comes back
+  // to the front (Steam patches the game meanwhile), after the game closes and after every change in the library.
+  const [blocked, setBlocked] = useState<Finding | null>(null);
+  const checkBlocked = useCallback(async () => {
+    const f = game ? await call<Finding | null>("mods_blocked").catch(() => null) : null;
+    setBlocked(f ?? null);
+    return f ?? null;
+  }, [game]);
+  useEffect(() => {
+    void checkBlocked();
+    const onFocus = () => void checkBlocked();
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [checkBlocked, installed, foreign, running]);
 
   // Startup check: silent on failure (offline, blocked GitHub, no source configured).
   useEffect(() => {
@@ -596,7 +612,33 @@ export default function App() {
         }),
     });
   };
-  const launchGame = async () => {
+  /** Puts the mods folder back into gameinfo.gi; true when the game will load the mods again. */
+  const unblock = async () => {
+    const done = await run(async () => {
+      await call("apply_fix", { fix: "patch_gameinfo", items: [] });
+      return true;
+    });
+    if (!done) return false;
+    if (await checkBlocked()) {
+      setActivity({ kind: "error", text: t("blocked.failed") });
+      return false;
+    }
+    setActivity({ kind: "ok", text: t("blocked.fixed") });
+    return true;
+  };
+  const launchGame = async (anyway = false) => {
+    const problem = anyway ? null : await checkBlocked();
+    if (problem) {
+      const fixable = problem.fix === "patch_gameinfo";
+      setConfirm({
+        title: t(`fixes.${problem.kind}.title`),
+        text: t(`fixes.${problem.kind}.text`),
+        confirm: fixable ? t("blocked.fixPlay") : t("blocked.open"),
+        onConfirm: () => (fixable ? void unblock().then((ok) => (ok ? launchGame(true) : undefined)) : setView("fixes")),
+        alt: { label: t("blocked.anyway"), onClick: () => void launchGame(true) },
+      });
+      return;
+    }
     setLaunching(true);
     try {
       const args = await call<string>("launch_game");
@@ -840,6 +882,17 @@ export default function App() {
           </div>
         )}
       <main className="main">
+        {blocked && gameId === "deadlock" && view !== "fixes" && (
+          <div className="notice notice-row" role="alert">
+            <div>
+              <b>{t(`fixes.${blocked.kind}.title`)}</b>
+              <span>{t(`fixes.${blocked.kind}.text`)}</span>
+            </div>
+            <button className="btn btn-primary" disabled={busy} onClick={() => (blocked.fix === "patch_gameinfo" ? void unblock() : setView("fixes"))}>
+              {blocked.fix === "patch_gameinfo" ? t("fixes.fix_patch_gameinfo") : t("blocked.open")}
+            </button>
+          </div>
+        )}
         <ErrorBoundary key={gameId === "minecraft" ? "mc" : view}>
         {gameId === "minecraft" ? (
           <Minecraft page={mcPage} onGo={setMcPage} />

@@ -917,6 +917,13 @@
       "deadlock": "Deadlock"
     }
   },
+  "blocked": {
+    "fixPlay": "Fix and play",
+    "anyway": "Play anyway",
+    "open": "Open diagnostics",
+    "fixed": "Done, the game will load the mods again",
+    "failed": "The fix did not work. Open diagnostics"
+  },
   "confirm": {
     "cancel": "Cancel",
     "applyTitle": "Apply profile \"{{name}}\"?",

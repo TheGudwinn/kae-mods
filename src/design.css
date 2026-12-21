@@ -3521,3 +3521,15 @@ input.vw-switch[type="checkbox"]:checked::after {
 .view:has(> form.settings) > .settings, .view:has(> form.settings) > section.block { grid-column: 1 / -1; }
 .sett-tabs { width: fit-content; max-width: 100%; margin-top: 12px; background: var(--ink-1); }
 form.settings > fieldset { grid-column: 1 / -1; }
+
+/* a notice with its action on the right: the game will not load the mods */
+.notice-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px 28px;
+  margin: 0 28px;
+}
+.notice-row > div { flex: 1 1 320px; }
+.notice-row > .btn { flex: none; }

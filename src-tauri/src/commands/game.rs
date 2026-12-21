@@ -79,6 +79,12 @@ pub fn run_checks(state: State<'_, AppState>) -> Result<Vec<Finding>, String> {
     Ok(checks::run_checks(&game(&state)?))
 }
 
+/// The reason the switched-on mods would not load, or nothing. Quick: asked at start and before every launch.
+#[tauri::command]
+pub fn mods_blocked(state: State<'_, AppState>) -> Result<Option<Finding>, String> {
+    Ok(checks::mods_blocked(&game(&state)?))
+}
+
 /// Looks into the enabled mods for models that may break on the current game version. Changes nothing.
 #[tauri::command]
 pub async fn scan_compat(state: State<'_, AppState>) -> Result<crate::game::compat::CompatReport, String> {

@@ -8,6 +8,8 @@ export type ConfirmState = {
   details?: string[];
   confirm: string;
   danger?: boolean;
+  /** A second way to go on, next to the main one. */
+  alt?: { label: string; onClick: () => void };
   onConfirm: () => void;
 };
 
@@ -53,6 +55,17 @@ export default function Confirm({ state, onCancel }: { state: ConfirmState; onCa
             <button className="btn btn-quiet" onClick={() => shut.current()}>
               {t("confirm.cancel")}
             </button>
+            {state.alt && (
+              <button
+                className="btn"
+                onClick={() => {
+                  state.alt?.onClick();
+                  shut.current();
+                }}
+              >
+                {state.alt.label}
+              </button>
+            )}
             <button
               ref={ok}
               className={`btn ${state.danger ? "btn-danger-solid" : "btn-primary"}`}

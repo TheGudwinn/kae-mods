@@ -165,6 +165,7 @@ pub fn run() {
             commands::launch_game,
             commands::game_running,
             commands::run_checks,
+            commands::mods_blocked,
             commands::update_foreign,
             commands::scan_compat,
             commands::peek_mod_file,

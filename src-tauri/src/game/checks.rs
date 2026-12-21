@@ -61,22 +61,36 @@ fn temp_files(addons: &Path) -> Vec<String> {
     v
 }
 
-pub fn run_checks(game: &GameInstall) -> Vec<Finding> {
-    let mut out = Vec::new();
-
-    match std::fs::read(&game.gameinfo).ok().and_then(|b| String::from_utf8(b).ok()) {
-        None => out.push(finding("gameinfo_unreadable", "error", vec![], None)),
-        Some(text) => match ensure_addons_path(&text) {
-            PatchResult::AlreadyPresent => {
-                // the addons path is there; a folder listed before `Game citadel` must not become the game's own folder
-                if matches!(ensure_pinned(&text), PatchResult::Patched(_)) {
-                    out.push(finding("gameinfo_unpinned", "error", vec![], Some("patch_gameinfo")));
-                }
-            }
-            PatchResult::Patched(_) => out.push(finding("gameinfo_unpatched", "error", vec![], Some("patch_gameinfo"))),
-            PatchResult::Unrecognized => out.push(finding("gameinfo_unrecognized", "error", vec![], None)),
-        },
+/// What is wrong with `gameinfo.gi`, if anything.
+fn gameinfo_finding(game: &GameInstall) -> Option<Finding> {
+    let Some(text) = std::fs::read(&game.gameinfo).ok().and_then(|b| String::from_utf8(b).ok()) else {
+        return Some(finding("gameinfo_unreadable", "error", vec![], None));
+    };
+    match ensure_addons_path(&text) {
+        // the addons path is there; a folder listed before `Game citadel` must not become the game's own folder
+        PatchResult::AlreadyPresent => matches!(ensure_pinned(&text), PatchResult::Patched(_)).then(|| finding("gameinfo_unpinned", "error", vec![], Some("patch_gameinfo"))),
+        PatchResult::Patched(_) => Some(finding("gameinfo_unpatched", "error", vec![], Some("patch_gameinfo"))),
+        PatchResult::Unrecognized => Some(finding("gameinfo_unrecognized", "error", vec![], None)),
     }
+}
+
+/// The quick check made at start and before every launch: will the game load the mods that are switched on?
+/// A game patch can put back the original `gameinfo.gi`. Reads names only, never the mods, and changes nothing.
+/// Without a switched-on mod there is nothing to lose, so nothing is reported.
+pub fn mods_blocked(game: &GameInstall) -> Option<Finding> {
+    let any_on = std::fs::read_dir(&game.addons_dir).ok()?.flatten().any(|e| {
+        let name = e.file_name().to_string_lossy().into_owned();
+        name.ends_with("_dir.vpk") && (is_ours(&name) || crate::library::foreign_id::is_loaded_name(&name))
+    });
+    if any_on {
+        gameinfo_finding(game)
+    } else {
+        None
+    }
+}
+
+pub fn run_checks(game: &GameInstall) -> Vec<Finding> {
+    let mut out: Vec<Finding> = gameinfo_finding(game).into_iter().collect();
 
     let addons = scan_addons(&game.addons_dir).unwrap_or_default();
     let broken: Vec<String> = addons.iter().filter(|a| a.entries.is_err()).map(|a| a.file_name.clone()).collect();
@@ -320,6 +334,33 @@ cam_idealdist 300
             journal.rollback_batch(b).unwrap();
         }
         assert!(kinds(&game).contains(&"gameinfo_unpatched".to_string()));
+    }
+
+    #[test]
+    fn a_patch_that_resets_gameinfo_is_noticed_only_with_mods_on() {
+        use crate::install::extract::Limits;
+        use crate::install::journal::Journal;
+        let tmp = tempfile::tempdir().unwrap();
+        let game = fake_game(tmp.path());
+        let original = std::fs::read(&game.gameinfo).unwrap();
+        let addon = |n: &str| game.addons_dir.join(n);
+
+        assert_eq!(mods_blocked(&game), None, "no mods");
+        std::fs::write(addon("ddmm3_pak01_dir.vpk.disabled"), b"x").unwrap();
+        assert_eq!(mods_blocked(&game), None, "only a switched-off mod");
+        std::fs::write(addon("pak02_dir.vpk"), b"x").unwrap();
+        assert_eq!(mods_blocked(&game).unwrap().fix, Some("patch_gameinfo"));
+
+        let journal = Journal::open(tmp.path().join("journal.jsonl"));
+        let (staging, backups) = (tmp.path().join("staging"), tmp.path().join("backups"));
+        let ctx = Ctx { game: &game, staging: &staging, backups: &backups, journal: &journal, limits: Limits::default() };
+        fix_gameinfo(&ctx).unwrap();
+        assert_eq!(mods_blocked(&game), None, "fixed");
+
+        std::fs::write(&game.gameinfo, original).unwrap(); // the game patch
+        assert_eq!(mods_blocked(&game).unwrap().kind, "gameinfo_unpatched");
+        std::fs::write(&game.gameinfo, "not a gameinfo").unwrap();
+        assert_eq!(mods_blocked(&game).unwrap().fix, None, "an unknown file is reported, not touched");
     }
 
     #[test]

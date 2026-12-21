@@ -104,12 +104,18 @@ const QUEUE: QueueRow[] = [
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+let mockPatched = typeof location !== "undefined" && location.search.includes("patched");
 let mockForeign = true; // design preview: another manager's set is in gameinfo.gi until the user presses Fix
 
 export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   await wait(120);
   const r = (v: unknown) => v as T;
   switch (cmd) {
+    case "apply_fix":
+      mockPatched = false;
+      return r({ changed: 1 });
+    case "mods_blocked": // design preview of a game patch: open the page with ?patched
+      return r(mockPatched ? { kind: "gameinfo_unpatched", severity: "error", items: [], fix: "patch_gameinfo" } : null);
     case "game_running":
       return r(false);
     case "detect_game":
