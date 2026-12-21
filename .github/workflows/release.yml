@@ -1,6 +1,7 @@
 name: Release
 
 # Push a tag like v0.3.0 (it must match "version" in tauri.conf.json, package.json and Cargo.toml).
+# A small follow-up release is "0.3.0+1" in those files and v0.3.0.1 as the tag: four numbers are not a valid version there.
 # The release is built, signed and published; installed apps update to it on their next start.
 on:
   push:
@@ -25,7 +26,7 @@ jobs:
           pkg=$(node -p "require('./package.json').version")
           cargo=$(sed -n 's/^version = "\(.*\)"/\1/p' src-tauri/Cargo.toml | head -1 | tr -d '\r')
           for v in "$conf" "$pkg" "$cargo"; do
-            if [ "v$v" != "${GITHUB_REF_NAME}" ]; then
+            if [ "v${v/+/.}" != "${GITHUB_REF_NAME}" ]; then
               echo "version $v does not match tag ${GITHUB_REF_NAME} (tauri.conf.json $conf, package.json $pkg, Cargo.toml $cargo)" >&2
               exit 1
             fi
@@ -71,6 +72,25 @@ jobs:
           file="Kae-Mods-${GITHUB_REF_NAME#v}-windows-x64-portable.exe"
           cp "src-tauri/target/release/Kae Mods.exe" "$file"
           gh release upload "${GITHUB_REF_NAME}" "$file" --repo "${GITHUB_REPOSITORY}" --clobber
+
+      # A wrong address in latest.json would break the update for everyone, so it is checked while the release is hidden.
+      - name: Check the update file
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release download "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --pattern latest.json --dir check
+          gh release view "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --json assets -q '.assets[].name' > check/names
+          cat check/names
+          node -e '
+            const fs = require("fs"), j = JSON.parse(fs.readFileSync("check/latest.json", "utf8"));
+            const names = fs.readFileSync("check/names", "utf8").split(/\r?\n/);
+            const v = require("./src-tauri/tauri.conf.json").version;
+            console.log(j.version, Object.values(j.platforms).map((p) => p.url));
+            if (j.version !== v) throw new Error("latest.json has version " + j.version);
+            const base = `https://github.com/${process.env.GITHUB_REPOSITORY}/releases/download/${process.env.GITHUB_REF_NAME}/`;
+            for (const p of Object.values(j.platforms)) if (!p.signature || !p.url.startsWith(base) || !names.includes(decodeURIComponent(p.url.slice(base.length)))) throw new Error("bad address " + p.url);
+          '
 
       # Installed apps see the new version only from this moment, with every file already in place.
       - name: Publish the release
