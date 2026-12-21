@@ -61,6 +61,7 @@
     "collapse": "Collapse sidebar",
     "expand": "Expand sidebar",
     "skins": "Heroes",
+    "stats": "Stats",
     "feedback": "Feedback"
   },
   "game": {
@@ -352,6 +353,12 @@
     "noSleep": "No background sleep"
   },
   "profiles": {
+    "newBlock": "New build",
+    "nameLabel": "Name",
+    "nameHint": "Saves the mods from your library as they are now: which are on and which are off",
+    "or": "or",
+    "codeLabel": "Build code",
+    "how": "How it works",
     "copyCode": "Copy code",
     "codeCopied": "The code of \"{{name}}\" is copied. Send it to a friend, they paste it into the import field.",
     "codePlaceholder": "Paste a build code (kae1:…)",
@@ -1439,6 +1446,12 @@
     "playing": "Playing {{name}}"
   },
   "account": {
+    "openSettings": "Account and settings",
+    "waitShort": "Confirm",
+    "signedAs": "Signed in with Steam",
+    "guestTitle": "Not signed in",
+    "waitTitle": "Confirm the sign-in in your browser",
+    "waitHint": "keamods.ru will open: check the code on the page matches, then press \"Sign in with Steam\"",
     "title": "keamods.ru account",
     "signedIn": "Signed in as {{name}}",
     "hint": "Sign in to see on the site which mods you already have, and to publish builds",
@@ -1509,5 +1522,41 @@
     "cancel": "Cancel",
     "done": "Done",
     "missing": "Not found on GameBanana: {{count}}."
+  },
+  "stats": {
+    "title": "Stats",
+    "subtitle": "Matches, heroes and rank of a player from the open data of deadlock-api.com.",
+    "findLabel": "Player",
+    "findHint": "An account ID or a steamcommunity.com/profiles/… link. Your own stats open as soon as you sign in",
+    "guestTitle": "Your stats are not shown here yet",
+    "guestText": "Sign in to keamods.ru in Settings and they will open by themselves, or look up any player by ID above.",
+    "toSettings": "Open settings",
+    "find": "Account ID or a Steam profile link",
+    "show": "Show",
+    "mine": "My stats",
+    "signIn": "Sign in to keamods.ru in Settings to see your own stats here, or look a player up by ID",
+    "loading": "Loading match history",
+    "mode": "Mode",
+    "mode_all": "All",
+    "mode_ranked": "Ranked",
+    "mode_unranked": "Unranked",
+    "mode_street_brawl": "Street Brawl",
+    "none": "No matches in this mode",
+    "games": "Matches",
+    "winrate": "Winrate",
+    "perMin": "Souls per minute",
+    "avgLen": "match ~{{n}} min",
+    "rank": "Rank",
+    "form": "Recent matches",
+    "formAria": "{{w}} wins out of {{n}}",
+    "winStreak": "Win streak: {{n}}",
+    "lossStreak": "Loss streak: {{n}}",
+    "abandons": "Abandoned matches: {{n}}",
+    "heroes": "Heroes",
+    "hero": "Hero",
+    "err_offline": "Cannot reach deadlock-api.com",
+    "err_busy": "The stats service is busy, try again in a minute",
+    "err_bad_id": "Enter an account ID or a steamcommunity.com/profiles/… link",
+    "err_server": "Could not load the stats"
   }
 }

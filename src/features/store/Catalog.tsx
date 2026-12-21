@@ -355,7 +355,7 @@ export default function Catalog({ installedIds, onOpen, search, preset, onGoSett
       )}
 
       {data && items.length === 0 && !loading && (
-        <EmptyState title={t("catalog.emptyTitle")} text={hideInstalled && acc.length > 0 ? t("catalog.allInstalled") : t("catalog.empty")}>
+        <EmptyState art="catalog" title={t("catalog.emptyTitle")} text={hideInstalled && acc.length > 0 ? t("catalog.allInstalled") : t("catalog.empty")}>
           {dirty && (
             <button className="btn btn-primary" onClick={reset}>
               {t("catalog.reset")}

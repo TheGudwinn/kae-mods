@@ -206,6 +206,8 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
       ]);
     case "apply_profile":
       return r({ enabled: 1, disabled: 1, missing: [] });
+    case "player_matches":
+      return r(Array.from({ length: 40 }, (_, i) => ({ match_id: 9000 + i, hero_id: [1, 2, 3, 4, 6][i % 5], start_time: 1766000000 - i * 3600, game_mode: 1, match_mode: i % 3 ? 4 : 1, player_team: 0, player_kills: 5 + (i % 7), player_deaths: 3 + (i % 5), player_assists: 8, net_worth: 20000 + i * 150, abandoned_time_s: null, match_duration_s: 1800 + i * 20, match_result: i % 3 === 0 ? 1 : 0, player_match_outcome: 0, ranked_display_badge: 63, ranked_delta: i % 3 ? 12 : -9 })));
     case "account_status":
       return r(null);
     case "account_sync":

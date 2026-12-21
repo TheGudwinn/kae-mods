@@ -3349,6 +3349,16 @@ input[type="checkbox"]:disabled {
   max-width: 440px;
   text-align: center;
 }
+.blank-art {
+  width: 96px;
+  height: 96px;
+  margin-bottom: 4px;
+  color: var(--dim);
+  opacity: 0.95;
+}
+.blank-problem .blank-art {
+  color: var(--danger);
+}
 .blank-mark {
   display: grid;
   place-items: center;

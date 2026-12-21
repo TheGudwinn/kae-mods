@@ -378,7 +378,7 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
       </header>
 
       {mods && total === 0 && (
-        <EmptyState title={t("library.emptyTitle")} text={t("library.empty")}>
+        <EmptyState art="library" title={t("library.emptyTitle")} text={t("library.empty")}>
           <button className="btn btn-primary" onClick={onGoCatalog}>
             {t("library.toCatalog")}
           </button>
@@ -418,7 +418,7 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
       )}
 
       {total > 0 && visible.length === 0 && (
-        <EmptyState title={t("library.noMatchTitle")} text={t("library.noMatch")}>
+        <EmptyState art="search" title={t("library.noMatchTitle")} text={t("library.noMatch")}>
           <button className="btn btn-primary" onClick={reset}>
             {t("library.resetFilters")}
           </button>

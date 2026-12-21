@@ -1,0 +1,26 @@
+.acct { display: grid; gap: 14px; }
+.acct .block-title { margin-bottom: 0; }
+.acct-who, .acct-row, .acct-wait { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border: 1px solid var(--edge); border-radius: var(--r-card); background: rgb(255 255 255 / 0.03); min-width: 0; }
+.acct-who .btn, .acct-row > .btn, .acct-row > .switch { margin-left: auto; flex: none; }
+.acct-ava { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; overflow: hidden; background: var(--glass-hi); border: 1px solid var(--edge-hi); font: var(--title-weight) 18px/1 var(--font-title); }
+.acct-ava img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.acct-name, .acct-text { display: grid; gap: 2px; min-width: 0; }
+.acct-name b, .acct-text b { font-weight: 600; overflow-wrap: anywhere; }
+.acct-name small, .acct-text small { color: var(--muted); font-size: 12.5px; line-height: 1.4; }
+.acct-code { flex: none; padding: 10px 16px; border-radius: var(--r-field); border: 1px dashed var(--edge-hi); font: 700 22px/1 var(--font-mono); letter-spacing: 0.16em; color: var(--accent); animation: acct-pulse 2.4s ease-in-out infinite; }
+@keyframes acct-pulse { 50% { border-color: var(--accent); } }
+@media (max-width: 560px) {
+  .acct-row { flex-wrap: wrap; }
+  .acct-row > .btn { margin-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .acct-code { animation: none; } }
+
+.top-acct { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px 0 6px; border: 1px solid var(--edge-hi); border-radius: var(--pill); background: var(--glass); color: var(--text); font: 600 13px/1 var(--font-body); max-width: 200px; min-width: 0; transition: background 0.25s ease, border-color 0.25s ease; }
+button.top-acct:hover { background: var(--glass-hi); border-color: var(--accent); }
+.top-acct.top-in { padding-left: 12px; }
+.top-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.top-ava { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; overflow: hidden; background: var(--glass-hi); font: 700 12px/1 var(--font-title); }
+.top-ava img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.top-wait { padding-left: 6px; color: var(--muted); }
+.top-code { padding: 5px 8px; border-radius: var(--pill); border: 1px dashed var(--accent); color: var(--accent); font: 700 12px/1 var(--font-mono); letter-spacing: 0.1em; }
+@media (max-width: 700px) { .top-acct .top-name { display: none; } .top-acct { padding: 0 6px; } .top-acct.top-in { padding: 0 10px; } .top-wait .top-name { display: none; } }

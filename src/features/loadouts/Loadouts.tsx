@@ -124,7 +124,7 @@ export default function Loadouts({ builds, busy, onApplyBuild, onGoBuilds }: Pro
       </header>
 
       {list.length === 0 && (
-        <EmptyState title={t("loadouts.emptyTitle")} text={t("loadouts.empty")}>
+        <EmptyState art="loadouts" title={t("loadouts.emptyTitle")} text={t("loadouts.empty")}>
           <button className="btn" onClick={onGoBuilds}>
             {t("loadouts.toBuilds")}
           </button>

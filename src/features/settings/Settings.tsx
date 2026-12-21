@@ -374,12 +374,13 @@ export default function Settings({ game, onSaved, onCheckUpdate }: Props) {
 
       <section className="block" hidden={tab !== "general"}>
         <h2 className="block-title">{t("settings.language.title")}</h2>
-        <div className="row">
+        <div className="seg" role="radiogroup" aria-label={t("settings.language.title")}>
           {(["ru", "en"] as const).map((l) => (
             <button
               key={l}
-              className={`btn ${lang === l ? "btn-primary" : ""}`}
-              aria-pressed={lang === l}
+              className="seg-btn"
+              role="radio"
+              aria-checked={lang === l}
               onClick={() => {
                 void i18n.changeLanguage(l);
                 try {

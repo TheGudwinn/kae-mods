@@ -44,6 +44,7 @@ import Catalog from "./features/store/Catalog";
 import ModDrawer from "./features/store/ModDrawer";
 import Library from "./features/library/Library";
 import { useLibrarySync } from "./features/account/account";
+import TopAccount from "./features/account/TopAccount";
 import LinkInstall from "./features/community/LinkInstall";
 import Community, { type PublishRequest } from "./features/community/Community";
 import Profiles from "./features/profiles/Profiles";
@@ -52,12 +53,13 @@ import Settings from "./features/settings/Settings";
 import Downloads from "./features/downloads/Downloads";
 import Performance from "./features/performance/Performance";
 import Fixes from "./features/fixes/Fixes";
+import Stats from "./features/stats/Stats";
 import { usePresence } from "./lib/presence";
 import Minecraft, { type McPage } from "./features/minecraft/Minecraft";
 const Skins = lazy(() => import("./features/skins/Skins")); // pulls in the 3D engine, so it loads on first visit
 
 type GameId = "deadlock" | "minecraft";
-type View = "home" | "catalog" | "library" | "profiles" | "loadouts" | "community" | "downloads" | "performance" | "fixes" | "skins" | "settings";
+type View = "home" | "catalog" | "library" | "profiles" | "loadouts" | "community" | "downloads" | "performance" | "fixes" | "skins" | "stats" | "settings";
 
 export default function App() {
   const { t } = useTranslation();
@@ -665,7 +667,7 @@ export default function App() {
   // mods built for an older game build that a patch may have broken (hidden once the user dismisses the notice)
   const patchBuild = game?.build_id ?? null;
   const patchBadge = patchAcked(patchBuild) ? 0 : findSuspects(installed, contents, patchBuild, modReport).filter((x) => x.risk !== "low").length;
-  const order: View[] = ["home", "catalog", "library", "profiles", "skins", "settings"];
+  const order: View[] = ["home", "catalog", "library", "profiles", "skins", "stats", "settings"];
   // pages that live under another rail item: profiles under the library, performance under diagnostics
   const railOf = (v: View): View | null => (v === "performance" || v === "fixes" ? "settings" : v === "loadouts" || v === "community" ? "profiles" : v === "downloads" ? null : v);
   useEffect(() => {
@@ -741,6 +743,7 @@ export default function App() {
             ["library", "library", modReport?.updates.length ?? 0],
             ["profiles", "layers", 0],
             ["skins", "skins", 0],
+            ["stats", "trend", 0],
           ] as const
         ).map(([id, icon, badge]) => (
           <button key={id} className="rail-item" data-tip={hint(id)} aria-current={railOf(view) === id ? "page" : undefined} aria-label={navName(id)} aria-keyshortcuts={`Alt+${order.indexOf(id) + 1}`} onClick={() => setView(id)}>
@@ -788,6 +791,7 @@ export default function App() {
         <header className="topbar" data-tauri-drag-region>
           <div className="spacer" data-tauri-drag-region />
           <div className="status" data-tauri-drag-region>
+            <TopAccount onOpen={() => setView("settings")} />
             <button className="chip chip-btn" onClick={() => setView("downloads")} title={t("downloads.title")} aria-current={view === "downloads" ? "page" : undefined}>
               <Icon name="downloads" size={16} />
               {current && <span className="stat">{`${activeDownloads.length}${currentPct != null ? ` · ${currentPct}%` : ""}`}</span>}
@@ -897,6 +901,8 @@ export default function App() {
           </>
         ) : view === "skins" ? (
           <Suspense fallback={null}><Skins mods={installed} groups={groups} known={known} contents={contents} gameFound={!!game} onToggle={toggle} onToggleForeign={toggleForeign} onGoCatalog={() => setView("catalog")} onFind={(text) => { setSearch((x) => ({ text, n: x.n + 1 })); setView("catalog"); }} /></Suspense>
+        ) : view === "stats" ? (
+          <Stats onGoSettings={() => setView("settings")} />
         ) : view === "performance" ? (
           <>
             {diagTabs}

@@ -113,6 +113,7 @@ pub fn run() {
             commands::account_sync,
             commands::set_account_sync,
             commands::sync_library,
+            commands::player_matches,
             commands::check_game_path,
             commands::search_mods,
             commands::mod_details,

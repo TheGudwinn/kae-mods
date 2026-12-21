@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { call } from "../../lib/api";
 import { accountChanged, useSiteAccount } from "./account";
+import "./account.css";
 
 export default function SiteAccount() {
   const { t } = useTranslation();
@@ -31,35 +32,46 @@ export default function SiteAccount() {
   };
 
   return (
-    <section className="block">
+    <section className="block acct">
       <h2 className="block-title">{t("account.title")}</h2>
       {me ? (
         <>
-          <div className="row">
-            <span>{t("account.signedIn", { name: me.name })}</span>
+          <div className="acct-who">
+            <span className="acct-ava" aria-hidden="true">{me.avatar ? <img src={me.avatar} alt="" /> : me.name.slice(0, 1).toUpperCase()}</span>
+            <span className="acct-name">
+              <b>{me.name}</b>
+              <small>{t("account.signedAs")}</small>
+            </span>
             <button className="btn btn-sm btn-quiet" onClick={() => void signOut()}>
               {t("community.signOut")}
             </button>
           </div>
-          <label className="check">
-            <input type="checkbox" checked={sync} onChange={(e) => void toggle(e.target.checked)} />
-            <span>{t("account.sync")}</span>
-          </label>
-          <p className="note">{t("account.syncHint")}</p>
-        </>
-      ) : (
-        <>
-          <p className="note">{t("account.hint")}</p>
-          <div className="row">
-            {code ? (
-              <span className="note">{t("community.waiting", { code })}</span>
-            ) : (
-              <button className="btn" onClick={() => (setError(null), void signIn())}>
-                {t("community.signIn")}
-              </button>
-            )}
+          <div className="acct-row">
+            <span className="acct-text">
+              <b>{t("account.sync")}</b>
+              <small>{t("account.syncHint")}</small>
+            </span>
+            <button type="button" role="switch" aria-checked={sync} aria-label={t("account.sync")} className="switch" onClick={() => void toggle(!sync)} />
           </div>
         </>
+      ) : code ? (
+        <div className="acct-wait" role="status">
+          <span className="acct-code">{code}</span>
+          <span className="acct-text">
+            <b>{t("account.waitTitle")}</b>
+            <small>{t("account.waitHint")}</small>
+          </span>
+        </div>
+      ) : (
+        <div className="acct-row">
+          <span className="acct-text">
+            <b>{t("account.guestTitle")}</b>
+            <small>{t("account.hint")}</small>
+          </span>
+          <button className="btn btn-primary" onClick={() => (setError(null), void signIn())}>
+            {t("community.signIn")}
+          </button>
+        </div>
       )}
       {error && (
         <p className="note note-warn" role="alert">

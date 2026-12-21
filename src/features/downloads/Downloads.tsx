@@ -66,7 +66,7 @@ export default function Downloads({ rows, onPause, onResume, onCancel, onRemove,
       </header>
 
       {rows.length === 0 && history.length === 0 && (
-        <EmptyState title={t("downloads.emptyTitle")} text={t("downloads.empty")}>
+        <EmptyState art="downloads" title={t("downloads.emptyTitle")} text={t("downloads.empty")}>
           <button className="btn btn-primary" onClick={onGoCatalog}>
             {t("library.toCatalog")}
           </button>

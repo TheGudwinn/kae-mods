@@ -152,7 +152,7 @@ export default function Skins({ mods, groups, known, contents, gameFound, onTogg
   const shown = preview === undefined ? (wearing?.file ?? null) : preview;
   const shownSkin = skins.find((s) => s.file === shown) ?? null;
 
-  if (!gameFound) return <EmptyState title={t("skins.noGame")} text={t("skins.noGameText")} />;
+  if (!gameFound) return <EmptyState art="skins" title={t("skins.noGame")} text={t("skins.noGameText")} />;
 
   const toggle = (s: Skin) => {
     if (s.own != null) onToggle(s.own, !s.enabled);

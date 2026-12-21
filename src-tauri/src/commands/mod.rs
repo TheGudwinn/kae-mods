@@ -13,6 +13,7 @@ mod mod_updates;
 mod profiles;
 mod queue;
 mod settings;
+mod stats;
 mod updates;
 
 pub use abilities::*;
@@ -29,6 +30,7 @@ pub use mod_updates::*;
 pub use profiles::*;
 pub use queue::*;
 pub use settings::*;
+pub use stats::*;
 pub use updates::*;
 
 use crate::db::Db;

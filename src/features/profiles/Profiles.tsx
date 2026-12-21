@@ -12,6 +12,7 @@ import Icon from "../../components/Icons";
 import Select from "../../components/Select";
 import { publishedBuilds } from "../community/published";
 import "../community/community.css";
+import "./newbuild.css";
 import EmptyState from "../../components/EmptyState";
 
 /** Catalog categories that name a kind of mod; any other category is a hero. */
@@ -66,49 +67,61 @@ export default function Profiles({ profiles, busy, onCreate, onApply, onUpdate, 
   return (
     <section className="view">
       <header className="view-head">
-        <div className="view-title-row">
-          <h1 className="view-title">{t("profiles.title")}</h1>
-          <button className="btn" disabled={busy} onClick={onImport}>
-            {t("profiles.import")}
-          </button>
-        </div>
+        <h1 className="view-title">{t("profiles.title")}</h1>
         <p className="view-sub">{t("profiles.subtitle")}</p>
-        <ol className="cm-steps">
-          {(["create", "apply", "publish"] as const).map((k) => (
-            <li key={k}>
-              <b>{t(`profiles.steps.${k}.title`)}</b>
-              <span>{t(`profiles.steps.${k}.text`)}</span>
-            </li>
-          ))}
-        </ol>
-        <form
-          className="toolbar"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            if (await onCreate(name)) setName("");
-          }}
-        >
-          <input className="field search" value={name} maxLength={100} placeholder={t("profiles.newName")} aria-label={t("profiles.newName")} onChange={(e) => setName(e.target.value)} />
-          <button className="btn btn-primary" type="submit" disabled={busy || !name.trim()}>
-            {t("profiles.create")}
-          </button>
-        </form>
-        <form
-          className="toolbar"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            if (await onImportCode(code)) setCode("");
-          }}
-        >
-          <input className="field search" value={code} placeholder={t("profiles.codePlaceholder")} aria-label={t("profiles.codePlaceholder")} onChange={(e) => setCode(e.target.value)} />
-          <button className="btn" type="submit" disabled={busy || !code.trim()}>
-            {t("profiles.codeImport")}
-          </button>
-        </form>
+        <section className="block bs-new">
+          <h2 className="block-title">{t("profiles.newBlock")}</h2>
+          <form
+            className="bs-field"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (await onCreate(name)) setName("");
+            }}
+          >
+            <label htmlFor="bs-name">{t("profiles.nameLabel")}</label>
+            <div className="bs-input">
+              <input id="bs-name" className="field" value={name} maxLength={100} placeholder={t("profiles.newName")} onChange={(e) => setName(e.target.value)} />
+              <button className="btn btn-primary" type="submit" disabled={busy || !name.trim()}>
+                {t("profiles.create")}
+              </button>
+            </div>
+            <small>{t("profiles.nameHint")}</small>
+          </form>
+          <div className="bs-or"><span>{t("profiles.or")}</span></div>
+          <form
+            className="bs-field"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (await onImportCode(code)) setCode("");
+            }}
+          >
+            <label htmlFor="bs-code">{t("profiles.codeLabel")}</label>
+            <div className="bs-input">
+              <input id="bs-code" className="field" value={code} placeholder={t("profiles.codePlaceholder")} onChange={(e) => setCode(e.target.value)} spellCheck={false} />
+              <button className="btn" type="submit" disabled={busy || !code.trim()}>
+                {t("profiles.codeImport")}
+              </button>
+              <button className="btn btn-quiet" type="button" disabled={busy} onClick={onImport}>
+                {t("profiles.import")}
+              </button>
+            </div>
+          </form>
+          <details className="bs-how">
+            <summary>{t("profiles.how")}</summary>
+            <ol className="cm-steps">
+              {(["create", "apply", "publish"] as const).map((k) => (
+                <li key={k}>
+                  <b>{t(`profiles.steps.${k}.title`)}</b>
+                  <span>{t(`profiles.steps.${k}.text`)}</span>
+                </li>
+              ))}
+            </ol>
+          </details>
+        </section>
       </header>
 
       {profiles && profiles.length === 0 && (
-        <EmptyState title={t("profiles.emptyTitle")} text={t("profiles.empty")}>
+        <EmptyState art="profiles" title={t("profiles.emptyTitle")} text={t("profiles.empty")}>
           <button className="btn btn-primary" onClick={onGoLibrary}>
             {t("profiles.toLibrary")}
           </button>
