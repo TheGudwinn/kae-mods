@@ -1,12 +1,13 @@
 {
   "name": "deadlock-mm",
   "private": true,
-  "version": "0.2.10",
+  "version": "0.3.0",
   "license": "GPL-3.0-only",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "build:deadlock": "tsc && vite build --mode deadlock",
     "preview": "vite preview",
     "tauri": "tauri",
     "build:local": "node scripts/build-local.mjs"
