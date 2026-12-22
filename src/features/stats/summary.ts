@@ -1,4 +1,4 @@
-// Player statistics from the match history of deadlock-api.com. The rules match the ones on keamods.ru.
+// Player statistics from the match history of deadlock-api.com. The rules match the ones on kaemods.cc.
 import { HEROES } from "./heroes";
 
 export type Match = {

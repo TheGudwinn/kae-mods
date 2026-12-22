@@ -1,4 +1,4 @@
-// "To the launcher" on keamods.ru opens kaemods://install?ids=…&name=…: show what it asks for,
+// "To the launcher" on kaemods.cc opens kaemods://install?ids=…&name=…: show what it asks for,
 // and install only after the player agrees.
 import { useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";

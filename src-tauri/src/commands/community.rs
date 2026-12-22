@@ -1,4 +1,4 @@
-//! Player builds on keamods.ru: browsing, publishing and installing. Only mod ids travel, never files.
+//! Player builds on kaemods.cc: browsing, publishing and installing. Only mod ids travel, never files.
 //! The site account is a token stored next to the app's data; the page never sees it.
 use super::{err, AppState};
 use crate::library::store;
@@ -15,7 +15,7 @@ fn site() -> String {
     if cfg!(debug_assertions) {
         std::env::var("KAE_SITE").unwrap_or_else(|_| "http://127.0.0.1:4321".into())
     } else {
-        "https://keamods.ru".into()
+        "https://kaemods.cc".into()
     }
 }
 

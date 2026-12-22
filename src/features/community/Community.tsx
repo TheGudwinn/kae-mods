@@ -1,4 +1,4 @@
-// Builds published by players (keamods.ru): browse, open, install, publish your own.
+// Builds published by players (kaemods.cc): browse, open, install, publish your own.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { call, type Profile } from "../../lib/api";

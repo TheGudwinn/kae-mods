@@ -1,4 +1,4 @@
-// The keamods.ru account, shared by the builds page and the settings, and the sync of installed mods.
+// The kaemods.cc account, shared by the builds page and the settings, and the sync of installed mods.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { call, type ForeignAddon, type InstalledMod, type UpdateReport } from "../../lib/api";

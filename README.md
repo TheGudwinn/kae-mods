@@ -38,13 +38,13 @@ Features
 - **Look inside before installing**: the mod page can show what a file changes (models, textures, sounds, heroes) without installing it.
 - **Network**: HTTP, HTTPS and SOCKS5 proxies, a mirror list and step-by-step diagnostics (DNS, TCP, TLS).
 - **Self-update**: signed application updates.
-- **Privacy**: no telemetry; your library stays on your computer. An account is only needed to publish, like or comment on player builds (Steam sign-in on keamods.ru). Mods are never executed; only resources are extracted from archives.
+- **Privacy**: no telemetry; your library stays on your computer. An account is only needed to publish, like or comment on player builds (Steam sign-in on kaemods.cc). Mods are never executed; only resources are extracted from archives.
 
 Network requests
 ----------------
 
 The only hosts the app talks to: `gamebanana.com` and `images.gamebanana.com` (catalog and downloads), `api.deadlock-api.com`
-(hero portraits), `keamods.ru` (player builds: only when you open that tab; publishing sends the name, description and list of mod ids), `github.com` (update check, can be turned off in Settings) and `raw.githubusercontent.com` (news and community collections from the `content/` folder of this repository; the last copy is kept for offline use). The library lives in a local database on your machine.
+(hero portraits), `kaemods.cc` (player builds: only when you open that tab; publishing sends the name, description and list of mod ids), `github.com` (update check, can be turned off in Settings) and `raw.githubusercontent.com` (news and community collections from the `content/` folder of this repository; the last copy is kept for offline use). The library lives in a local database on your machine.
 
 Installation
 ------------

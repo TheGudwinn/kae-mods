@@ -1,4 +1,4 @@
-// Top bar: sign in to keamods.ru with Steam, then the player's avatar and name.
+// Top bar: sign in to kaemods.cc with Steam, then the player's avatar and name.
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSiteAccount } from "./account";

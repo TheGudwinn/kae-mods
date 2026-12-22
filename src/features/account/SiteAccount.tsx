@@ -1,4 +1,4 @@
-// Settings: sign in to keamods.ru and choose whether the site knows what is installed.
+// Settings: sign in to kaemods.cc and choose whether the site knows what is installed.
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { call } from "../../lib/api";

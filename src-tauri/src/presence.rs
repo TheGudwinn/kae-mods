@@ -14,7 +14,7 @@ pub const APP_ID: &str = "1574491238780903515";
 
 /// Logo shown in the status. Discord loads a public https image (png/jpg) by its address, so nothing has
 /// to be uploaded to the developer portal.
-pub const LOGO_URL: &str = "https://keamods.ru/img/logo.png";
+pub const LOGO_URL: &str = "https://kaemods.cc/img/logo.png";
 pub const LOGO_TEXT: &str = "Kae Mods";
 
 static CLIENT: Mutex<Option<DiscordIpcClient>> = Mutex::new(None);
