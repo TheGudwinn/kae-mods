@@ -1,9 +1,11 @@
 //! Installing modpacks: Modrinth `.mrpack` and CurseForge zip packs become a new instance.
-use super::{e, fetch_file, game_dir, get_json, new_instance_id, now, Instance, Paths, Report, Result};
+use super::{e, extract_under, fetch_file, game_dir, get_json, new_instance_id, now, read_limited, safe_rel, safe_version, Instance, Paths, Report, Result, MAX_DOWNLOAD, MAX_UNPACKED};
 use futures_util::{stream, StreamExt};
 use serde_json::Value;
 use std::io::Read;
-use std::path::Path;
+
+/// The pack's own list of files.
+const MAX_INDEX: u64 = 16 << 20;
 
 /// Where the pack wants its mod loader, from the pack's own metadata.
 struct Spec {
@@ -17,31 +19,14 @@ fn loader_from_cf(id: &str) -> (String, Option<String>) {
     (name.to_string(), (!ver.is_empty()).then(|| ver.to_string()))
 }
 
-fn extract_overrides(zip_bytes: &[u8], prefixes: &[&str], dest: &Path) -> Result<()> {
-    let mut z = zip::ZipArchive::new(std::io::Cursor::new(zip_bytes)).map_err(e)?;
-    for i in 0..z.len() {
-        let mut f = z.by_index(i).map_err(e)?;
-        let Some(rel) = f.enclosed_name() else { continue };
-        let rel_s = rel.to_string_lossy().replace('\\', "/");
-        let Some(inner) = prefixes.iter().find_map(|p| rel_s.strip_prefix(&format!("{p}/"))) else { continue };
-        if f.is_dir() || inner.is_empty() {
-            continue;
-        }
-        let out = dest.join(inner);
-        if let Some(parent) = out.parent() {
-            std::fs::create_dir_all(parent).map_err(e)?;
-        }
-        let mut o = std::fs::File::create(&out).map_err(e)?;
-        std::io::copy(&mut f, &mut o).map_err(e)?;
-    }
-    Ok(())
-}
-
 fn read_entry(zip_bytes: &[u8], name: &str) -> Result<Vec<u8>> {
     let mut z = zip::ZipArchive::new(std::io::Cursor::new(zip_bytes)).map_err(e)?;
     let mut f = z.by_name(name).map_err(|_| format!("the pack has no {name}"))?;
     let mut v = vec![];
-    f.read_to_end(&mut v).map_err(e)?;
+    (&mut f).take(MAX_INDEX + 1).read_to_end(&mut v).map_err(e)?;
+    if v.len() as u64 > MAX_INDEX {
+        return Err(format!("the pack's {name} is unreasonably large"));
+    }
     Ok(v)
 }
 
@@ -50,21 +35,18 @@ async fn download_bytes(client: &reqwest::Client, url: &str, report: Report<'_>)
     if !r.status().is_success() {
         return Err(format!("pack download failed: http {}", r.status().as_u16()));
     }
-    let total = r.content_length().unwrap_or(0);
-    let mut s = r.bytes_stream();
-    let mut data = vec![];
-    while let Some(c) = s.next().await {
-        data.extend_from_slice(&c.map_err(e)?);
-        report("pack", data.len() as u64, total.max(data.len() as u64));
-    }
-    Ok(data)
+    read_limited(r, MAX_DOWNLOAD, |done, total| report("pack", done, total)).await
 }
 
 fn check_loader(spec: &Spec) -> Result<()> {
     match spec.loader.as_str() {
-        "vanilla" | "fabric" | "quilt" | "forge" | "neoforge" => Ok(()),
+        "vanilla" | "fabric" | "quilt" | "forge" | "neoforge" => Ok::<(), String>(()),
         other => Err(format!("loader_unsupported:{other}")),
+    }?;
+    if !safe_version(&spec.mc) || spec.loader_version.as_deref().is_some_and(|v| !safe_version(v)) {
+        return Err("the pack names a version that cannot be read".into());
     }
+    Ok(())
 }
 
 fn finish(p: &Paths, name: &str, spec: Spec) -> Result<Instance> {
@@ -135,16 +117,14 @@ pub async fn install_mrpack(client: &reqwest::Client, p: &Paths, bytes: &[u8], n
     let inst = finish(p, name, spec)?;
     let gdir = game_dir(p, &inst.id);
     std::fs::create_dir_all(&gdir).map_err(e)?;
-    extract_overrides(&bytes, &["overrides", "client-overrides"], &gdir)?;
+    extract_under(&bytes, &["overrides", "client-overrides"], &gdir, MAX_UNPACKED)?;
 
-    let mut files: Vec<(String, String, Option<String>)> = vec![]; // path, url, sha1
+    let mut files: Vec<(std::path::PathBuf, String, Option<String>)> = vec![]; // path, url, sha1
     for f in index["files"].as_array().into_iter().flatten().filter(|f| f["env"]["client"] != "unsupported") {
         let rel = f["path"].as_str().ok_or("file without path")?;
-        if rel.contains("..") || Path::new(rel).is_absolute() {
-            return Err("pack file path escapes the instance".to_string());
-        }
+        let rel = safe_rel(rel).ok_or("pack file path escapes the instance")?;
         let url = f["downloads"][0].as_str().ok_or("file without download link")?;
-        files.push((rel.to_string(), url.to_string(), f["hashes"]["sha1"].as_str().map(String::from)));
+        files.push((rel, url.to_string(), f["hashes"]["sha1"].as_str().map(String::from)));
     }
     let total = files.len() as u64;
     let done = std::sync::atomic::AtomicU64::new(0);
@@ -186,7 +166,7 @@ pub async fn install_curseforge(client: &reqwest::Client, p: &Paths, key: &str, 
     let gdir = game_dir(p, &inst.id);
     std::fs::create_dir_all(&gdir).map_err(e)?;
     let overrides = manifest["overrides"].as_str().unwrap_or("overrides").to_string();
-    extract_overrides(&bytes, &[&overrides], &gdir)?;
+    extract_under(&bytes, &[&overrides], &gdir, MAX_UNPACKED)?;
 
     let ids: Vec<u64> = manifest["files"].as_array().into_iter().flatten().filter_map(|f| f["fileID"].as_u64()).collect();
     let mut files: Vec<(String, String, Option<String>)> = vec![]; // name, url, sha1

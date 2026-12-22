@@ -1,5 +1,6 @@
 //! Append-only operation journal (JSON lines) with one-call rollback per batch.
 //! File based on purpose: rollback must keep working even if the database is unavailable.
+use sha2::{Digest, Sha256};
 use super::error::InstallError;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -11,8 +12,14 @@ pub enum Op {
     CreateFile { path: PathBuf },
     /// A directory we created; rollback removes it if empty.
     CreateDir { path: PathBuf },
-    /// A file we overwrote; rollback copies `backup` back.
-    ReplaceFile { path: PathBuf, backup: PathBuf },
+    /// A file we overwrote; rollback copies `backup` back, unless the file was changed again since.
+    ReplaceFile {
+        path: PathBuf,
+        backup: PathBuf,
+        /// SHA-256 of what we wrote. Absent in journals of earlier versions.
+        #[serde(default)]
+        written: Option<String>,
+    },
     /// A file we deleted (backup kept); rollback copies the backup back.
     DeleteFile { path: PathBuf, backup: PathBuf },
     /// A rename; rollback renames back.
@@ -106,16 +113,67 @@ fn undo(op: &Op) -> Result<(), InstallError> {
             let _ = std::fs::remove_dir(path); // only succeeds when empty
             Ok(())
         }
-        Op::ReplaceFile { path, backup } | Op::DeleteFile { path, backup } => {
-            std::fs::copy(backup, path)?;
+        Op::ReplaceFile { path, backup, written } => {
+            let old = std::fs::read(backup)?;
+            let current = match std::fs::read(path) {
+                Ok(c) => Some(c),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+                Err(e) => return Err(e.into()),
+            };
+            // A game update, the player or another manager may have rewritten the file after us: theirs stays.
+            if current.as_deref().is_some_and(|c| c != old && !still_ours(path, c, written.as_deref())) {
+                return Ok(());
+            }
+            super::gameinfo::write_atomic(path, &old)?;
+            Ok(())
+        }
+        Op::DeleteFile { path, backup } => {
+            if path.exists() {
+                // another mod may have taken the name since
+                if content_hash_of_file(path)? != content_hash_of_file(backup)? {
+                    return Err(InstallError::AlreadyExists(path.clone()));
+                }
+                return Ok(());
+            }
+            super::gameinfo::copy_atomic(backup, path)?;
             Ok(())
         }
         Op::Rename { from, to } => {
             if to.exists() {
+                if from.exists() {
+                    return Err(InstallError::AlreadyExists(from.clone()));
+                }
                 std::fs::rename(to, from)?;
             }
             Ok(())
         }
+    }
+}
+
+pub fn content_hash(data: &[u8]) -> String {
+    hex::encode(Sha256::digest(data))
+}
+
+fn content_hash_of_file(path: &Path) -> std::io::Result<String> {
+    let mut hasher = Sha256::new();
+    let mut file = std::fs::File::open(path)?;
+    let mut buf = vec![0u8; 256 * 1024];
+    loop {
+        let n = std::io::Read::read(&mut file, &mut buf)?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+    }
+    Ok(hex::encode(hasher.finalize()))
+}
+
+fn still_ours(path: &Path, current: &[u8], written: Option<&str>) -> bool {
+    match written {
+        Some(hash) => content_hash(current) == hash,
+        // Old journals do not say what was written. The one known trap is a game update that put the stock
+        // gameinfo.gi back: it has no addons line, so there is nothing of ours left to take out.
+        None => !path.file_name().is_some_and(|n| n.eq_ignore_ascii_case("gameinfo.gi")) || String::from_utf8_lossy(current).contains("citadel/addons"),
     }
 }
 
@@ -125,4 +183,59 @@ pub fn ensure_within(root: &Path, p: &Path) -> Result<(), InstallError> {
         return Err(InstallError::OutsideRoot(p.to_path_buf()));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A file replaced from `old` to `new`, journaled as one batch.
+    fn replaced(name: &str, old: &str, new: &str, written: bool) -> (tempfile::TempDir, Journal, PathBuf) {
+        let dir = tempfile::tempdir().unwrap();
+        let (path, backup) = (dir.path().join(name), dir.path().join("backup"));
+        std::fs::write(&path, new).unwrap();
+        std::fs::write(&backup, old).unwrap();
+        let journal = Journal::open(dir.path().join("journal.jsonl"));
+        let written = written.then(|| content_hash(new.as_bytes()));
+        journal.record("b", Op::ReplaceFile { path: path.clone(), backup, written }).unwrap();
+        (dir, journal, path)
+    }
+
+    #[test]
+    fn undo_restores_a_file_nobody_touched() {
+        let (_dir, journal, path) = replaced("gameinfo.gi", "old", "Game citadel/addons", true);
+        journal.rollback_batch("b").unwrap();
+        assert_eq!(std::fs::read_to_string(path).unwrap(), "old");
+    }
+
+    #[test]
+    fn undo_keeps_a_file_changed_since() {
+        let (_dir, journal, path) = replaced("gameinfo.gi", "old", "Game citadel/addons", true);
+        std::fs::write(&path, "new game patch").unwrap();
+        assert_eq!(journal.rollback_batch("b").unwrap(), 1);
+        assert_eq!(std::fs::read_to_string(path).unwrap(), "new game patch");
+    }
+
+    #[test]
+    fn an_old_journal_does_not_put_gameinfo_over_a_patched_one() {
+        let (_dir, journal, path) = replaced("gameinfo.gi", "old", "Game citadel/addons", false);
+        std::fs::write(&path, "stock file of the new patch").unwrap();
+        journal.rollback_batch("b").unwrap();
+        assert_eq!(std::fs::read_to_string(path).unwrap(), "stock file of the new patch");
+    }
+
+    #[test]
+    fn a_deleted_file_is_not_restored_over_another_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let (path, backup) = (dir.path().join("pak01_dir.vpk"), dir.path().join("backup"));
+        std::fs::write(&backup, "first mod").unwrap();
+        std::fs::write(&path, "second mod").unwrap();
+        let journal = Journal::open(dir.path().join("journal.jsonl"));
+        journal.record("b", Op::DeleteFile { path: path.clone(), backup }).unwrap();
+        assert!(journal.rollback_batch("b").is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "second mod");
+        std::fs::remove_file(&path).unwrap();
+        journal.rollback_batch("b").unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "first mod");
+    }
 }

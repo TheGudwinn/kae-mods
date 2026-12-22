@@ -2,7 +2,7 @@
 //!
 //! It is a zip with `kae-pack.json` (game version, loader and the list of files with download links)
 //! and an `overrides/` folder holding everything that has no public link: configs and files that are not on Modrinth.
-use super::{e, fetch_file, game_dir, new_instance_id, now, Instance, Paths, Report, Result};
+use super::{e, fetch_file, game_dir, new_instance_id, now, Instance, Paths, Report, Result, extract_under, safe_rel, safe_version, MAX_UNPACKED};
 use futures_util::{stream, StreamExt};
 use serde::{Deserialize, Serialize};
 use sha1::{Digest, Sha1};
@@ -18,7 +18,6 @@ const FORMAT: u32 = 1;
 const CATALOG_DIRS: [&str; 3] = ["mods", "resourcepacks", "shaderpacks"];
 /// Settings worth sharing next to the mods. Worlds and logs stay at home.
 const SETTINGS: [&str; 4] = ["config", "defaultconfigs", "kubejs", "scripts"];
-const MAX_UNPACKED: u64 = 4 << 30;
 
 #[derive(Debug, Serialize, Deserialize)]
 struct Entry {
@@ -181,6 +180,9 @@ pub async fn import(client: &reqwest::Client, p: &Paths, bytes: &[u8], name: Opt
     if !matches!(manifest.loader.as_str(), "vanilla" | "fabric" | "quilt" | "forge" | "neoforge") {
         return Err(format!("loader_unsupported:{}", manifest.loader));
     }
+    if !safe_version(&manifest.mc_version) || manifest.loader_version.as_deref().is_some_and(|v| !safe_version(v)) {
+        return Err("the pack names a version that cannot be read".into());
+    }
     let title = name.filter(|n| !n.trim().is_empty()).unwrap_or(&manifest.name).to_string();
     let inst = Instance {
         id: new_instance_id(p, &title),
@@ -196,29 +198,11 @@ pub async fn import(client: &reqwest::Client, p: &Paths, bytes: &[u8], name: Opt
     std::fs::create_dir_all(&gdir).map_err(e)?;
 
     // files that came by value
-    let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(e)?;
-    let mut unpacked: u64 = 0;
-    for i in 0..z.len() {
-        let mut f = z.by_index(i).map_err(e)?;
-        let Some(rel) = f.enclosed_name() else { continue };
-        let rel = rel_string(&rel);
-        let Some(inner) = rel.strip_prefix("overrides/") else { continue };
-        if f.is_dir() || inner.is_empty() {
-            continue;
-        }
-        unpacked += f.size();
-        if unpacked > MAX_UNPACKED {
-            return Err("the pack is unreasonably large".into());
-        }
-        let out = gdir.join(inner);
-        std::fs::create_dir_all(out.parent().ok_or("bad path")?).map_err(e)?;
-        let mut o = std::fs::File::create(&out).map_err(e)?;
-        std::io::copy(&mut f, &mut o).map_err(e)?;
-    }
+    extract_under(bytes, &["overrides"], &gdir, MAX_UNPACKED)?;
 
     // files that come from the web
     for en in &manifest.files {
-        if en.path.contains("..") || Path::new(&en.path).is_absolute() || !CATALOG_DIRS.iter().any(|d| en.path.starts_with(&format!("{d}/"))) {
+        if safe_rel(&en.path).is_none() || !CATALOG_DIRS.iter().any(|d| en.path.starts_with(&format!("{d}/"))) {
             return Err("the pack names a file outside the game folder".into());
         }
     }

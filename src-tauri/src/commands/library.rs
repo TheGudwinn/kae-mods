@@ -97,6 +97,12 @@ fn batch_parts(batch: &str) -> (&str, Option<i64>) {
     (kind, it.next().and_then(|s| s.parse().ok()))
 }
 
+/// Takes back the files of an action that could not be recorded. Best effort: the first error is what matters.
+pub(super) async fn undo_batch(state: &AppState, batch: &str) {
+    let (path, batch) = (dirs(state).journal, batch.to_string());
+    let _ = tokio::task::spawn_blocking(move || Journal::open(path).rollback_batch(&batch)).await;
+}
+
 /// Installs an already downloaded archive: records the mod, picks the first free slot, copies the files.
 /// Called by the download queue once a transfer has finished.
 pub(super) async fn perform_install(state: &AppState, remote_id: &str, mod_name: &str, version: Option<String>, file: &ModFile, dest: &Path) -> Result<InstallResult, String> {
@@ -135,12 +141,21 @@ pub(super) async fn perform_install(state: &AppState, remote_id: &str, mod_name:
 
     match outcome {
         Ok(out) => {
-            for f in &out.files {
-                store::add_file(&db.pool, db_id, &f.addon_name, &f.sha256, f.size as i64).await.map_err(err)?;
-            }
-            store::set_batch(&db.pool, db_id, &out.batch).await.map_err(err)?;
             let meta = store::Meta { version, file_id: Some(file.id.clone()), file_md5: file.md5.clone(), game_build: game.build_id.clone() };
-            store::set_meta(&db.pool, db_id, &meta).await.map_err(err)?;
+            let recorded = async {
+                for f in &out.files {
+                    store::add_file(&db.pool, db_id, &f.addon_name, &f.sha256, f.size as i64).await?;
+                }
+                store::set_batch(&db.pool, db_id, &out.batch).await?;
+                store::set_meta(&db.pool, db_id, &meta).await
+            }
+            .await;
+            // files the database does not know about would look like another manager's mod
+            if let Err(e) = recorded {
+                undo_batch(state, &out.batch).await;
+                let _ = store::delete_mod(&db.pool, db_id).await;
+                return Err(err(e));
+            }
             Ok(InstallResult { mod_id: db_id, name: mod_name.to_string(), slot, overlaps: out.overlaps })
         }
         Err(e) => {

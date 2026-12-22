@@ -1,7 +1,7 @@
 use super::error::InstallError;
 use super::extract::{detect_kind, extract_vpks, ArchiveKind, Limits};
-use super::gameinfo::{ensure_addons_path, write_atomic, PatchResult};
-use super::journal::{ensure_within, Journal, Op};
+use super::gameinfo::{copy_atomic, ensure_addons_path, write_atomic, PatchResult};
+use super::journal::{content_hash, ensure_within, Journal, Op};
 use super::pak_order::{addon_name, disabled_name, is_legacy, slot_of};
 use super::vpk::{read_vpk_index, VpkFile};
 use crate::library::scan::{find_duplicate, overlaps, scan_addons, Overlap};
@@ -133,7 +133,7 @@ fn install_in_batch(ctx: &Ctx, archive: &Path, mod_id: i64, first_slot: u8, batc
                 if std::fs::read(&backup)? != gi_bytes {
                     return Err(InstallError::Journal("gameinfo.gi backup does not match the original".into()));
                 }
-                ctx.journal.record(&batch, Op::ReplaceFile { path: ctx.game.gameinfo.clone(), backup })?;
+                ctx.journal.record(&batch, Op::ReplaceFile { path: ctx.game.gameinfo.clone(), backup, written: Some(content_hash(new_text.as_bytes())) })?;
                 write_atomic(&ctx.game.gameinfo, new_text.as_bytes())?;
                 true
             }
@@ -153,7 +153,7 @@ fn install_in_batch(ctx: &Ctx, archive: &Path, mod_id: i64, first_slot: u8, batc
                 return Err(InstallError::AlreadyExists(dest));
             }
             ctx.journal.record(&batch, Op::CreateFile { path: dest.clone() })?;
-            std::fs::copy(&src, &dest)?;
+            copy_atomic(&src, &dest)?;
             files.push(InstalledFile {
                 addon_name: name,
                 sha256: sha256_of(&dest)?,
@@ -202,21 +202,28 @@ fn uninstall_in_batch(ctx: &Ctx, batch: &str, addon_names: &[String]) -> Result<
 /// Enable or disable all files of one mod under a single journal batch (`toggle-<mod_id>-<ts>`).
 pub fn toggle_mod(ctx: &Ctx, mod_id: i64, addons: &[String], enabled: bool) -> Result<String, InstallError> {
     let batch = format!("toggle-{mod_id}-{}", now());
-    for addon in addons {
-        let on = ctx.game.addons_dir.join(addon);
-        let off = ctx.game.addons_dir.join(disabled_name(addon));
-        ensure_within(&ctx.game.addons_dir, &on)?;
-        let (from, to) = if enabled { (off, on) } else { (on, off) };
-        if !from.exists() {
-            continue;
+    let result = (|| {
+        for addon in addons {
+            let on = ctx.game.addons_dir.join(addon);
+            let off = ctx.game.addons_dir.join(disabled_name(addon));
+            ensure_within(&ctx.game.addons_dir, &on)?;
+            let (from, to) = if enabled { (off, on) } else { (on, off) };
+            if !from.exists() {
+                continue;
+            }
+            if to.exists() {
+                return Err(InstallError::AlreadyExists(to));
+            }
+            ctx.journal.record(&batch, Op::Rename { from: from.clone(), to: to.clone() })?;
+            std::fs::rename(&from, &to)?;
         }
-        if to.exists() {
-            return Err(InstallError::AlreadyExists(to));
-        }
-        ctx.journal.record(&batch, Op::Rename { from: from.clone(), to: to.clone() })?;
-        std::fs::rename(&from, &to)?;
+        Ok(())
+    })();
+    if result.is_err() {
+        // a mod must not stay half switched
+        let _ = ctx.journal.rollback_batch(&batch);
     }
-    Ok(batch)
+    result.map(|_| batch)
 }
 
 /// Apply several enable/disable changes under ONE journal batch (`profile-<label>-<ts>`) so a

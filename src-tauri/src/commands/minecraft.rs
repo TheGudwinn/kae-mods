@@ -474,6 +474,9 @@ pub async fn mc_export_instance(app: AppHandle, state: State<'_, AppState>, id: 
 pub async fn mc_import_pack(app: AppHandle, state: State<'_, AppState>, path: String) -> R<Instance> {
     let p = paths(&state);
     let client = state.net.client();
+    if std::fs::metadata(&path).map_err(mc::e)?.len() > mc::MAX_DOWNLOAD {
+        return Err("the pack is unreasonably large".into());
+    }
     let bytes = std::fs::read(&path).map_err(mc::e)?;
     let rep = reporter(&app, "import".into());
     let mut inst = cancellable("import", async {

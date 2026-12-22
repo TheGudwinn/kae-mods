@@ -3,6 +3,7 @@ use super::library::{dirs, game, installed_mods, safe_file_name};
 use super::{err, AppState};
 use crate::install::extract::Limits;
 use crate::install::installer::{toggle_mod, update_files, Ctx};
+use super::library::undo_batch;
 use crate::install::journal::Journal;
 use crate::install::pak_order::{slot_of, DISABLED_SUFFIX};
 use crate::library::scan::Overlap;
@@ -169,7 +170,11 @@ async fn update_mod_impl(app: AppHandle, state: &AppState, id: i64, chosen: Opti
     })?;
 
     let rows: Vec<(String, Option<String>, i64)> = outcome.files.iter().map(|f| (f.addon_name.clone(), Some(f.sha256.clone()), f.size as i64)).collect();
-    store::replace_files(&db.pool, id, &rows).await.map_err(err)?;
+    // the old names stay in the database until this succeeds, so the old files have to be back if it does not
+    if let Err(e) = store::replace_files(&db.pool, id, &rows).await {
+        undo_batch(&state, &outcome.batch).await;
+        return Err(err(e));
+    }
     store::save_history(&db.pool, &outcome.batch, id, &old_meta).await.map_err(err)?;
     let new_meta = Meta {
         version: details.summary.version.clone().or(old_meta.version.clone()),
@@ -294,21 +299,37 @@ async fn update_foreign_impl(app: AppHandle, state: &AppState, remote_id: String
         }
     };
 
+    let mut toggled = None;
     // `update_files` only sees names, so a mod the other manager had switched off is switched off again here.
     if !was_enabled {
         let (g, d2, files) = (game.clone(), dirs(&state), outcome.files.iter().map(|f| f.addon_name.clone()).collect::<Vec<_>>());
-        tokio::task::spawn_blocking(move || {
+        let toggle = tokio::task::spawn_blocking(move || {
             let journal = Journal::open(&d2.journal);
             let ctx = Ctx { game: &g, staging: &d2.staging, backups: &d2.backups, journal: &journal, limits: Limits::default() };
             toggle_mod(&ctx, db_id, &files, false)
         })
         .await
-        .map_err(err)?
         .map_err(err)?;
+        match toggle {
+            Ok(batch) => toggled = Some(batch),
+            Err(e) => {
+                undo_batch(&state, &outcome.batch).await;
+                let _ = store::delete_mod(&db.pool, db_id).await;
+                return Err(err(e));
+            }
+        }
     }
 
     let rows: Vec<(String, Option<String>, i64)> = outcome.files.iter().map(|f| (f.addon_name.clone(), Some(f.sha256.clone()), f.size as i64)).collect();
-    store::replace_files(&db.pool, db_id, &rows).await.map_err(err)?;
+    if let Err(e) = store::replace_files(&db.pool, db_id, &rows).await {
+        // newest first: the switch-off renamed the files the update created
+        if let Some(batch) = &toggled {
+            undo_batch(&state, batch).await;
+        }
+        undo_batch(&state, &outcome.batch).await;
+        let _ = store::delete_mod(&db.pool, db_id).await;
+        return Err(err(e));
+    }
     store::set_batch(&db.pool, db_id, &outcome.batch).await.map_err(err)?;
     let meta = Meta { version: details.summary.version.clone(), file_id: Some(file.id.clone()), file_md5: file.md5.clone(), game_build: game.build_id.clone() };
     store::set_meta(&db.pool, db_id, &meta).await.map_err(err)?;

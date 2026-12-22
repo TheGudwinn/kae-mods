@@ -5,7 +5,7 @@ use crate::install::error::InstallError;
 use crate::install::foreign::toggle_foreign;
 use crate::install::gameinfo::{ensure_addons_path, ensure_pinned, write_atomic, PatchResult};
 use crate::install::installer::{set_enabled, Ctx};
-use crate::install::journal::{ensure_within, Op};
+use crate::install::journal::{content_hash, ensure_within, Op};
 use crate::install::pak_order::is_ours;
 use crate::library::scan::scan_addons;
 use crate::steam::locate::GameInstall;
@@ -144,7 +144,7 @@ pub(crate) fn replace_journaled(ctx: &Ctx, batch: &str, path: &Path, old: &[u8],
     if std::fs::read(&backup)? != old {
         return Err(InstallError::Journal("backup does not match the original".into()));
     }
-    ctx.journal.record(batch, Op::ReplaceFile { path: path.to_path_buf(), backup })?;
+    ctx.journal.record(batch, Op::ReplaceFile { path: path.to_path_buf(), backup, written: Some(content_hash(new)) })?;
     write_atomic(path, new)?;
     Ok(())
 }

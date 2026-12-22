@@ -309,6 +309,26 @@ pub fn ensure_compat_path(text: &str, rel: &str) -> PatchResult {
     }
 }
 
+/// Copy `src` to `dst` through a sibling temp file, so `dst` is either complete or absent: a crash or a full
+/// disk never leaves a cut-off package under a name the game loads.
+pub fn copy_atomic(src: &Path, dst: &Path) -> std::io::Result<()> {
+    let mut tmp = dst.as_os_str().to_owned();
+    tmp.push(".ddmm-tmp");
+    let tmp = std::path::PathBuf::from(tmp);
+    let result = (|| {
+        std::fs::copy(src, &tmp)?;
+        // a read-only copy cannot be opened for writing; it is still renamed
+        if let Ok(f) = std::fs::File::options().write(true).open(&tmp) {
+            f.sync_all()?;
+        }
+        std::fs::rename(&tmp, dst)
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    result
+}
+
 /// Replace `path` with `data` so that a crash can never leave a half-written file: write a sibling
 /// temp file, flush it to disk, then rename it over the original.
 pub fn write_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {

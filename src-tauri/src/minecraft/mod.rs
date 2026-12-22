@@ -251,7 +251,7 @@ pub async fn fetch_file(client: &reqwest::Client, url: &str, dest: &Path, sha1: 
             if !r.status().is_success() {
                 return Err(format!("{url}: http {}", r.status().as_u16()));
             }
-            r.bytes().await.map_err(e)
+            read_limited(r, MAX_DOWNLOAD, |_, _| {}).await
         }
         .await;
         match res {
@@ -266,6 +266,73 @@ pub async fn fetch_file(client: &reqwest::Client, url: &str, dest: &Path, sha1: 
         }
     }
     Err(last)
+}
+
+/// The largest single file or pack this launcher downloads.
+pub const MAX_DOWNLOAD: u64 = 1 << 30;
+/// The most a pack may unpack to.
+pub const MAX_UNPACKED: u64 = 4 << 30;
+
+/// The body of `r`, refused as soon as it grows past `limit` whatever the server declared.
+pub async fn read_limited(r: reqwest::Response, limit: u64, progress: impl Fn(u64, u64)) -> Result<Vec<u8>> {
+    use futures_util::StreamExt;
+    let total = r.content_length().unwrap_or(0);
+    if total > limit {
+        return Err("the file is unreasonably large".into());
+    }
+    let mut stream = r.bytes_stream();
+    let mut data = vec![];
+    while let Some(chunk) = stream.next().await {
+        data.extend_from_slice(&chunk.map_err(e)?);
+        if data.len() as u64 > limit {
+            return Err("the file is unreasonably large".into());
+        }
+        progress(data.len() as u64, total.max(data.len() as u64));
+    }
+    Ok(data)
+}
+
+/// A path named by a pack, safe to join to the instance folder: plain relative parts only. Refuses what Windows
+/// would read as another place (`..`, a drive or a stream after `:`, a leading slash, trailing dots and spaces).
+pub fn safe_rel(rel: &str) -> Option<std::path::PathBuf> {
+    let mut out = std::path::PathBuf::new();
+    for part in rel.split(['/', '\\']) {
+        if part == "." {
+            continue;
+        }
+        if part.is_empty() || part.ends_with(['.', ' ']) || part.chars().any(|c| c == ':' || c.is_control()) {
+            return None;
+        }
+        out.push(part);
+    }
+    (!out.as_os_str().is_empty()).then_some(out)
+}
+
+/// A game or loader version from a pack ends up in file names and addresses.
+pub fn safe_version(v: &str) -> bool {
+    !v.is_empty() && v.len() <= 64 && !v.contains("..") && v.chars().all(|c| c.is_ascii_alphanumeric() || " .-_+".contains(c))
+}
+
+/// Unpacks the files under one of `prefixes` into `dest`. A name that leads outside refuses the whole pack.
+pub fn extract_under(zip_bytes: &[u8], prefixes: &[&str], dest: &Path, mut left: u64) -> Result<()> {
+    let mut z = zip::ZipArchive::new(std::io::Cursor::new(zip_bytes)).map_err(e)?;
+    for i in 0..z.len() {
+        let f = z.by_index(i).map_err(e)?;
+        let name = f.name().map_err(e)?.replace('\\', "/");
+        let Some(inner) = prefixes.iter().find_map(|p| name.strip_prefix(&format!("{p}/"))) else { continue };
+        if f.is_dir() || inner.is_empty() {
+            continue;
+        }
+        let out = dest.join(safe_rel(inner).ok_or("pack file path escapes the instance")?);
+        if let Some(parent) = out.parent() {
+            std::fs::create_dir_all(parent).map_err(e)?;
+        }
+        let mut o = std::fs::File::create(&out).map_err(e)?;
+        // the size written in the archive is not to be trusted, so what comes out is counted
+        let written = std::io::copy(&mut std::io::Read::take(f, left.saturating_add(1)), &mut o).map_err(e)?;
+        left = left.checked_sub(written).ok_or("the pack is unreasonably large")?;
+    }
+    Ok(())
 }
 
 pub async fn get_json(client: &reqwest::Client, url: &str) -> Result<serde_json::Value> {
@@ -409,5 +476,42 @@ mod tests {
         println!("alive={alive}");
         println!("{}", log.lines().rev().take(12).collect::<Vec<_>>().join(" || "));
         assert!(alive, "forge did not stay up");
+    }
+}
+
+#[cfg(test)]
+mod pack_safety_tests {
+    use super::*;
+    use std::io::Write;
+
+    fn zip_with(name: &str) -> Vec<u8> {
+        let mut z = zip::ZipWriter::new(std::io::Cursor::new(vec![]));
+        z.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+        z.write_all(b"data").unwrap();
+        z.finish().unwrap().into_inner()
+    }
+
+    #[test]
+    fn a_pack_path_stays_inside() {
+        for good in ["mods/a.jar", "config/x/y.toml", "./mods/a b.jar"] {
+            assert!(safe_rel(good).is_some(), "{good}");
+        }
+        for bad in ["", "..", "../a", "mods/../../a", "/a", "\\a", "C:/a", "C:a", "mods//a", "mods/.. /a", "a:stream", "\\\\server\\share"] {
+            assert!(safe_rel(bad).is_none(), "{bad}");
+        }
+        assert!(safe_version("1.20.1") && safe_version("1.14 Pre-Release 5"));
+        assert!(!safe_version("../x") && !safe_version("a/b") && !safe_version(""));
+    }
+
+    #[test]
+    fn overrides_cannot_leave_the_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path().join("game");
+        for bad in ["overrides/../instance.json", "overrides//escaped", "overrides/C:/escaped"] {
+            assert!(extract_under(&zip_with(bad), &["overrides"], &dest, 100).is_err(), "{bad}");
+        }
+        assert!(extract_under(&zip_with("overrides/config/a.txt"), &["overrides"], &dest, 3).is_err());
+        extract_under(&zip_with("overrides/config/a.txt"), &["overrides"], &dest, 4).unwrap();
+        assert_eq!(std::fs::read(dest.join("config/a.txt")).unwrap(), b"data");
     }
 }
