@@ -2,6 +2,9 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { call, type AddonContent, type Finding, type InstalledMod, type UpdateReport } from "../../lib/api";
 import Bisect from "./Bisect";
+import type { BisectApi } from "../../lib/bisect";
+import type { ForeignGroup } from "../../lib/foreign";
+import type { CachedMod } from "../../lib/modcache";
 import { ackPatch, findSuspects, patchAcked } from "../../lib/patch";
 import { humanizeError } from "../../lib/format";
 import { isFixable, repairTitle, type Compat } from "../../lib/compat";
@@ -21,8 +24,10 @@ type Props = {
   onDisable: (ids: number[]) => void;
   gameRunning: boolean;
   onPlay: () => void;
-  /** Switches mods on and off in one go and resolves when done. */
-  onApply: (on: number[], off: number[]) => Promise<unknown>;
+  bisect: BisectApi;
+  /** Mods of other managers: the search looks through them too. */
+  groups: ForeignGroup[];
+  known: Record<string, CachedMod | null>;
   /** Called after a fix changed game files, so the library and counters are read again. */
   onChanged: () => void;
 };
@@ -112,7 +117,7 @@ function CompatPanel({ compat }: { compat: Compat }) {
   );
 }
 
-function PatchPanel({ game, mods, contents, report, checking, busy, onCheckUpdates, onUpdate, onUpdateMany, onDisable }: Omit<Props, "compat" | "onChanged" | "gameRunning" | "onPlay" | "onApply">) {
+function PatchPanel({ game, mods, contents, report, checking, busy, onCheckUpdates, onUpdate, onUpdateMany, onDisable }: Omit<Props, "compat" | "onChanged" | "gameRunning" | "onPlay" | "bisect" | "groups" | "known">) {
   const { t } = useTranslation();
   const build = (game as { build_id?: string | null } | null | undefined)?.build_id ?? null;
   const [acked, setAcked] = useState(() => patchAcked(build));
@@ -177,7 +182,7 @@ function PatchPanel({ game, mods, contents, report, checking, busy, onCheckUpdat
   );
 }
 
-export default function Fixes({ game, compat, onChanged, gameRunning, onPlay, onApply, ...patch }: Props) {
+export default function Fixes({ game, compat, onChanged, gameRunning, onPlay, bisect, groups, known, ...patch }: Props) {
   const { t } = useTranslation();
   const [findings, setFindings] = useState<Finding[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -225,7 +230,6 @@ export default function Fixes({ game, compat, onChanged, gameRunning, onPlay, on
             </button>
           </div>
         </div>
-        <p className="view-sub">{t("fixes.subtitle")}</p>
       </header>
 
       <PatchPanel game={game} {...patch} />
@@ -246,6 +250,12 @@ export default function Fixes({ game, compat, onChanged, gameRunning, onPlay, on
             <div className="find-main">
               <div className="find-title">{t(`fixes.${f.kind}.title`)}</div>
               <p className="find-text">{t(`fixes.${f.kind}.text`)}</p>
+              {t(`fixes.${f.kind}.details`, { defaultValue: "" }) && (
+                <details className="compat-details">
+                  <summary>{t("fixes.moreInfo")}</summary>
+                  <p className="note">{t(`fixes.${f.kind}.details`)}</p>
+                </details>
+              )}
               {f.items.length > 0 && (
                 <ul className="find-items">
                   {f.items.slice(0, 8).map((i) => (
@@ -264,7 +274,7 @@ export default function Fixes({ game, compat, onChanged, gameRunning, onPlay, on
         ))}
       </ul>
       <p className="note">{t("fixes.undoNote")}</p>
-      <Bisect mods={patch.mods} busy={patch.busy} gameFound={!!game} gameRunning={gameRunning} apply={onApply} onPlay={onPlay} />
+      <Bisect mods={patch.mods} groups={groups} known={known} busy={patch.busy} gameFound={!!game} gameRunning={gameRunning} bisect={bisect} onPlay={onPlay} />
       <CompatPanel compat={compat} />
     </section>
   );

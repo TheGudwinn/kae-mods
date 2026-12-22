@@ -1,5 +1,5 @@
 import { realHeroes } from "../../lib/heroes";
-import { useHeroPortraits } from "../../lib/portraits";
+import HeroIcon from "../../components/HeroIcon";
 import { useTranslation } from "react-i18next";
 import type { Content } from "../../lib/api";
 import { formatBytes } from "../../lib/format";
@@ -9,12 +9,11 @@ export function Tags({ content, skipHero = false }: { content: Content; skipHero
   const { t } = useTranslation();
   const kinds = content.kinds.filter((k) => k.kind !== "other" || content.kinds.length === 1).slice(0, 3);
   const heroes = skipHero ? [] : realHeroes(content.heroes).slice(0, 2);
-  const portrait = useHeroPortraits();
   return (
     <div className="tags">
       {heroes.map((h) => (
         <span key={h.code} className="tag tag-hero" title={`${t("library.heroHint")}: ${h.code}`}>
-          {portrait(h.name) && <img className="tag-ico" src={portrait(h.name)} alt="" />}
+          <HeroIcon name={h.name} className="tag-ico" />
           {h.name}
         </span>
       ))}

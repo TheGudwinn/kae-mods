@@ -21,7 +21,7 @@ export type Appearance = {
   /** Sidebar: labels shown or icons only. */
   rail: "open" | "closed";
   /** Blocks of the home page. */
-  home: { hero: boolean; popular: boolean; mine: boolean; stats: boolean };
+  home: { hero: boolean; popular: boolean; mine: boolean };
 };
 
 export const DEFAULTS: Appearance = {
@@ -31,8 +31,9 @@ export const DEFAULTS: Appearance = {
   wallPreset: "gradient",
   wallDim: 55,
   wallBlur: 0,
-  rail: "closed",
-  home: { hero: true, popular: true, mine: true, stats: true },
+  // names next to the icons where there is room for them
+  rail: typeof window !== "undefined" && window.innerWidth >= 1280 ? "open" : "closed",
+  home: { hero: true, popular: true, mine: true },
 };
 
 const KEY = "kea.appearance"; // new key: the old look settings (hue, glow, radius...) no longer exist

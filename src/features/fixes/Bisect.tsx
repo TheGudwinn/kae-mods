@@ -1,161 +1,121 @@
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { InstalledMod } from "../../lib/api";
+import { groupState, groupTitle, type ForeignGroup } from "../../lib/foreign";
+import type { CachedMod } from "../../lib/modcache";
+import { over, testsLeft, type BisectApi } from "../../lib/bisect";
 
 type Props = {
   mods: InstalledMod[] | null;
+  groups: ForeignGroup[];
+  known: Record<string, CachedMod | null>;
   busy: boolean;
   gameFound: boolean;
   gameRunning: boolean;
-  /** Switches mods on and off and resolves when the files have changed. */
-  apply: (on: number[], off: number[]) => Promise<unknown>;
+  bisect: BisectApi;
   onPlay: () => void;
 };
 
-type Run = {
-  /** Mods that were on when the search started; put back at the end. */
-  origin: number[];
-  /** Mods that may still be the cause. */
-  suspects: number[];
-  /** Switched off for the current test. */
-  off: number[];
-  step: number;
-};
-
-/** Halves the suspects: the first half stays on, the second half is switched off for the test. */
-const split = (s: number[]) => {
-  const keep = Math.ceil(s.length / 2);
-  return { kept: s.slice(0, keep), off: s.slice(keep) };
-};
-
 /**
- * Finds the mod that breaks the game by halving: switch half of the suspects off, the player starts the game
- * and says whether the problem is still there, and the search continues in the half that holds the cause.
+ * Finds the mod that breaks the game. First everything is off, so that a fault of the game itself is not blamed on
+ * a mod; then the suspects are halved, and a mod is named only after the game was fine with that one mod off.
  */
-export default function Bisect({ mods, busy, gameFound, gameRunning, apply, onPlay }: Props) {
+export default function Bisect({ mods, groups, known, busy, gameFound, gameRunning, bisect, onPlay }: Props) {
   const { t } = useTranslation();
-  const [run, setRun] = useState<Run | null>(null);
-  const [culprit, setCulprit] = useState<number | null>(null);
-  const [working, setWorking] = useState(false);
-
-  const own = (mods ?? []).filter((m) => m.enabled);
-  const name = (id: number) => mods?.find((m) => m.id === id)?.name ?? String(id);
+  const { search: s, working } = bisect;
   const lock = busy || working;
-
-  /** Brings the mods to the wanted state: `wantOn` enabled, `wantOff` disabled; untouched ones stay as they are. */
-  const put = async (wantOn: number[], wantOff: number[]) => {
-    const now = new Map((mods ?? []).map((m) => [m.id, m.enabled]));
-    setWorking(true);
-    try {
-      await apply(
-        wantOn.filter((id) => now.get(id) === false),
-        wantOff.filter((id) => now.get(id) === true),
-      );
-    } finally {
-      setWorking(false);
-    }
-  };
-
-  const start = async () => {
-    const ids = own.map((m) => m.id);
-    const { off } = split(ids);
-    setCulprit(null);
-    setRun({ origin: ids, suspects: ids, off, step: 1 });
-    await put(
-      ids.filter((id) => !off.includes(id)),
-      off,
-    );
-  };
-
-  /** `still`: the problem is still there, so the cause is among the mods that stayed on. */
-  const answer = async (still: boolean) => {
-    if (!run) return;
-    const { kept, off } = split(run.suspects);
-    const next = still ? kept : off;
-    if (next.length === 1) {
-      setCulprit(next[0]);
-      setRun({ ...run, suspects: next, off: [], step: run.step + 1 });
-      await put(
-        run.origin.filter((id) => id !== next[0]),
-        [next[0]],
-      );
-      return;
-    }
-    const nextSplit = split(next);
-    setRun({ ...run, suspects: next, off: nextSplit.off, step: run.step + 1 });
-    await put(
-      run.origin.filter((id) => !nextSplit.off.includes(id)),
-      nextSplit.off,
-    );
-  };
-
-  /** Puts every mod back as it was before the search. */
-  const cancel = async () => {
-    if (run) await put(run.origin, []);
-    setRun(null);
-    setCulprit(null);
-  };
-
-  const keepOff = () => {
-    setRun(null);
-    setCulprit(null);
-  };
-
-  const steps = run ? Math.max(1, Math.ceil(Math.log2(run.suspects.length))) : 0;
+  const units = [
+    ...(mods ?? []).filter((m) => m.enabled).map((m) => ({ key: `mod:${m.id}`, name: m.name })),
+    ...groups.filter((g) => groupState(g) === "on").map((g) => ({ key: `group:${g.key}`, name: groupTitle(g, known, t) })),
+  ];
+  const partial = groups.filter((g) => groupState(g) === "partial").map((g) => groupTitle(g, known, t));
+  const name = (key?: string) => (key && s?.names[key]) ?? key ?? "";
+  const list = (names: string[]) => (
+    <ul className="find-items">
+      {names.slice(0, 6).map((n) => (
+        <li key={n}>{n}</li>
+      ))}
+      {names.length > 6 && <li>{t("fixes.more", { count: names.length - 6 })}</li>}
+    </ul>
+  );
 
   return (
-    <section className="block">
+    <section className="block" id="bisect">
       <div className="view-title-row">
         <h2 className="block-title">{t("fixes.bisect.title")}</h2>
-        {!run && (
-          <button className="btn btn-primary" disabled={lock || own.length < 2} onClick={() => void start()}>
+        {!s && (
+          <button className="btn" disabled={lock || !gameFound || units.length < 1} onClick={() => void bisect.start(units, partial)}>
             {t("fixes.bisect.start")}
           </button>
         )}
       </div>
-      <p className="note">{own.length < 2 && !run ? t("fixes.bisect.few") : t("fixes.bisect.text")}</p>
+      <p className="note">{units.length < 1 && !s ? t("fixes.bisect.few") : t("fixes.bisect.text")}</p>
 
-      {run && culprit === null && (
-        <div className="notice" role="status">
-          <b>{t("fixes.bisect.step", { step: run.step })}</b>
-          <span>{t("fixes.bisect.testing", { on: run.suspects.length - run.off.length, off: run.off.length, left: run.suspects.length, steps })}</span>
-          <ul className="find-items">
-            {run.off.slice(0, 6).map((id) => (
-              <li key={id}>{name(id)}</li>
-            ))}
-            {run.off.length > 6 && <li>{t("fixes.more", { count: run.off.length - 6 })}</li>}
-          </ul>
+      {s && s.failed.length > 0 && (
+        <div className="notice" role="alert">
+          <b>{t("fixes.bisect.failed")}</b>
+          <span>{t("fixes.bisect.failedText")}</span>
+          {list(s.failed.map(name))}
           <div className="row">
-            <button className="btn btn-primary" disabled={!gameFound || gameRunning || lock} onClick={onPlay}>
-              {t("fixes.bisect.play")}
+            <button className="btn btn-primary" disabled={lock} onClick={() => void bisect.retry()}>
+              {t("fixes.bisect.retry")}
             </button>
-          </div>
-          {gameRunning && <span className="note">{t("fixes.bisect.running")}</span>}
-          <div className="row">
-            <button className="btn" disabled={lock} onClick={() => void answer(true)}>
-              {t("fixes.bisect.still")}
-            </button>
-            <button className="btn" disabled={lock} onClick={() => void answer(false)}>
-              {t("fixes.bisect.gone")}
-            </button>
-            <button className="btn btn-quiet" disabled={lock} onClick={() => void cancel()}>
+            <button className="btn btn-quiet" disabled={lock} onClick={() => void bisect.finish()}>
               {t("fixes.bisect.cancel")}
             </button>
           </div>
         </div>
       )}
 
-      {run && culprit !== null && (
-        <div className="notice ok-notice" role="status">
-          <b>{t("fixes.bisect.found", { name: name(culprit) })}</b>
-          <span>{t("fixes.bisect.foundText")}</span>
+      {s && s.failed.length === 0 && !over(s) && (
+        <div className="notice" role="status">
+          <b>{t("fixes.bisect.step", { step: s.step })}</b>
+          <span>{s.phase === "none" ? t("fixes.bisect.testNone") : s.phase === "verify" ? t("fixes.bisect.testOne", { name: name(s.suspects[0]) }) : t("fixes.bisect.testHalf", { off: s.off.length, left: s.suspects.length })}</span>
+          <span>{t("fixes.bisect.left", { count: testsLeft(s) })}</span>
+          {s.phase === "half" && (
+            <>
+              <span className="find-head">{t("fixes.bisect.offNow")}</span>
+              {list(s.off.map(name))}
+            </>
+          )}
+          {s.skipped.length > 0 && <span className="note">{t("fixes.bisect.skipped", { list: s.skipped.join(", ") })}</span>}
           <div className="row">
-            <button className="btn" disabled={lock} onClick={keepOff}>
-              {t("fixes.bisect.keepOff")}
+            <button className="btn btn-primary" disabled={!gameFound || gameRunning || lock} onClick={onPlay}>
+              {t("fixes.bisect.play")}
             </button>
-            <button className="btn" disabled={lock} onClick={() => void cancel()}>
-              {t("fixes.bisect.restore")}
+            <button className="btn" disabled={lock || gameRunning} onClick={() => void bisect.answer(true)}>
+              {t("fixes.bisect.still")}
             </button>
+            <button className="btn" disabled={lock || gameRunning} onClick={() => void bisect.answer(false)}>
+              {t("fixes.bisect.gone")}
+            </button>
+            <button className="btn btn-quiet" disabled={lock} onClick={() => void bisect.finish()}>
+              {t("fixes.bisect.cancel")}
+            </button>
+          </div>
+          {gameRunning && <span className="note">{t("fixes.bisect.running")}</span>}
+        </div>
+      )}
+
+      {s && s.failed.length === 0 && over(s) && (
+        <div className="notice ok-notice" role="status">
+          <b>{s.phase === "found" ? t("fixes.bisect.found", { name: name(s.suspects[0]) }) : t(`fixes.bisect.${s.phase}`)}</b>
+          <span>{t(`fixes.bisect.${s.phase}Text`)}</span>
+          {s.phase !== "found" && s.skipped.length > 0 && <span className="note">{t("fixes.bisect.skipped", { list: s.skipped.join(", ") })}</span>}
+          <div className="row">
+            {s.phase === "found" ? (
+              <>
+                <button className="btn btn-primary" disabled={lock} onClick={() => void bisect.finish(s.suspects)}>
+                  {t("fixes.bisect.keepOff")}
+                </button>
+                <button className="btn" disabled={lock} onClick={() => void bisect.finish()}>
+                  {t("fixes.bisect.restore")}
+                </button>
+              </>
+            ) : (
+              <button className="btn" disabled={lock} onClick={() => void bisect.finish()}>
+                {t("fixes.bisect.close")}
+              </button>
+            )}
           </div>
         </div>
       )}

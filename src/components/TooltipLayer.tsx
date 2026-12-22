@@ -16,6 +16,9 @@ export default function TooltipLayer() {
   const box = useRef<HTMLDivElement>(null);
   const timer = useRef(0);
   const current = useRef<Element | null>(null);
+  /** Where something was pressed: no tooltip there until the pointer has left, even if the button was drawn anew. */
+  const pressed = useRef<DOMRect | null>(null);
+  const tabbed = useRef(false);
 
   useEffect(() => {
     const hide = () => {
@@ -47,31 +50,45 @@ export default function TooltipLayer() {
     };
     const over = (e: PointerEvent) => {
       const el = (e.target as Element | null)?.closest?.(SEL);
+      const p = pressed.current;
+      if (p && e.clientX >= p.left && e.clientX <= p.right && e.clientY >= p.top && e.clientY <= p.bottom) return hide();
+      pressed.current = null;
       if (!el) return hide();
       if (el !== current.current) {
         setTip(null);
         show(el);
       }
     };
+    const press = (e: PointerEvent) => {
+      pressed.current = (e.target as Element | null)?.closest?.(SEL)?.getBoundingClientRect() ?? null;
+      tabbed.current = false;
+      hide();
+    };
+    const key = (e: KeyboardEvent) => {
+      tabbed.current = e.key === "Tab";
+      hide();
+    };
     const focus = (e: FocusEvent) => {
+      // focus that comes back after a window closes is not a question about the button
+      if (!tabbed.current) return;
       const el = (e.target as Element | null)?.closest?.(SEL);
       if (el && (e.target as HTMLElement).matches?.(":focus-visible")) show(el);
     };
     document.addEventListener("pointerover", over);
-    document.addEventListener("pointerdown", hide, true);
+    document.addEventListener("pointerdown", press, true);
     document.addEventListener("focusin", focus);
     document.addEventListener("focusout", hide);
     document.addEventListener("scroll", hide, true);
-    document.addEventListener("keydown", hide);
+    document.addEventListener("keydown", key, true);
     window.addEventListener("blur", hide);
     return () => {
       hide();
       document.removeEventListener("pointerover", over);
-      document.removeEventListener("pointerdown", hide, true);
+      document.removeEventListener("pointerdown", press, true);
       document.removeEventListener("focusin", focus);
       document.removeEventListener("focusout", hide);
       document.removeEventListener("scroll", hide, true);
-      document.removeEventListener("keydown", hide);
+      document.removeEventListener("keydown", key, true);
       window.removeEventListener("blur", hide);
     };
   }, []);

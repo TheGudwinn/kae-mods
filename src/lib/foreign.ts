@@ -35,6 +35,13 @@ export function groupForeign(foreign: ForeignAddon[]): ForeignGroup[] {
   }));
 }
 
+/** The catalog page was changed more than a day after the file arrived. A description edit does this too, so it is only a hint. */
+export function newerOnCatalog(g: ForeignGroup, mod: CachedMod | null | undefined) {
+  const at = Math.min(...g.files.map((f) => f.installed_at ?? Infinity));
+  if (!mod?.updated_at || !Number.isFinite(at) || mod.updated_at <= at + 86400) return undefined;
+  return { modified: mod.updated_at, installed: at, url: mod.page_url };
+}
+
 /** What to call a group: the catalog name, else the hero, else an honest "unidentified". */
 export function groupTitle(g: ForeignGroup, known: Record<string, CachedMod | null>, t: TFunction): string {
   const mod = g.id ? known[g.id] : undefined;

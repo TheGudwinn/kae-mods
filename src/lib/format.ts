@@ -32,6 +32,7 @@ export function humanizeError(t: TFunction, e: unknown): string {
   const arg = rest.join(":");
   switch (code) {
     case "game_not_found":
+    case "game_files_missing":
     case "no_files":
     case "already_installed":
     case "no_free_slots":
@@ -56,6 +57,7 @@ export function humanizeError(t: TFunction, e: unknown): string {
       return t("errors.bad_profile");
   }
   if (code === "peek_too_big") return t("errors.peek_too_big");
+  if (code === "undo_newer") return t("errors.undo_newer");
   if (code === "already_queued") return t("errors.already_queued");
   if (["no_update", "update_no_source", "update_slot_conflict", "mod_not_found"].includes(code)) return t(`errors.${code}`);
   if (code === "updates_not_configured") return t("errors.updates_not_configured");
@@ -88,6 +90,13 @@ export function htmlToText(html: string): string {
   const doc = new DOMParser().parseFromString(html, "text/html");
   return (doc.body.textContent ?? "").replace(/\s+/g, " ").trim();
 }
+
+/** Catalog categories that name a kind of mod; any other category is a hero. */
+const KINDS = new Set(["skins", "hud", "quality-of-life-fixes", "animations", "gameplay-modifications", "maps", "model-replacement", "other-misc", "sounds", "misc"]);
+const catKey = (c: string) => c.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+export const isKindCategory = (c: string) => KINDS.has(catKey(c));
+/** What a catalog category is called on screen. Heroes and new categories keep the catalog's own name. */
+export const catName = (t: TFunction, c: string) => (isKindCategory(c) ? t(`category.${catKey(c)}`) : c);
 
 /** CSS class of a catalog category, so every category has its own badge colour (design.css: .tag-c-*). */
 export const catClass = (c: string | null | undefined) => `tag-c-${(c ?? "other").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}`;

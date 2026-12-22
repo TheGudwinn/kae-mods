@@ -1,5 +1,6 @@
 // Player statistics from the match history of deadlock-api.com. The rules match the ones on kaemods.cc.
-import { HEROES } from "./heroes";
+import { HEROES } from "../../lib/heroData";
+import { RANKS } from "./ranks";
 
 export type Match = {
   match_id: number;
@@ -31,76 +32,76 @@ export function modeOf(m: Match): Exclude<Mode, "all"> | "other" {
   return m.match_mode === 4 ? "ranked" : "unranked";
 }
 
-export const TIERS = ["Initiate", "Seeker", "Alchemist", "Arcanist", "Ritualist", "Emissary", "Archon", "Oracle", "Phantom", "Ascendant", "Eternus"];
-const TIERS_RU = ["Посвящённый", "Искатель", "Алхимик", "Арканист", "Ритуалист", "Эмиссар", "Архонт", "Оракул", "Фантом", "Восходящий", "Этернус"];
-
-/** badge = tier * 10 + subtier (1..6) */
-export function rankName(badge: number | null | undefined, ru: boolean): string | null {
+/** badge = tier * 10 + subtier (1..6); 0 is calibration */
+export function parseBadge(badge: number | null | undefined): { tier: number; sub: number } | null {
   if (!badge || badge <= 0) return null;
-  const tier = Math.floor(badge / 10);
-  const sub = badge % 10;
-  const name = (ru ? TIERS_RU : TIERS)[tier - 1];
-  return name ? `${name} ${sub}` : null;
+  return { tier: Math.floor(badge / 10), sub: badge % 10 };
 }
+export const ROMAN = ["", "I", "II", "III", "IV", "V", "VI"];
+export const rankName = (tier: number, ru: boolean) => {
+  const x = RANKS.find((k) => k.tier === tier);
+  return x ? (ru ? x.ru : x.en) : "";
+};
 
 export const heroName = (id: number, ru: boolean) => {
   const h = HEROES[id];
   return h ? (ru ? h.ru : h.en) : `#${id}`;
 };
 
-export type HeroRow = { id: number; games: number; wins: number; kills: number; deaths: number; assists: number };
+export type HeroRow = { id: number; games: number; wins: number; k: number; d: number; a: number };
 export type Summary = {
+  /** Finished matches. The ones the player left are counted apart and do not change the averages. */
   games: number;
   wins: number;
   abandons: number;
   kda: number;
   perMin: number; // souls per minute
   avgMinutes: number;
-  form: boolean[]; // newest first
-  streak: { win: boolean; n: number } | null;
+  form: { key: "last20" | "last100" | "last30"; games: number; wins: number }[];
   heroes: HeroRow[];
-  badge: number | null;
-  delta: number; // rank points over the ranked games in the set
+  /** Matches by the hour they started, on this computer's clock. */
+  hours: number[];
+  /** Newest first, the left ones included. */
+  recent: Match[];
+  badge: { tier: number; sub: number } | null;
+  peak: number;
 };
 
-const safe = (a: number, b: number) => (b ? a / b : 0);
+export const kda = (m: Match) => (m.player_kills + m.player_assists) / (m.player_deaths || 1);
+const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 
+/** The same numbers as on the player's page of the site. */
 export function summarize(all: Match[], mode: Mode): Summary {
-  const ms = all
-    .filter((m) => modeOf(m) !== "other" && (mode === "all" || modeOf(m) === mode))
-    .sort((a, b) => b.start_time - a.start_time);
-  const wins = ms.filter(isWin).length;
-  let k = 0, d = 0, a = 0, souls = 0, secs = 0, delta = 0;
+  const recent = all.filter((m) => modeOf(m) !== "other" && (mode === "all" || modeOf(m) === mode)).sort((a, b) => b.start_time - a.start_time);
+  const ms = recent.filter((m) => !isAbandon(m));
   const hero = new Map<number, HeroRow>();
+  const hours = new Array<number>(24).fill(0);
+  for (const m of recent) hours[new Date(m.start_time * 1000).getHours()]++;
   for (const m of ms) {
-    k += m.player_kills; d += m.player_deaths; a += m.player_assists;
-    souls += m.net_worth; secs += m.match_duration_s;
-    delta += m.ranked_delta ?? 0;
-    const h = hero.get(m.hero_id) ?? { id: m.hero_id, games: 0, wins: 0, kills: 0, deaths: 0, assists: 0 };
-    h.games++; if (isWin(m)) h.wins++;
-    h.kills += m.player_kills; h.deaths += m.player_deaths; h.assists += m.player_assists;
+    const h = hero.get(m.hero_id) ?? { id: m.hero_id, games: 0, wins: 0, k: 0, d: 0, a: 0 };
+    h.games++;
+    if (isWin(m)) h.wins++;
+    h.k += m.player_kills;
+    h.d += m.player_deaths;
+    h.a += m.player_assists;
     hero.set(m.hero_id, h);
   }
-  const form = ms.slice(0, 20).map(isWin);
-  let streak: Summary["streak"] = null;
-  if (form.length) {
-    let n = 0;
-    while (n < form.length && form[n] === form[0]) n++;
-    streak = { win: form[0], n };
-  }
-  const ranked = all.filter((m) => modeOf(m) === "ranked" && m.ranked_display_badge).sort((x, y) => y.start_time - x.start_time);
+  const part = (key: "last20" | "last100" | "last30", list: Match[]) => ({ key, games: list.length, wins: list.filter(isWin).length });
+  const latest = recent[0]?.start_time ?? 0;
+  const ranked = all.filter((m) => !isAbandon(m) && parseBadge(m.ranked_display_badge)).sort((x, y) => y.start_time - x.start_time);
   return {
     games: ms.length,
-    wins,
-    abandons: ms.filter(isAbandon).length,
-    kda: safe(k + a, d || 1),
-    perMin: safe(souls, secs / 60),
-    avgMinutes: safe(secs, ms.length) / 60,
-    form,
-    streak,
-    heroes: [...hero.values()].sort((x, y) => y.games - x.games),
-    badge: ranked[0]?.ranked_display_badge ?? null,
-    delta,
+    wins: ms.filter(isWin).length,
+    abandons: recent.length - ms.length,
+    kda: avg(ms.map(kda)),
+    perMin: avg(ms.map((m) => m.net_worth / (m.match_duration_s / 60 || 1))),
+    avgMinutes: avg(ms.map((m) => m.match_duration_s)) / 60,
+    form: [part("last20", ms.slice(0, 20)), part("last100", ms.slice(0, 100)), part("last30", ms.filter((m) => m.start_time >= latest - 30 * 86400))],
+    heroes: [...hero.values()].map((h) => ({ ...h, k: h.k / h.games, d: h.d / h.games, a: h.a / h.games })).sort((x, y) => y.games - x.games),
+    hours,
+    recent,
+    badge: parseBadge(ranked[0]?.ranked_display_badge),
+    peak: Math.max(0, ...ranked.slice(0, 50).map((m) => parseBadge(m.ranked_display_badge)!.tier)),
   };
 }
 

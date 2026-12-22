@@ -178,7 +178,7 @@ html.native body {
   background: var(--glass);
   border: 1px solid var(--edge);
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: 13px;
   white-space: nowrap;
 }
 .chip b {
@@ -194,7 +194,7 @@ html.native body {
 }
 .chip .stat {
   color: var(--dim);
-  font-size: 11.5px;
+  font-size: 12px;
 }
 @media (max-width: 1280px) {
   .chip .stat {
@@ -1055,7 +1055,7 @@ select.field {
 }
 .choice-desc {
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: 13px;
 }
 .grid-fields {
   display: grid;
@@ -1067,7 +1067,7 @@ select.field {
   display: grid;
   gap: 5px;
   align-content: start;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--muted);
 }
 .span-2 {
@@ -2257,7 +2257,7 @@ input[type="checkbox"]::after {
   border-left: 2px solid var(--on-white);
   border-bottom: 2px solid var(--on-white);
   transform: rotate(-45deg) scale(0);
-  transition: transform 220ms cubic-bezier(0.3, 1.6, 0.5, 1);
+  transition: transform 220ms var(--ease-pop);
 }
 input[type="checkbox"]:hover:not(:disabled) {
   border-color: var(--accent);
@@ -2451,7 +2451,7 @@ input[type="checkbox"]:disabled {
 }
 .pref-hint {
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: 13px;
   max-width: 46ch;
 }
 .pref-control {
@@ -3243,7 +3243,7 @@ input[type="checkbox"]:disabled {
   min-width: 150px;
   max-width: 220px;
   height: 36px;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 .chip-btn {
   position: relative;
@@ -3329,7 +3329,7 @@ input[type="checkbox"]:disabled {
 }
 .bell-time {
   color: var(--dim);
-  font: 400 11.5px/1.6 var(--font-mono);
+  font: 400 12px/1.6 var(--font-mono);
 }
 .bell-text small {
   display: block;
@@ -3781,7 +3781,7 @@ input[type="checkbox"]:disabled {
   animation: chip-in 260ms var(--ease) backwards;
 }
 .bell-dot {
-  animation: chip-in 300ms cubic-bezier(0.3, 1.6, 0.5, 1);
+  animation: chip-in 300ms var(--ease-pop);
 }
 .bulkbar {
   animation: rise 300ms var(--ease);
@@ -4915,7 +4915,7 @@ details summary {
   gap: 8px;
   margin: 0 0 8px;
   padding: 10px 12px;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 .rail.rail-closed .update {
   display: none;
@@ -5007,7 +5007,7 @@ details summary {
   align-items: center;
   gap: 4px 10px;
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: 13px;
 }
 .rack-actions {
   display: flex;
@@ -5115,7 +5115,7 @@ details summary {
   border-left: 4px solid var(--warn);
   border-radius: var(--r-card);
   background: var(--glass);
-  font-size: 13.5px;
+  font-size: 14px;
   line-height: 1.5;
 }
 .notice b {
@@ -5123,7 +5123,7 @@ details summary {
   align-items: center;
   gap: 10px;
   color: var(--text);
-  font-size: 14.5px;
+  font-size: 14px;
   font-weight: 600;
 }
 .notice b::before {
@@ -5369,12 +5369,12 @@ details summary {
 }
 .news-meta time {
   color: var(--dim);
-  font: 400 11.5px/1 var(--font-mono);
+  font: 400 12px/1 var(--font-mono);
 }
 .news-title {
   text-align: left;
   font-weight: 600;
-  font-size: 14.5px;
+  font-size: 14px;
 }
 .newslist .note {
   margin: 0;
@@ -5460,7 +5460,7 @@ details summary {
   border-radius: var(--r-field);
 }
 .file-name {
-  font: 500 12.5px/1.4 var(--font-mono);
+  font: 500 13px/1.4 var(--font-mono);
   overflow-wrap: anywhere;
   word-break: normal;
 }
@@ -5660,7 +5660,7 @@ details summary {
   gap: 12px;
   min-height: 34px;
   padding: 0 6px;
-  font-size: 13.5px;
+  font-size: 14px;
   cursor: pointer;
 }
 .vw-switch {
@@ -5714,7 +5714,7 @@ details summary {
   display: grid;
   gap: 6px;
   padding: 4px 6px 8px;
-  font-size: 13.5px;
+  font-size: 14px;
 }
 .vw-segs {
   display: grid;
@@ -5732,7 +5732,7 @@ details summary {
   background: none;
   color: var(--muted);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
   cursor: pointer;
 }
 .vw-seg[aria-checked="true"] {
@@ -5856,7 +5856,7 @@ details summary {
   border-radius: var(--pill);
   background: rgb(15 17 21 / 0.88);
   border: 1px solid var(--edge-hi);
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--muted);
 }
 
@@ -5871,7 +5871,7 @@ details summary {
   background: var(--ink-2);
   color: var(--text);
   box-shadow: 0 10px 28px rgb(0 0 0 / 0.5);
-  font: 500 12.5px/1.4 var(--font-body);
+  font: 500 13px/1.4 var(--font-body);
   pointer-events: none;
   animation: tip-in 130ms var(--ease-out, ease-out);
 }

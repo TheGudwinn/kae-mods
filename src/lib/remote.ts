@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { call } from "./api";
 
-export type NewsItem = { id: string; date: string; title: string; text: string; tag?: string; url?: string };
+export type NewsItem = { id: string; date: string; title: string; text: string; tag?: string; url?: string; image?: string };
 export type Collection = { id: string; name: string; author: string; description: string; code: string };
 
 const text = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
@@ -22,7 +22,7 @@ export function parseNews(raw: string): NewsItem[] {
     const title = text(o.title, 140);
     const id = text(o.id, 64);
     if (!title || !id) return [];
-    return [{ id, date: text(o.date, 10), title, text: text(o.text, 400), tag: text(o.tag, 20) || undefined, url: https(o.url) }];
+    return [{ id, date: text(o.date, 10), title, text: text(o.text, 400), tag: text(o.tag, 20) || undefined, url: https(o.url), image: https(o.image) }];
   });
 }
 
@@ -48,12 +48,12 @@ export function codeModCount(code: string): number | null {
   }
 }
 
-/** Loads one of the repository's content files (news, collections); `items` is null until it arrives. */
-export function useRemote<T>(kind: "news" | "collections", parse: (raw: string) => T[]) {
+/** Loads the site's news or the repository's list of collections; `items` is null until it arrives. */
+export function useRemote<T>(kind: "news" | "collections", parse: (raw: string) => T[], lang?: string) {
   const [items, setItems] = useState<T[] | null>(null);
   useEffect(() => {
     let stale = false;
-    call<string>("fetch_content", { kind }).then(
+    call<string>("fetch_content", { kind, lang }).then(
       (raw) => !stale && setItems(parse(raw)),
       () => !stale && setItems([]),
     );
@@ -61,6 +61,6 @@ export function useRemote<T>(kind: "news" | "collections", parse: (raw: string) 
       stale = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- parse is a module-level function
-  }, [kind]);
+  }, [kind, lang]);
   return items;
 }

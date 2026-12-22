@@ -39,7 +39,7 @@ use crate::sources::cache::CachedSource;
 use crate::sources::gamebanana::GameBanana;
 use crate::sources::{Category, ModDetails, ModSource, SearchPage, SearchQuery};
 use crate::settings::AppSettings;
-use crate::steam::locate::{resolve_game, validate_game_dir, GameInstall};
+use crate::steam::locate::{files_missing, resolve_game, steam_roots, validate_game_dir, GameInstall};
 use std::path::PathBuf;
 use std::sync::Arc;
 use tauri::State;
@@ -69,7 +69,11 @@ impl AppState {
     /// A manual path that no longer points at Deadlock is an error, not a silent fallback.
     pub fn game(&self) -> Result<Option<GameInstall>, String> {
         let manual = self.settings.lock().unwrap().game_path.clone();
-        resolve_game(manual.as_deref()).map_err(|e| e.to_string())
+        let found = resolve_game(manual.as_deref());
+        if !matches!(found, Ok(Some(_))) && files_missing(manual.as_deref(), &steam_roots()) {
+            return Err("game_files_missing".into());
+        }
+        found.map_err(|e| e.to_string())
     }
 
     /// Starts the local Postgres on first use.

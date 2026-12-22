@@ -1,3 +1,4 @@
+import Leave from "../../components/Leave";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
@@ -854,7 +855,7 @@ function Detail(p: Common & { inst: Instance; running: boolean; play: (i: Instan
       )}
 
       {confirm && <Confirm state={confirm} onCancel={() => setConfirm(null)} />}
-      {options && <Options inst={inst} onClose={() => setOptions(false)} onSaved={p.reload} fail={p.fail} />}
+      <Leave top>{options && <Options inst={inst} onClose={() => setOptions(false)} onSaved={p.reload} fail={p.fail} />}</Leave>
     </div>
   );
 }
@@ -1205,9 +1206,9 @@ export default function Instances(p: Common & { running: Record<string, boolean>
           </ul>
         )
       )}
-      {codeOpen && <CodeImport {...p} onClose={() => setCodeOpen(false)} />}
-      {creating && <Create {...p} onClose={() => setCreating(false)} />}
-      {settings && <Settings {...p} onClose={() => setSettings(false)} />}
+      <Leave top>{codeOpen && <CodeImport {...p} onClose={() => setCodeOpen(false)} />}</Leave>
+      <Leave top>{creating && <Create {...p} onClose={() => setCreating(false)} />}</Leave>
+      <Leave top>{settings && <Settings {...p} onClose={() => setSettings(false)} />}</Leave>
     </div>
   );
 }

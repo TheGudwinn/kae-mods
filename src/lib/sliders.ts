@@ -34,7 +34,7 @@ function place(box: HTMLElement) {
 function swap(box: HTMLElement) {
   const pick = (from: Element | null) => {
     const out: Element[] = [];
-    for (let n = from?.nextElementSibling ?? null; n; n = n.nextElementSibling) if (!n.matches(CONTROL) && !n.hasAttribute("aria-hidden")) out.push(n);
+    for (let n = from?.nextElementSibling ?? null; n; n = n.nextElementSibling) if (!n.matches(CONTROL) && !n.matches("[data-flip-list]") && !n.hasAttribute("aria-hidden")) out.push(n);
     return out;
   };
   let targets = pick(box);
@@ -42,10 +42,10 @@ function swap(box: HTMLElement) {
   for (const el of targets.slice(0, 4))
     (el as HTMLElement).animate(
       [
-        { opacity: 0, transform: "translateY(10px)", filter: "blur(3px)" },
-        { opacity: 1, transform: "none", filter: "none" },
+        { opacity: 0, transform: "translateY(8px)" },
+        { opacity: 1, transform: "none" },
       ],
-      { duration: 420, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" },
+      { duration: 320, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
     );
 }
 

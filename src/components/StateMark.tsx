@@ -5,7 +5,7 @@ import type { GroupState } from "../lib/foreign";
  * switched off, a dash when only some of its files are on. Small enough for the narrow home panel.
  * With `onClick` it is a checkbox button that switches the mod; without, a plain indicator.
  */
-export default function StateMark({ state, label, onClick, disabled }: { state: GroupState; label: string; onClick?: () => void; disabled?: boolean }) {
+export default function StateMark({ state, label, hint = label, onClick, disabled }: { state: GroupState; /** The name of the mod: the state is read out by itself. */ label: string; /** What a click does. */ hint?: string; onClick?: () => void; disabled?: boolean }) {
   const icon =
     state === "on" ? (
       <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -25,7 +25,7 @@ export default function StateMark({ state, label, onClick, disabled }: { state: 
     );
   }
   return (
-    <button type="button" className={`mark mark-btn mark-${state}`} role="checkbox" aria-checked={state === "partial" ? "mixed" : state === "on"} aria-label={label} title={label} disabled={disabled} onClick={onClick}>
+    <button type="button" className={`mark mark-btn mark-${state}`} role="checkbox" aria-checked={state === "partial" ? "mixed" : state === "on"} aria-label={label} title={hint} disabled={disabled} onClick={onClick}>
       {icon}
     </button>
   );

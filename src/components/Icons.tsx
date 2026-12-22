@@ -3,6 +3,16 @@ import type { ReactNode } from "react";
 const base = { width: 22, height: 22, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.7, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
 
 const paths: Record<string, ReactNode> = {
+  more: (
+    <g fill="currentColor" stroke="none">
+      <circle cx="5" cy="12" r="2" />
+      <circle cx="12" cy="12" r="2" />
+      <circle cx="19" cy="12" r="2" />
+    </g>
+  ),
+  info: <path d="M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17ZM12 11v5M12 7.8v.1" />,
+  share: <path d="M12 15V4M8 7.5 12 3.5l4 4M5 13v5.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V13" />,
+  undo: <path d="M8.5 5 4.5 9l4 4M5 9h9a5 5 0 0 1 0 10h-3.5" />,
   home: <path d="M4 11.2 12 4l8 7.2V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1v-7.8Z" />,
   catalog: (
     <>
@@ -56,6 +66,8 @@ const paths: Record<string, ReactNode> = {
   right: <path d="M9.5 6l6 6-6 6" />,
   check: <path d="M5.5 12.5 10 17l8.5-9.5" />,
   close: <path d="M6 6l12 12M18 6 6 18" />,
+  grip: <path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" strokeWidth={3} strokeLinecap="round" />,
+  refresh: <path d="M19 12a7 7 0 1 1-2.1-5M19 4v4.2h-4.2" />,
   plus: <path d="M12 5v14M5 12h14" />,
   sidebar: (
     <>

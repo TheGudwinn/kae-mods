@@ -1,15 +1,16 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useGamePrefs } from "../../lib/prefs";
 import { humanizeError } from "../../lib/format";
 import Select from "../../components/Select";
 
 /** Launch options block of the settings page: what the Play button starts the game with. */
-export default function GameOptions() {
+export default function GameOptions({ onDirty }: { onDirty: (dirty: boolean) => void }) {
   const { t } = useTranslation();
   const { prefs, setPrefs, save, dirty } = useGamePrefs();
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState(false);
+  useEffect(() => onDirty(dirty), [dirty, onDirty]);
   if (!prefs) return null;
 
   const put = (patch: Partial<typeof prefs>) => {

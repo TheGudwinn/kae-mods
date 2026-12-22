@@ -152,10 +152,54 @@ pub fn resolve_game(manual: Option<&str>) -> Result<Option<GameInstall>, GameDir
     }
 }
 
+/// The folder of an installed game, but with no `gameinfo.gi` in it.
+fn lost_gameinfo(root: &Path) -> bool {
+    let citadel = root.join("game").join("citadel");
+    citadel.is_dir() && !citadel.join("gameinfo.gi").is_file()
+}
+
+/// Deadlock is there, only its `gameinfo.gi` is gone (an interrupted file check in Steam leaves it so).
+/// That is not "the game is not installed": Steam can put the file back.
+pub fn files_missing(manual: Option<&str>, steam_roots: &[PathBuf]) -> bool {
+    if let Some(p) = manual.map(str::trim).filter(|p| !p.is_empty()) {
+        let p = Path::new(p);
+        return [p.to_path_buf(), p.join(".."), p.join("..").join("..")].iter().any(|c| lost_gameinfo(c));
+    }
+    steam_roots.iter().flat_map(|r| library_paths(r)).any(|lib| {
+        let apps = lib.join("steamapps");
+        let Ok(text) = std::fs::read_to_string(apps.join(format!("appmanifest_{DEADLOCK_APP_ID}.acf"))) else { return false };
+        let Ok(v) = vdf::parse(&text) else { return false };
+        let dir = v.get("AppState").and_then(|s| s.get("installdir")).and_then(|s| s.as_str()).unwrap_or("Deadlock");
+        lost_gameinfo(&apps.join("common").join(dir))
+    })
+}
+
 /// `<library>/steamapps/common/<dir>` -> read `<library>/steamapps/appmanifest_<id>.acf` if it exists.
 fn build_id_near(root: &Path) -> Option<String> {
     let steamapps = root.parent()?.parent()?;
     let text = std::fs::read_to_string(steamapps.join(format!("appmanifest_{DEADLOCK_APP_ID}.acf"))).ok()?;
     let v = vdf::parse(&text).ok()?;
     v.get("AppState")?.get("buildid")?.as_str().map(str::to_string)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_game_without_gameinfo_is_told_apart_from_no_game() {
+        let lib = std::env::temp_dir().join(format!("kae-lost-gameinfo-{}", std::process::id()));
+        let apps = lib.join("steamapps");
+        let citadel = apps.join("common").join("Deadlock").join("game").join("citadel");
+        let roots = [lib.clone()];
+        assert!(!files_missing(None, &roots));
+        std::fs::create_dir_all(&citadel).unwrap();
+        std::fs::write(apps.join(format!("appmanifest_{DEADLOCK_APP_ID}.acf")), "\"AppState\" { \"installdir\" \"Deadlock\" }").unwrap();
+        assert!(files_missing(None, &roots));
+        assert!(files_missing(citadel.to_str(), &[]));
+        std::fs::write(citadel.join("gameinfo.gi"), "x").unwrap();
+        assert!(!files_missing(None, &roots));
+        assert!(!files_missing(citadel.to_str(), &[]));
+        std::fs::remove_dir_all(&lib).unwrap();
+    }
 }

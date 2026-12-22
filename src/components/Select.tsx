@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import Icon from "./Icons";
+import Icon, { type IconName } from "./Icons";
 import { useExit } from "../lib/motion";
 
 export type Option = {
@@ -8,6 +8,10 @@ export type Option = {
   label: string;
   /** Small round picture shown before the label (a hero portrait). */
   icon?: string;
+  /** What the closed control shows instead of the label, where the full text would not fit. */
+  short?: string;
+  /** A quiet remark after the chosen value. */
+  note?: string;
   /** Heading shown above the first option of a run with this group. */
   group?: string;
 };
@@ -20,10 +24,14 @@ type Props = {
   label: string;
   disabled?: boolean;
   className?: string;
+  /** A quiet word before the chosen value, when the value alone does not say what it is. */
+  prefix?: string;
+  /** Commands under the options, for example to make a new one. */
+  actions?: { label: string; icon?: IconName; onClick: () => void }[];
 };
 
 /** A listbox that looks like the rest of the app. The menu is drawn in a portal, so scroll containers and labels around the button cannot clip or re-trigger it. */
-export default function Select({ value, options, onChange, label, disabled, className = "" }: Props) {
+export default function Select({ value, options, onChange, label, disabled, className = "", prefix, actions = [] }: Props) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const [q, setQ] = useState("");
@@ -99,7 +107,13 @@ export default function Select({ value, options, onChange, label, disabled, clas
     if (open) menu.current?.querySelector<HTMLElement>('[data-active="true"]')?.scrollIntoView({ block: "nearest" });
   }, [open, active]);
 
+  const last = shown.length - 1 + actions.length;
   const pick = (i: number) => {
+    const command = actions[i - shown.length];
+    if (command) {
+      close();
+      return command.onClick();
+    }
     const o = shown[i];
     if (o) onChange(o.value);
     close();
@@ -119,13 +133,13 @@ export default function Select({ value, options, onChange, label, disabled, clas
       close();
     } else if (e.key === "ArrowDown") {
       e.preventDefault();
-      setActive((a) => Math.min(shown.length - 1, a + 1));
+      setActive((a) => Math.min(last, a + 1));
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
       setActive((a) => Math.max(0, a - 1));
     } else if (e.key === "Home" || e.key === "End") {
       e.preventDefault();
-      setActive(e.key === "Home" ? 0 : shown.length - 1);
+      setActive(e.key === "Home" ? 0 : last);
     } else if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       pick(active);
@@ -144,7 +158,7 @@ export default function Select({ value, options, onChange, label, disabled, clas
   const onSearchKey = (e: React.KeyboardEvent) => {
     if (e.key === "ArrowDown") {
       e.preventDefault();
-      setActive((a) => Math.min(shown.length - 1, a + 1));
+      setActive((a) => Math.min(last, a + 1));
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
       setActive((a) => Math.max(0, a - 1));
@@ -174,8 +188,10 @@ export default function Select({ value, options, onChange, label, disabled, clas
         onKeyDown={onKey}
       >
         <span className="select-value">
+          {prefix && <span className="select-prefix">{prefix}</span>}
           {current?.icon && <img className="sel-ico" src={current.icon} alt="" />}
-          {current?.label ?? ""}
+          <span className="select-label">{current?.short ?? current?.label ?? ""}</span>
+          {current?.note && <span className="select-note">{current.note}</span>}
         </span>
         <Icon name="down" size={16} />
       </button>
@@ -223,6 +239,12 @@ export default function Select({ value, options, onChange, label, disabled, clas
               </Fragment>
             ))}
           </ul>
+            {actions.map((a, i) => (
+              <button key={a.label} type="button" tabIndex={-1} className="select-action" data-active={active === shown.length + i} onPointerEnter={() => setActive(shown.length + i)} onClick={() => pick(shown.length + i)}>
+                <Icon name={a.icon ?? "plus"} size={16} />
+                {a.label}
+              </button>
+            ))}
           </div>,
           document.body,
         )}

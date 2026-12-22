@@ -54,6 +54,12 @@ pub fn launch_game(app: AppHandle, state: State<'_, AppState>) -> Result<String,
     Ok(args.join(" "))
 }
 
+/// Asks Steam to check the game's files, which brings back what is missing.
+#[tauri::command]
+pub fn verify_game_files(app: AppHandle) -> Result<(), String> {
+    app.opener().open_url("steam://validate/1422450", None::<&str>).map_err(err)
+}
+
 /// True while the Deadlock process is running. Used to warn that changes apply only after a restart.
 /// Looks at the process list by image name (Deadlock's executable is `project8.exe`); never touches the process.
 #[tauri::command]

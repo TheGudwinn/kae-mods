@@ -73,23 +73,53 @@ jobs:
           cp "src-tauri/target/release/Kae Mods.exe" "$file"
           gh release upload "${GITHUB_REF_NAME}" "$file" --repo "${GITHUB_REPOSITORY}" --clobber
 
+      # The second edition: only Deadlock, with its own update file. Same name and data folder, so either
+      # setup installs over the other and keeps the player's mods.
+      - name: Build the Deadlock edition
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          rm -rf src-tauri/target/release/bundle/nsis
+          pnpm tauri build --bundles nsis --config src-tauri/tauri.deadlock.json
+          v="${GITHUB_REF_NAME#v}"
+          # not "...setup.exe": the download page takes the first file with that ending as the full edition
+          setup="Kae-Mods-Deadlock-${v}-windows-x64-installer.exe"
+          portable="Kae-Mods-Deadlock-${v}-windows-x64-portable.exe"
+          cp src-tauri/target/release/bundle/nsis/*-setup.exe "$setup"
+          cp src-tauri/target/release/bundle/nsis/*-setup.exe.sig "$setup.sig"
+          cp "src-tauri/target/release/Kae Mods.exe" "$portable"
+          SETUP="$setup" node -e '
+            const fs = require("fs"), { SETUP, GITHUB_REPOSITORY, GITHUB_REF_NAME } = process.env;
+            const version = require("./src-tauri/tauri.conf.json").version;
+            const url = `https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/${SETUP}`;
+            const signature = fs.readFileSync(`${SETUP}.sig`, "utf8").trim();
+            fs.writeFileSync("latest-deadlock.json", JSON.stringify({ version, notes: "", pub_date: new Date().toISOString(), platforms: { "windows-x86_64": { signature, url } } }, null, 2));
+          '
+          gh release upload "${GITHUB_REF_NAME}" "$setup" "$setup.sig" "$portable" latest-deadlock.json --repo "${GITHUB_REPOSITORY}" --clobber
+
       # A wrong address in latest.json would break the update for everyone, so it is checked while the release is hidden.
       - name: Check the update file
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release download "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --pattern latest.json --dir check
+          gh release download "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --pattern "latest*.json" --dir check
           gh release view "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --json assets -q '.assets[].name' > check/names
           cat check/names
           node -e '
-            const fs = require("fs"), j = JSON.parse(fs.readFileSync("check/latest.json", "utf8"));
+            const fs = require("fs");
+            for (const file of ["latest.json", "latest-deadlock.json"]) {
+            const j = JSON.parse(fs.readFileSync("check/" + file, "utf8"));
             const names = fs.readFileSync("check/names", "utf8").split(/\r?\n/);
             const v = require("./src-tauri/tauri.conf.json").version;
             console.log(j.version, Object.values(j.platforms).map((p) => p.url));
-            if (j.version !== v) throw new Error("latest.json has version " + j.version);
+            if (j.version !== v) throw new Error(file + " has version " + j.version);
             const base = `https://github.com/${process.env.GITHUB_REPOSITORY}/releases/download/${process.env.GITHUB_REF_NAME}/`;
             for (const p of Object.values(j.platforms)) if (!p.signature || !p.url.startsWith(base) || !names.includes(decodeURIComponent(p.url.slice(base.length)))) throw new Error("bad address " + p.url);
+            }
           '
 
       # Installed apps see the new version only from this moment, with every file already in place.

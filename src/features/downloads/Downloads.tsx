@@ -141,7 +141,6 @@ export default function Downloads({ rows, onPause, onResume, onCancel, onRemove,
               {t("downloads.historyClear")}
             </button>
           </div>
-          <p className="note">{t("downloads.historyNote")}</p>
           <ul className="hist">
             {history.map((h, i) => (
               <li key={`${h.at}-${i}`} className={`hist-row hist-${h.state}`}>

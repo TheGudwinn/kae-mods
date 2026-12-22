@@ -1,5 +1,6 @@
+import Leave from "../../components/Leave";
+import { useHeroPortraits } from "../../lib/portraits";
 import { useEffect, useMemo, useState } from "react";
-import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { call, type AddonContent, type InstalledMod } from "../../lib/api";
 import { groupTitle, type ForeignGroup } from "../../lib/foreign";
@@ -82,11 +83,8 @@ export default function Skins({ mods, groups, known, contents, gameFound, onTogg
     };
   }, [i18n.language]);
   // hero portraits for the list (a hero without one just shows the name)
-  const [portraits, setPortraits] = useState<Record<string, string>>({});
-  useEffect(() => {
-    call<Record<string, string>>("hero_portraits").then((r) => setPortraits(r ?? {}), () => {});
-  }, []);
-  const portrait = (name: string) => portraits[name.toLowerCase().replace(/^the /, "").replace(/[^\p{L}\p{N}]/gu, "")];
+  const heroPic = useHeroPortraits();
+  const portrait = (name: string) => heroPic(name);
   const [query, setQuery] = useState("");
   const [posterOpen, setPosterOpen] = useState(false);
   // favourite heroes are a personal list kept on this computer
@@ -167,7 +165,6 @@ export default function Skins({ mods, groups, known, contents, gameFound, onTogg
     <div className="view skins">
       <div className="view-head">
         <h1 className="view-title">{t("skins.title")}</h1>
-        <p className="view-sub">{t("skins.subtitle")}</p>
       </div>
       <div className="skins-grid">
         <aside className="skins-heroes block">
@@ -289,8 +286,8 @@ export default function Skins({ mods, groups, known, contents, gameFound, onTogg
         </section>
         </div>
       </div>
+      <Leave top>
       {posterOpen && hero && (
-        createPortal(
         <>
           <div className="scrim" onClick={() => setPosterOpen(false)} />
           <div className="modal-wrap" onClick={() => setPosterOpen(false)}>
@@ -326,10 +323,9 @@ export default function Skins({ mods, groups, known, contents, gameFound, onTogg
               })()}
             </section>
           </div>
-        </>,
-        document.body,
-        )
+        </>
       )}
+      </Leave>
     </div>
   );
 }

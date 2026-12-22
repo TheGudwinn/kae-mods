@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { isTauri } from "../lib/api";
 import { openIssue } from "../lib/github";
+import Dialog from "./Dialog";
 
 type Kind = "like" | "dislike" | "idea" | "bug";
 const KINDS: Kind[] = ["like", "dislike", "idea", "bug"];
@@ -20,12 +21,6 @@ export default function Feedback({ build, onClose }: { build: string | null; onC
     void import("@tauri-apps/api/app").then((m) => m.getVersion()).then(setVersion, () => {});
   }, []);
 
-  useEffect(() => {
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", esc);
-    return () => window.removeEventListener("keydown", esc);
-  }, [onClose]);
-
   const send = async () => {
     const info = withInfo ? `\n\n---\nKae Mods ${version}${build ? ` · game build ${build}` : ""}` : "";
     const fits = await openIssue(`[${t(`feedback.kind_${kind}`)}] ${text.trim().slice(0, 60)}`, `${text.trim()}${info}`);
@@ -36,9 +31,8 @@ export default function Feedback({ build, onClose }: { build: string | null; onC
     <>
       <div className="scrim" onClick={onClose} />
       <div className="modal-wrap" onClick={onClose}>
-        <section className="pick feedback" role="dialog" aria-modal="true" aria-label={t("feedback.title")} onClick={(e) => e.stopPropagation()}>
+        <Dialog className="pick feedback" label={t("feedback.title")} onClose={onClose}>
           <h2 className="pick-title">{t("feedback.title")}</h2>
-          <p className="note">{t("feedback.text")}</p>
           <div className="seg" role="radiogroup" aria-label={t("feedback.kind")}>
             {KINDS.map((k) => (
               <button key={k} type="button" role="radio" aria-checked={kind === k} className={`seg-btn ${kind === k ? "seg-on" : ""}`} onClick={() => setKind(k)}>
@@ -61,7 +55,7 @@ export default function Feedback({ build, onClose }: { build: string | null; onC
               {t("feedback.close")}
             </button>
           </div>
-        </section>
+        </Dialog>
       </div>
     </>
   );

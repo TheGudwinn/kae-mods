@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { call, type Category, type GameInstall, type InstalledMod, type Mod, type Page, type UpdateReport } from "../../lib/api";
-import { compact, formatBytes } from "../../lib/format";
+import { catClass, catName, compact, formatBytes } from "../../lib/format";
+import Attention, { type AttentionInfo } from "../../components/Attention";
+import { useHeroPortraits } from "../../lib/portraits";
 import Icon from "../../components/Icons";
 import Carousel from "../../components/Carousel";
 import Onboarding from "../../components/Onboarding";
@@ -19,12 +21,19 @@ type Props = {
   known: Record<string, CachedMod | null>;
   report: UpdateReport | null;
   busy: boolean;
+  /** Every list has been read at least once, so "nothing installed" can be believed. */
+  loaded: boolean;
+  attention: AttentionInfo | null;
+  queuedIds: Set<string>;
+  /** Installs right away when there is only one file to choose from, otherwise opens the mod. */
+  onInstall: (m: Mod) => void;
   onOpen: (m: Mod) => void;
   onToggle: (id: number, enabled: boolean) => void;
   onToggleForeign: (g: ForeignGroup, enabled: boolean) => void;
   onUpdate: (id: number) => void;
   onGo: (view: "catalog" | "library" | "settings") => void;
   game: GameInstall | null | undefined;
+  filesMissing: boolean;
   launched: boolean;
   showOnboarding: boolean;
   onHideOnboarding: () => void;
@@ -33,14 +42,13 @@ type Props = {
   onBrowse: (category: number | null, sub: number | null) => void;
 };
 
-type Shelf = { cat: Category; items: Mod[] };
-
 /** GameBanana serves a 530 px thumbnail by default; an 800 px version of the same file exists and is sharp enough for the hero. */
 const larger = (url: string) => url.replace("/530-90_", "/800-90_");
 
-export default function Home({ installed, groups, known, report, busy, onOpen, onToggle, onToggleForeign, onUpdate, onGo, game, launched, showOnboarding, onHideOnboarding, onPlay, onBrowse }: Props) {
-  const { t } = useTranslation();
-  const news = useRemote("news", parseNews);
+export default function Home({ installed, groups, known, report, busy, loaded, attention, queuedIds, onInstall, onOpen, onToggle, onToggleForeign, onUpdate, onGo, game, filesMissing, launched, showOnboarding, onHideOnboarding, onPlay, onBrowse }: Props) {
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language.startsWith("en") ? "en" : "ru";
+  const news = useRemote("news", parseNews, lang);
   const { home: show } = useAppearance();
   const [popular, setPopular] = useState<Mod[] | null>(null);
   const [offline, setOffline] = useState(false);
@@ -60,11 +68,9 @@ export default function Home({ installed, groups, known, report, busy, onOpen, o
     };
   }, []);
 
-  // Heroes (second level of Skins) and one "trending" shelf per biggest category.
+  // Heroes: the second level of Skins.
   const [skins, setSkins] = useState<Category | null>(null);
   const [heroes, setHeroes] = useState<Category[]>([]);
-  const [portraits, setPortraits] = useState<Record<string, string>>({});
-  const [shelves, setShelves] = useState<Shelf[] | null>(null);
   const [fresh, setFresh] = useState<Mod[]>([]);
   useEffect(() => {
     let stale = false;
@@ -84,36 +90,29 @@ export default function Home({ installed, groups, known, report, busy, onOpen, o
       if (stale) return;
       setSkins(sk);
       if (sk) call<Category[]>("list_categories", { parent: sk.id }).then((r) => !stale && setHeroes(r), () => {});
-      const chosen = [...top].filter((c) => c.item_count > 0).sort((a, b) => b.item_count - a.item_count).slice(0, 4);
-      const rows = await Promise.all(
-        chosen.map((cat) =>
-          call<Page>("search_mods", { query: { text: null, category: cat.id, sort: "most_liked", page: 1, per_page: 12 } }).then(
-            (p) => ({ cat, items: p.items }),
-            () => ({ cat, items: [] as Mod[] }),
-          ),
-        ),
-      );
-      if (!stale) setShelves(rows.filter((r) => r.items.length > 0));
-    })().catch(() => !stale && setShelves([]));
+    })().catch(() => {});
     return () => {
       stale = true;
     };
   }, []);
 
-  useEffect(() => {
-    // Sharp hero cards (the GameBanana icons are only 40 px); without them the small icon is used.
-    call<Record<string, string>>("hero_portraits").then((r) => setPortraits(r ?? {}), () => {});
-  }, []);
-  const portrait = (c: Category) => portraits[c.name.toLowerCase().replace(/^the /, "").replace(/[^\p{L}\p{N}]/gu, "")] ?? c.icon;
+  // The GameBanana icon (40 px) is only used for a hero without a portrait.
+  const heroPic = useHeroPortraits();
+  const portrait = (c: Category) => heroPic(c.name) ?? c.icon;
 
-  const hero = popular?.[0];
   const mods = installed ?? [];
+  // the banner offers something new: a mod that is already here has nothing to say in the largest place of the page
+  const have = new Set([...mods.map((m) => m.remote_id), ...groups.map((g) => g.id)]);
+  const hero = loaded ? popular?.find((m) => !have.has(m.id)) : undefined;
   // Everything in the game folder counts, not only what this manager installed.
   const total = mods.length + groups.length;
   const enabled = mods.filter((m) => m.enabled).length + groups.filter((g) => g.enabled > 0).length;
-  const SHOWN = 6;
+  const SHOWN = 4;
   // Enabled mods first in this short list (the library keeps a fixed order).
   const foreignShown = [...groups].sort((a, b) => Number(b.enabled > 0) - Number(a.enabled > 0)).slice(0, Math.max(0, SHOWN - mods.length));
+  // nothing is installed yet: the page is about the first mod only
+  const first = loaded && installed !== null && total === 0;
+  const steps = showOnboarding && !(!!game && total > 0 && launched) && game !== undefined;
   const updateOf = (id: number) => report?.updates.find((u) => u.mod_id === id);
   const disk = mods.reduce((s, m) => s + m.files.reduce((a, f) => a + f.size, 0), 0) + groups.reduce((s, g) => s + g.size, 0);
 
@@ -138,15 +137,48 @@ export default function Home({ installed, groups, known, report, busy, onOpen, o
   return (
     <section className="view">
       <header className="view-head">
-        <h1 className="view-title">{t("home.title")}</h1>
-        <p className="view-sub">{t("home.subtitle")}</p>
+        <h1 className="view-title">{first ? t(game ? "home.firstTitle" : "onboarding.game") : t("home.title")}</h1>
+        {first ? game && <p className="view-sub">{t("home.firstText")}</p> : total > 0 && <p className="view-sub">{t("home.summary", { on: enabled, total, size: formatBytes(disk) })}</p>}
+        {!first && <Attention info={attention} calm={steps} />}
       </header>
 
-      {showOnboarding && !(!!game && total > 0 && launched) && game !== undefined && (
-        <Onboarding gameFound={!!game} hasMods={total > 0} launched={launched} onGoSettings={() => onGo("settings")} onGoCatalog={() => onGo("catalog")} onPlay={onPlay} onHide={onHideOnboarding} />
+      {steps && (
+        <Onboarding gameFound={!!game} filesMissing={filesMissing} hasMods={total > 0} launched={launched} onGoSettings={() => onGo("settings")} onPlay={onPlay} onHide={onHideOnboarding} />
       )}
 
-      <div className="home">
+      {first ? (
+        <div className="first">
+          <div className="rowbar-head">
+            <h3 className="rowbar-title">{t("home.firstPick")}</h3>
+            <button className="btn btn-sm btn-ghost" onClick={() => onGo("catalog")}>
+              {t("home.toCatalog")}
+            </button>
+          </div>
+          {popular?.length === 0 && <p className="note">{t("home.noCatalog")}. {t("home.noCatalogHint")}</p>}
+          <ul className="tiles catalog-tiles">
+            {(popular ?? []).slice(0, 4).map((m) => (
+              <li key={m.id} className="tile">
+                <button className="tile-cover tile-cover-btn" onClick={() => onOpen(m)} aria-label={`${t("catalog.details")}: ${m.name}`}>
+                  {m.thumbnail ? <img className="tile-img" src={m.thumbnail} alt="" decoding="async" /> : <span className="tile-img tile-img-empty" aria-hidden="true">{m.category ? catName(t, m.category) : ""}</span>}
+                  <span className="tile-likes">
+                    <Icon name="heart" size={13} /> {compact(m.likes)}
+                  </span>
+                </button>
+                <div className="tile-body">
+                  <div className="tile-title" title={m.name}>{m.name}</div>
+                  {m.category && <span className={`tile-cat ${catClass(m.category)}`}>{catName(t, m.category)}</span>}
+                </div>
+                <div className="tile-actions">
+                  <button className={`btn btn-sm ${queuedIds.has(m.id) ? "btn-wait" : ""}`} disabled={busy || !game || queuedIds.has(m.id)} onClick={() => onInstall(m)}>
+                    {queuedIds.has(m.id) ? t("drawer.queued") : t("drawer.install")}
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : (
+      <div className={`home ${show.hero && show.mine ? "" : "home-solo"}`}>
         {show.hero && (
           <div className="hero">
             {hero?.thumbnail && <img className="hero-art" src={larger(hero.thumbnail)} alt="" decoding="async" />}
@@ -156,51 +188,28 @@ export default function Home({ installed, groups, known, report, busy, onOpen, o
                 <>
                   <h2 className="hero-title">{hero.name}</h2>
                   <p className="hero-meta">
-                    {[hero.author, hero.category].filter(Boolean).join(" · ")}
+                    {[hero.author, hero.category && catName(t, hero.category)].filter(Boolean).join(" · ")}
                     <span className="like like-inline">
                       <Icon name="heart" /> {compact(hero.likes)}
                     </span>
                   </p>
                   <div className="row">
-                    <button className="btn btn-primary" onClick={() => onOpen(hero)}>
+                    <button className="btn" onClick={() => onOpen(hero)}>
                       {t("home.open")}
                     </button>
-                    <button className="btn" onClick={() => onGo("catalog")}>
+                    <button className="btn btn-quiet" onClick={() => onGo("catalog")}>
                       {t("home.toCatalog")}
                     </button>
                   </div>
                 </>
               ) : (
                 <>
-                  <h2 className="hero-title">{popular ? t("home.noCatalog") : "…"}</h2>
+                  <h2 className="hero-title">{!popular || !loaded ? "…" : popular.length > 0 ? t("home.haveAll") : t("home.noCatalog")}</h2>
                   {popular && popular.length === 0 && <p className="hero-meta">{t("home.noCatalogHint")}</p>}
                 </>
               )}
               {offline && <p className="note note-warn">{t("home.offline")}</p>}
             </div>
-          </div>
-        )}
-
-        {show.hero && (
-          <div className="hot">
-            <h3 className="hot-title">{t("home.popularNow")}</h3>
-            <ul className="hot-list">
-              {(popular ?? []).slice(1, 4).map((m) => (
-                <li key={m.id}>
-                  <button className="hot-row" onClick={() => onOpen(m)}>
-                    {m.thumbnail ? <img src={m.thumbnail} alt="" loading="lazy" decoding="async" /> : <span className="hot-ph">{m.name.slice(0, 1)}</span>}
-                    <span className="hot-name">
-                      <b title={m.name}>{m.name}</b>
-                      <small>{[m.author, m.category].filter(Boolean).join(" · ")}</small>
-                    </span>
-                    <span className="hot-go" aria-hidden="true">
-                      <Icon name="right" size={16} />
-                    </span>
-                  </button>
-                </li>
-              ))}
-              {popular === null && [0, 1, 2].map((i) => <li key={i} className="hot-row hot-skel" />)}
-            </ul>
           </div>
         )}
 
@@ -230,52 +239,31 @@ export default function Home({ installed, groups, known, report, busy, onOpen, o
                 {fresh.map(card)}
               </Carousel>
             )}
-            {(shelves ?? []).map(({ cat, items }) => (
-              <Carousel
-                key={cat.id}
-                title={
-                  <>
-                    <Icon name="trend" size={18} /> {t("home.trendingIn")} <em>{cat.name}</em>
-                  </>
-                }
-                action={
-                  <button className="btn btn-sm btn-ghost" onClick={() => onBrowse(cat.id, null)}>
-                    {t("home.seeAll")} <Icon name="right" size={14} />
-                  </button>
-                }
-              >
-                {items.map(card)}
-              </Carousel>
-            ))}
-            {shelves && shelves.length === 0 && <p className="note">{t("home.noCatalog")}</p>}
           </div>
         )}
 
         <aside className="side">
           <div className="panel panel-news">
-            <h3 className="panel-title">{t("news.title")}</h3>
-            {news === null && <p className="note">{t("news.loading")}</p>}
+            <div className="news-head">
+              <h3 className="panel-title">{t("news.title")}</h3>
+              <button className="btn btn-sm" onClick={() => void openExternal(`https://kaemods.cc/${lang}/news/`)}>
+                {t("news.all")} <Icon name="external" size={12} />
+              </button>
+            </div>
             {news && news.length === 0 && <p className="note">{t("news.empty")}</p>}
-            {news && news.length > 0 && (
-              <ul className="newslist">
-                {news.slice(0, 4).map((n) => (
-                  <li key={n.id}>
-                    <div className="news-meta">
-                      {n.tag && <span className="tag">{n.tag}</span>}
-                      <time>{n.date}</time>
-                    </div>
-                    {n.url ? (
-                      <button className="link news-title" onClick={() => void openExternal(n.url!)}>
-                        {n.title}
-                      </button>
-                    ) : (
-                      <b className="news-title">{n.title}</b>
-                    )}
-                    {n.text && <p className="note">{n.text}</p>}
-                  </li>
-                ))}
-              </ul>
-            )}
+            <ul className="news-cards" aria-busy={news === null}>
+              {news === null && Array.from({ length: 4 }, (_, i) => <li key={i} className="skeleton" aria-hidden="true" />)}
+              {news?.slice(0, 4).map((n) => (
+                <li key={n.id}>
+                  <button disabled={!n.url} onClick={() => n.url && void openExternal(n.url)}>
+                    <span className="news-pic">{n.image && <img src={n.image} alt="" loading="lazy" />}</span>
+                    <small>{[n.tag, n.date && new Date(`${n.date}T12:00:00`).toLocaleDateString(lang === "ru" ? "ru-RU" : "en-US", { day: "numeric", month: "long" })].filter(Boolean).join(" · ")}</small>
+                    <b>{n.title}</b>
+                    {n.text && <span className="note">{n.text}</span>}
+                  </button>
+                </li>
+              ))}
+            </ul>
           </div>
           {show.mine && (
           <div className="panel panel-mine">
@@ -293,9 +281,13 @@ export default function Home({ installed, groups, known, report, busy, onOpen, o
                   const up = updateOf(m.id);
                   return (
                     <li key={m.id} className={`mine-row ${m.enabled ? "" : "mine-off"}`}>
-                      <div className="plate plate-sm plate-nopic">
-                        <span className="no-pic" aria-hidden>KAE<br />MODS</span>
-                      </div>
+                      {m.remote_id && known[m.remote_id]?.thumbnail ? (
+                        <img className="mine-thumb" src={smallThumb(known[m.remote_id]!.thumbnail!)} alt="" loading="lazy" decoding="async" />
+                      ) : (
+                        <div className="plate plate-sm plate-nopic">
+                          <span className="no-pic" aria-hidden>KAE<br />MODS</span>
+                        </div>
+                      )}
                       <div className="mine-name">
                         <b>{m.name}</b>
                         <small>{[m.version && `v${m.version}`, m.enabled ? t("library.enabled") : t("library.disabled")].filter(Boolean).join(" · ")}</small>
@@ -306,7 +298,7 @@ export default function Home({ installed, groups, known, report, busy, onOpen, o
                           </button>
                         )}
                       </div>
-                      <StateMark state={m.enabled ? "on" : "off"} label={`${m.enabled ? t("home.disable") : t("home.enable")}: ${m.name}`} disabled={busy} onClick={() => onToggle(m.id, !m.enabled)} />
+                      <StateMark state={m.enabled ? "on" : "off"} label={m.name} hint={m.enabled ? t("home.disable") : t("home.enable")} disabled={busy} onClick={() => onToggle(m.id, !m.enabled)} />
                     </li>
                   );
                 })}
@@ -320,7 +312,7 @@ export default function Home({ installed, groups, known, report, busy, onOpen, o
                         <b>{groupTitle(g, known, t)}</b>
                         <small>{[mod?.author, formatBytes(g.size)].filter(Boolean).join(" · ")}</small>
                       </div>
-                      <StateMark state={state} label={`${state === "on" ? t("home.disable") : t("home.enable")}: ${groupTitle(g, known, t)}`} disabled={busy} onClick={() => onToggleForeign(g, state !== "on")} />
+                      <StateMark state={state} label={groupTitle(g, known, t)} hint={state === "on" ? t("home.disable") : t("home.enable")} disabled={busy} onClick={() => onToggleForeign(g, state !== "on")} />
                     </li>
                   );
                 })}
@@ -334,37 +326,9 @@ export default function Home({ installed, groups, known, report, busy, onOpen, o
           </div>
           )}
 
-          {show.stats && (
-          <div className="panel panel-stats">
-            <h3 className="panel-title">{t("home.stats")}</h3>
-            <div className="ring-card">
-              <svg className="ring-svg" viewBox="0 0 120 120" aria-hidden="true">
-                <circle cx="60" cy="60" r="50" className="ring-track" />
-                <circle cx="60" cy="60" r="50" className="ring-fill" pathLength={100} strokeDasharray={`${total ? Math.round((enabled / total) * 100) : 0} 100`} />
-              </svg>
-              <div className="ring-center">
-                <small>{t("home.ringEnabled")}</small>
-                <b>{total ? `${enabled}/${total}` : "–"}</b>
-              </div>
-            </div>
-            <ul className="stat-pills">
-              <li>
-                <small>{t("home.disk")}</small>
-                <b>{formatBytes(disk)}</b>
-              </li>
-              <li>
-                <small>{t("home.foreign")}</small>
-                <b>{groups.length}</b>
-              </li>
-              <li>
-                <small>{t("home.ringUpToDate")}</small>
-                <b>{report ? (report.updates.length > 0 ? t("home.uptodate", { count: report.updates.length }) : t("home.allFresh")) : t("home.notChecked")}</b>
-              </li>
-            </ul>
-          </div>
-          )}
         </aside>
       </div>
+      )}
     </section>
   );
 }

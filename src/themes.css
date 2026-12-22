@@ -79,7 +79,7 @@
 
 /* type: Pulp is a heavy display face, so titles are set tighter and a size down from the serif of the other looks */
 :root[data-theme="deadlock"] body {
-  font-size: 14.5px;
+  font-size: 14px;
   font-weight: 500;
 }
 :root[data-theme="deadlock"] .view-title {
@@ -197,7 +197,7 @@
   border-radius: 2px;
   background: rgb(var(--tag-rgb));
   color: var(--ink);
-  font: 700 11.5px/1 var(--font-title);
+  font: 700 12px/1 var(--font-title);
   letter-spacing: 0.04em;
   transform: rotate(-1.5deg);
   box-shadow: 2px 2px 0 rgb(0 0 0 / 0.32);

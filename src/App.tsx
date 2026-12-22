@@ -1,8 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { listen } from "@tauri-apps/api/event";
-import { useForeignMods, type ForeignGroup } from "./lib/foreign";
+import { groupState, groupTitle, groupForeign, newerOnCatalog, useForeignMods, type ForeignGroup } from "./lib/foreign";
 import {
   call,
   isTauri,
@@ -11,6 +10,7 @@ import {
   type AddonContent,
   type Finding,
   type ForeignAddon,
+  type GamePrefs,
   type GameInstall,
   type InstallResult,
   type InstalledMod,
@@ -24,9 +24,10 @@ import {
   type UpdateReport,
 } from "./lib/api";
 import { skipUpdate, withoutSkipped } from "./lib/skipped";
-import { formatBytes, humanizeError } from "./lib/format";
-import { useCompat } from "./lib/compat";
+import { formatBytes, humanizeError, isInstallable } from "./lib/format";
+import { camStateOf, isFixable, useCompat } from "./lib/compat";
 import { findSuspects, patchAcked } from "./lib/patch";
+import type { AttentionInfo } from "./components/Attention";
 import Activity, { type ActivityState } from "./components/Activity";
 import ErrorBoundary from "./components/ErrorBoundary";
 import Feedback from "./components/Feedback";
@@ -49,18 +50,25 @@ import TopAccount from "./features/account/TopAccount";
 import LinkInstall from "./features/community/LinkInstall";
 import Community, { type PublishRequest } from "./features/community/Community";
 import Profiles from "./features/profiles/Profiles";
-import Loadouts from "./features/loadouts/Loadouts";
+import Collections from "./features/profiles/Collections";
+import { launchLabels, useLaunch, type LooseLaunch } from "./lib/launch";
 import Settings from "./features/settings/Settings";
 import Downloads from "./features/downloads/Downloads";
 import Performance from "./features/performance/Performance";
 import Fixes from "./features/fixes/Fixes";
 import Stats from "./features/stats/Stats";
 import { usePresence } from "./lib/presence";
+import Leave from "./components/Leave";
+import Dialog from "./components/Dialog";
+import { HAS_MINECRAFT } from "./lib/edition";
+import { crossfade } from "./lib/motion";
+import { over, useBisect } from "./lib/bisect";
+import { drifted } from "./lib/drift";
 import Minecraft, { type McPage } from "./features/minecraft/Minecraft";
 const Skins = lazy(() => import("./features/skins/Skins")); // pulls in the 3D engine, so it loads on first visit
 
 type GameId = "deadlock" | "minecraft";
-type View = "home" | "catalog" | "library" | "profiles" | "loadouts" | "community" | "downloads" | "performance" | "fixes" | "skins" | "stats" | "settings";
+type View = "home" | "catalog" | "library" | "profiles" | "community" | "downloads" | "performance" | "fixes" | "skins" | "stats" | "settings";
 
 export default function App() {
   const { t } = useTranslation();
@@ -72,7 +80,7 @@ export default function App() {
   const [view, setViewRaw] = useState<View>("home");
   const [gameId, setGameId] = useState<GameId>(() => {
     try {
-      return localStorage.getItem("kae.game") === "minecraft" ? "minecraft" : "deadlock";
+      return HAS_MINECRAFT && localStorage.getItem("kae.game") === "minecraft" ? "minecraft" : "deadlock";
     } catch {
       return "deadlock";
     }
@@ -90,17 +98,40 @@ export default function App() {
   const viewRef = useRef(view);
   viewRef.current = view;
   // Page changes cross-fade through the browser's View Transitions when it has them.
-  const setView = useCallback((v: View) => {
-    if (v === viewRef.current) return;
-    const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown };
-    const still = document.documentElement.dataset.motion === "off" || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (doc.startViewTransition && !still && !document.hidden) {
-      doc.startViewTransition(() => flushSync(() => setViewRaw(v)));
-      // a window that is not being drawn never runs the transition callback; do not leave the page stuck
-      window.setTimeout(() => {
-        if (viewRef.current !== v) setViewRaw(v);
-      }, 220);
-    } else setViewRaw(v);
+  // settings that are typed but not saved: ask before leaving them
+  const unsaved = useRef(false);
+  const onSettingsDirty = useCallback((d: boolean) => {
+    unsaved.current = d;
+  }, []);
+  const guardUnsaved = useCallback(
+    (go: () => void) => {
+      if (!unsaved.current) return go();
+      setConfirm({
+        title: t("settings.leaveTitle"),
+        text: t("settings.leaveText"),
+        confirm: t("settings.leaveYes"),
+        danger: true,
+        onConfirm: () => {
+          unsaved.current = false;
+          go();
+        },
+      });
+    },
+    [t],
+  );
+  const showView = useCallback((v: View) => {
+    crossfade(() => setViewRaw(v));
+  }, []);
+  const setView = useCallback(
+    (v: View) => {
+      if (v !== viewRef.current) guardUnsaved(() => showView(v));
+    },
+    [guardUnsaved, showView],
+  );
+  // the first start opens the panel with its labels; the player's own choice is never touched
+  useEffect(() => {
+    if (welcome && !localStorage.getItem("kea.appearance")) setAppearance({ rail: "open" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only at start
   }, []);
   const railRef = useRef<HTMLElement>(null);
   const [ind, setInd] = useState<{ y: number; h: number } | null>(null);
@@ -113,6 +144,8 @@ export default function App() {
   const [contents, setContents] = useState<AddonContent[]>([]);
   const ownRemoteIds = useMemo(() => (installed ?? []).map((m) => m.remote_id).filter((id): id is string => !!id), [installed]);
   const { groups, known } = useForeignMods(foreign, ownRemoteIds);
+  const groupsRef = useRef(groups);
+  groupsRef.current = groups;
   const [launching, setLaunching] = useState(false);
   const [last, setLast] = useState<LastAction | null>(null);
   const [profiles, setProfiles] = useState<Profile[] | null>(null);
@@ -148,6 +181,8 @@ export default function App() {
   const [checkingMods, setCheckingMods] = useState(false);
   const autoChecked = useRef(false);
   const [updatePct, setUpdatePct] = useState<number | null>(null);
+  /** The player hid the curtain while the new version is being installed. */
+  const [updateHidden, setUpdateHidden] = useState(false);
   // version being installed on its own: shown as a progress toast, the banner is hidden when the rail is narrow
   const [installing, setInstalling] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
@@ -170,6 +205,14 @@ export default function App() {
       return false;
     }
   });
+  const hideOnboarding = () => {
+    setOnboardHidden(true);
+    try {
+      localStorage.setItem("guddion.onboarding.hidden", "1");
+    } catch {
+      /* the hint just comes back next time */
+    }
+  };
   const markChanged = useCallback(() => setPending(true), []);
 
   // Is the game running? Asked every few seconds; changes made meanwhile apply on the next start.
@@ -194,12 +237,13 @@ export default function App() {
   // Toasts vanish; the bell keeps the last ones.
   const historyId = useRef(0);
   useEffect(() => {
-    if (!activity || activity.kind === "progress") return;
+    if (!activity || activity.kind === "progress" || (activity.kind === "ok" && activity.quiet)) return;
     const item: HistoryItem = { id: ++historyId.current, at: Date.now(), kind: activity.kind, text: activity.text, sub: activity.kind === "ok" ? activity.sub : undefined };
     setHistory((h) => [...h.slice(-29), item]);
     setUnread((n) => n + 1);
   }, [activity]);
 
+  const [loaded, setLoaded] = useState(false);
   const refresh = useCallback(async () => {
     // Each list is shown as soon as it is read: the database behind some of them starts on first use,
     // and the folder scan must not wait for it.
@@ -210,9 +254,31 @@ export default function App() {
       call<LastAction | null>("last_action").catch(() => null).then(setLast),
       call<Profile[]>("list_profiles").catch(() => null).then(setProfiles),
     ]);
+    setLoaded(true);
   }, []);
 
-  const detectGame = useCallback(() => call<GameInstall | null>("detect_game").then(setGame, () => setGame(null)), []);
+  // installed, but gameinfo.gi is gone: Steam can put it back
+  const [filesMissing, setFilesMissing] = useState(false);
+  const detectGame = useCallback(
+    () =>
+      call<GameInstall | null>("detect_game").then(
+        (g) => {
+          setGame(g);
+          setFilesMissing(false);
+        },
+        (e) => {
+          setGame(null);
+          setFilesMissing(String(e).includes("game_files_missing"));
+        },
+      ),
+    [],
+  );
+  useEffect(() => {
+    if (!filesMissing) return;
+    // Steam is bringing the file back: look again until it is there, then reread the mods
+    const timer = window.setInterval(() => void detectGame().then(refresh), 4000);
+    return () => window.clearInterval(timer);
+  }, [filesMissing, detectGame]);
 
   useEffect(() => {
     void detectGame();
@@ -222,6 +288,13 @@ export default function App() {
   // Will the game load the mods? A game patch can reset gameinfo.gi. Asked at start, when the window comes back
   // to the front (Steam patches the game meanwhile), after the game closes and after every change in the library.
   const [blocked, setBlocked] = useState<Finding | null>(null);
+  /** The kind of trouble whose notice the player closed; "Play" still warns about it. */
+  const [blockedHidden, setBlockedHidden] = useState("");
+  /** The builds page should open with the "new build" window. */
+  const [newBuild, setNewBuild] = useState(false);
+  const onNewStarted = useCallback(() => setNewBuild(false), []);
+  /** The player asked for the app update that was only a badge. */
+  const [curtainAsked, setCurtainAsked] = useState(false);
   const checkBlocked = useCallback(async () => {
     const f = game ? await call<Finding | null>("mods_blocked").catch(() => null) : null;
     setBlocked(f ?? null);
@@ -260,6 +333,7 @@ export default function App() {
 
   async function installUpdate(version?: string) {
     setUpdatePct(-1);
+    setUpdateHidden(false);
     if (version) setInstalling(version);
     const unlisten = isTauri
       ? await listen<{ downloaded: number; total: number | null }>("update-progress", (ev) => {
@@ -281,7 +355,9 @@ export default function App() {
   const checkMods = useCallback(async (manual: boolean) => {
     setCheckingMods(true);
     try {
-      setModReport(withoutSkipped(await call<UpdateReport>("check_mod_updates")));
+      const r = withoutSkipped(await call<UpdateReport>("check_mod_updates"));
+      setModReport(r);
+      if (manual && r.updates.length === 0) setActivity({ kind: "ok", text: t("library.upToDate", { count: r.checked }), quiet: true });
     } catch (e) {
       if (manual) setActivity({ kind: "error", text: humanizeError(t, e) });
     } finally {
@@ -421,8 +497,10 @@ export default function App() {
       if (r.state === "done") {
         setActivity({
           kind: "ok",
-          text: t("activity.done", { name: r.name, slot: String(r.slot ?? 0).padStart(2, "0") }),
-          sub: (r.overlaps ?? 0) > 0 ? t("activity.overlaps", { count: r.overlaps }) : undefined,
+          text: t("activity.done", { name: r.name }),
+          sub: (r.overlaps ?? 0) > 0 ? t("activity.overlaps", { count: r.overlaps }) : t("activity.doneNext"),
+          action: { label: t("activity.toLibrary"), run: () => setView("library") },
+          quiet: true,
         });
         void refresh();
         markChanged();
@@ -432,7 +510,7 @@ export default function App() {
     }
     prevStates.current = new Map(rows.map((r) => [r.id, r.state]));
     setQueue(rows);
-  }, [t, refresh, markChanged]);
+  }, [t, refresh, markChanged, setView]);
 
   useEffect(() => {
     void loadQueue();
@@ -477,22 +555,89 @@ export default function App() {
       return true;
     });
     if (ok) {
-      setActivity({ kind: "ok", text: t("downloads.added", { name: mod.name }) });
+      setActivity({ kind: "ok", text: t("downloads.added", { name: mod.name }), quiet: true });
       setOpen(null);
       void loadQueue();
     }
   }
 
+  /** A file the catalog's virus check did not clear is installed only after a second, informed yes. */
+  const installFile = (mod: Mod, fileId: string, flagged: boolean) =>
+    flagged ? setConfirm({ title: t("confirm.flaggedTitle"), text: t("confirm.flaggedText"), confirm: t("confirm.flaggedYes"), danger: true, onConfirm: () => void install(mod, fileId) }) : void install(mod, fileId);
+
+  /** The only file of a mod that can be installed without asking: one file, checked by the catalog. */
+  const onlyFile = async (id: string) => {
+    const files = (await call<ModDetails>("mod_details", { id })).files.filter((f) => isInstallable(f.name));
+    return files.length === 1 && files[0].av_clean ? files[0].id : null;
+  };
+  async function quickInstall(mod: Mod) {
+    setBusy(true);
+    const file = await onlyFile(mod.id).catch(() => null);
+    setBusy(false);
+    // several files, a warning or no answer: the mod's own window explains it
+    if (file) await install(mod, file);
+    else setOpen(mod);
+  }
+  const installMissing = (p: Profile) =>
+    void run(async () => {
+      const missing = p.mods.filter((m) => !m.installed);
+      const choose: typeof missing = [];
+      let added = 0;
+      for (const m of missing) {
+        if (queuedModIds.has(m.remote_id)) continue;
+        const file = await onlyFile(m.remote_id).catch(() => null);
+        if (!file) {
+          choose.push(m);
+          continue;
+        }
+        await call("enqueue_install", { modId: m.remote_id, fileId: file });
+        added++;
+      }
+      await loadQueue();
+      const c = choose[0];
+      if (c) setOpen({ source: c.source, id: c.remote_id, name: c.name, author: null, category: null, thumbnail: null, version: c.version, likes: 0, views: 0, updated_at: 0, page_url: `https://gamebanana.com/mods/${c.remote_id}` });
+      say(t("profiles.missingQueued", { count: added }), choose.length > 0 ? t("library.bulkUpdateChoice", { list: choose.map((m) => m.name).join(", ") }) : undefined);
+    });
+
   const say = (text: string, sub?: string) => setActivity({ kind: "ok", text, sub });
 
-  async function createProfile(name: string): Promise<boolean> {
+  /** Runs file changes and returns the way back for all of them together, however many mods they touch. */
+  async function undoable(kinds: string[], change: () => Promise<void>, after?: () => Promise<void>) {
+    const from = await call<number>("journal_mark");
+    await change();
+    const to = await call<number>("journal_mark");
+    return {
+      label: t("activity.undo"),
+      run: () =>
+        void run(async () => {
+          await call("undo_range", { from, to, kinds });
+          await after?.();
+          markChanged();
+          say(t("library.undone"));
+        }),
+    };
+  }
+
+  const launch = useLaunch(profiles);
+  /** Launch settings to go back to when the switch of a build is undone. */
+  const launchBefore = useRef<GamePrefs | null>(null);
+  const rememberLaunch = (id: number) => call<GamePrefs>("get_game_prefs").then((p) => launch.set(id, p));
+
+  async function createProfile(name: string, withLaunch: boolean): Promise<boolean> {
     const done = await run(async () => {
-      await call("create_profile", { name });
+      const id = await call<number>("create_profile", { name });
+      if (withLaunch) await rememberLaunch(id);
       return true;
     });
     if (done) say(t("profiles.created", { name: name.trim() }));
     return !!done;
   }
+  const setBuildLaunch = (p: Profile, remember: boolean) =>
+    void run(async () => {
+      if (remember) await rememberLaunch(p.id);
+      else launch.set(p.id, null);
+      say(t(remember ? "launch.remembered" : "launch.forgotten", { name: p.name }));
+    });
 
   async function renameProfile(id: number, name: string): Promise<boolean> {
     return !!(await run(async () => {
@@ -501,33 +646,98 @@ export default function App() {
     }));
   }
 
-  const doApplyProfile = (p: Profile) =>
+  const doApplyProfile = (p: Profile, prefs: GamePrefs | null) =>
     void run(async () => {
-      const r = await call<ApplyResult>("apply_profile", { id: p.id });
+      const was = profiles?.find((x) => x.active)?.id ?? null;
+      let r: ApplyResult = { enabled: 0, disabled: 0, missing: [] };
+      let before: GamePrefs | null = null;
+      const back = await undoable(
+        ["profile"],
+        async () => {
+          r = await call<ApplyResult>("apply_profile", { id: p.id });
+        },
+        async () => {
+          await call("set_active_profile", { id: was });
+          if (before) await call("save_game_prefs", { prefs: before });
+          launchBefore.current = null;
+        },
+      );
       markChanged();
-      say(t("profiles.applied", { name: p.name, on: r.enabled, off: r.disabled }), r.missing.length > 0 ? t("profiles.appliedMissing", { count: r.missing.length }) : undefined);
+      launchBefore.current = null;
+      let failed = false;
+      if (prefs) {
+        // the mods are switched already: a failure here must not hide that
+        try {
+          const now = await call<GamePrefs>("get_game_prefs");
+          await call("save_game_prefs", { prefs });
+          before = now;
+          launchBefore.current = now;
+        } catch {
+          failed = true;
+        }
+      }
+      const sub = [r.missing.length > 0 && t("profiles.appliedMissing", { count: r.missing.length }), failed && t("launch.failed")].filter(Boolean).join(" ");
+      setActivity({
+        kind: "ok",
+        text: t("profiles.applied", { name: p.name, on: r.enabled, off: r.disabled }),
+        sub: sub || undefined,
+        action: back,
+        more: r.missing.length > 0 ? { label: t("profiles.installMissingShort"), run: () => installMissing(p) } : undefined,
+      });
     });
-  const applyProfile = (p: Profile) => {
+  const applyProfile = (p: Profile, prefs: GamePrefs | null = launch.of(p.id)) => {
     const on = p.mods.filter((m) => m.installed && m.enabled).length;
     const missing = p.mods.filter((m) => !m.installed).length;
     setConfirm({
       title: t("confirm.applyTitle", { name: p.name }),
       text: t("confirm.applyText"),
-      details: [t("confirm.applyOn", { count: on }), t("confirm.applyOff"), ...(missing > 0 ? [t("confirm.applyMissing", { count: missing })] : [])],
+      details: [
+        t("confirm.applyOn", { count: on }),
+        t("confirm.applyOff"),
+        ...(missing > 0 ? [t("confirm.applyMissing", { count: missing })] : []),
+        ...(prefs ? [t("confirm.applyLaunch", { list: launchLabels(prefs, (k) => t(k)).join(", ") })] : []),
+      ],
       confirm: t("profiles.apply"),
-      onConfirm: () => doApplyProfile(p),
+      onConfirm: () => doApplyProfile(p, prefs),
     });
   };
-
-  const updateProfile = (p: Profile) =>
+  const applyLoose = (l: LooseLaunch) => {
+    const p = profiles?.find((x) => x.id === l.build);
+    if (p) return applyProfile(p, l.prefs);
     void run(async () => {
-      await call("update_profile_from_current", { id: p.id });
-      say(t("profiles.updated", { name: p.name }));
+      await call("save_game_prefs", { prefs: l.prefs });
+      say(t("launch.applied", { name: l.name }));
     });
+  };
+  const removeLoose = (l: LooseLaunch) => setConfirm({ title: t("launch.removeTitle", { name: l.name }), confirm: t("profiles.removeYes"), danger: true, onConfirm: () => launch.removeLoose(l.id) });
+
+  const doUpdateProfile = (p: Profile) =>
+    void run(async () => {
+      const was = profiles?.find((x) => x.active)?.id ?? null;
+      await call("update_profile_from_current", { id: p.id });
+      setActivity({
+        kind: "ok",
+        text: t("profiles.updated", { name: p.name }),
+        action: {
+          label: t("activity.undo"),
+          run: () =>
+            void run(async () => {
+              await call("restore_profile", { id: p.id, mods: p.mods });
+              await call("set_active_profile", { id: was });
+              say(t("profiles.restored", { name: p.name }));
+            }),
+        },
+      });
+    });
+  // a build that is not in use would be replaced by a different set: ask first
+  const updateProfile = (p: Profile) => (p.active ? doUpdateProfile(p) : setConfirm({ title: t("confirm.overwriteTitle", { name: p.name }), text: t("confirm.overwriteText"), confirm: t("confirm.overwriteYes"), danger: true, onConfirm: () => doUpdateProfile(p) }));
 
   const deleteProfile = (id: number) => {
     const p = profiles?.find((x) => x.id === id);
-    setConfirm({ title: t("confirm.deleteProfileTitle", { name: p?.name ?? "" }), text: t("confirm.deleteProfileText"), confirm: t("profiles.removeYes"), danger: true, onConfirm: () => void run(() => call("delete_profile", { id })) });
+    setConfirm({ title: t("confirm.deleteProfileTitle", { name: p?.name ?? "" }), text: t("confirm.deleteProfileText"), confirm: t("profiles.removeYes"), danger: true, onConfirm: () => void run(async () => {
+      await call("delete_profile", { id });
+      launch.set(id, null);
+    }) });
   };
 
   const exportProfile = (p: Profile) =>
@@ -571,44 +781,85 @@ export default function App() {
       say(t("profiles.imported", { name: list.find((p) => p.id === id)?.name ?? "" }));
     });
 
+  // The mod stays in the list, and the message offers the way back.
+  const saySwitched = (name: string, enabled: boolean, back: () => void) => setActivity({ kind: "ok", text: t(enabled ? "library.switchedOn" : "library.switchedOff", { name }), action: { label: t("activity.undo"), run: back }, quiet: true });
   const toggle = (id: number, enabled: boolean) =>
     void run(async () => {
       await call("set_mod_enabled", { id, enabled });
       markChanged();
+      saySwitched(installed?.find((m) => m.id === id)?.name ?? "", enabled, () => toggle(id, !enabled));
     });
   const toggleForeign = (g: ForeignGroup, enabled: boolean) =>
     void run(async () => {
-      await call("set_foreign_enabled", { files: g.files.map((f) => f.name), id: g.id, enabled });
+      const set = (names: string[], on: boolean) => call("set_foreign_enabled", { files: names, id: g.id, enabled: on });
+      await set(g.files.map((f) => f.name), enabled);
       markChanged();
+      // switching renames the files, so the way back looks the mod up again
+      saySwitched(groupTitle(g, known, t), enabled, () => {
+        const now = groupsRef.current.find((x) => x.key === g.key);
+        if (now) toggleForeign(now, !enabled);
+      });
     });
   // Several mods at once: one request at a time, one summary at the end.
   const bulkToggle = (ids: number[], gs: ForeignGroup[], enabled: boolean) =>
     void run(async () => {
-      for (const id of ids) await call("set_mod_enabled", { id, enabled });
-      for (const g of gs) await call("set_foreign_enabled", { files: g.files.map((f) => f.name), id: g.id, enabled });
+      const failed: string[] = [];
+      const action = await undoable(["toggle", "foreign"], async () => {
+        for (const id of ids) await call("set_mod_enabled", { id, enabled }).catch(() => failed.push(installed?.find((m) => m.id === id)?.name ?? ""));
+        for (const g of gs) await call("set_foreign_enabled", { files: g.files.map((f) => f.name), id: g.id, enabled }).catch(() => failed.push(groupTitle(g, known, t)));
+      });
       markChanged();
-      say(t(enabled ? "library.bulkOn" : "library.bulkOff", { count: ids.length + gs.length }));
+      const done = ids.length + gs.length - failed.length;
+      const sub = failed.length > 0 ? t("library.bulkSwitchFailed", { list: failed.join(", ") }) : undefined;
+      if (done > 0) setActivity({ kind: "ok", text: t(enabled ? "library.bulkOn" : "library.bulkOff", { count: done }), sub, action });
+      else if (sub) setActivity({ kind: "error", text: sub });
     });
-  // Switches mods on and off for the "find the broken mod" search; resolves when the files have changed.
-  const applyEnabled = (on: number[], off: number[]) =>
-    run(async () => {
-      for (const id of on) await call("set_mod_enabled", { id, enabled: true });
-      for (const id of off) await call("set_mod_enabled", { id, enabled: false });
+  // Switches mods for the "find the broken mod" search. The lists are read again each time: switching renames files.
+  const bisect = useBisect(async (on, off) => {
+    const failed: string[] = [];
+    setBusy(true);
+    try {
+      const own = await call<InstalledMod[]>("list_installed");
+      const others = groupForeign(await call<ForeignAddon[]>("list_foreign_addons"));
+      for (const [keys, enabled] of [[off, false], [on, true]] as const)
+        for (const key of keys) {
+          const m = own.find((x) => `mod:${x.id}` === key);
+          const g = others.find((x) => `group:${x.key}` === key);
+          try {
+            if (m && m.enabled !== enabled) await call("set_mod_enabled", { id: m.id, enabled });
+            else if (g && groupState(g) !== (enabled ? "on" : "off")) await call("set_foreign_enabled", { files: g.files.map((f) => f.name), id: g.id, enabled });
+          } catch {
+            failed.push(key);
+          }
+        }
       markChanged();
-      return true;
-    });
-  const bulkRemove = (ids: number[]) => {
-    const names = (installed ?? []).filter((m) => ids.includes(m.id)).map((m) => m.name);
+    } catch (e) {
+      setActivity({ kind: "error", text: humanizeError(t, e) });
+      return [...on, ...off];
+    } finally {
+      setBusy(false);
+      void refresh();
+    }
+    return failed;
+  });
+  const bulkRemove = (ids: number[], others = 0) => {
+    const names = ids.map((id) => installed?.find((m) => m.id === id)?.name ?? "");
     setConfirm({
       title: t("confirm.removeManyTitle", { count: ids.length }),
       text: t("confirm.removeText"),
-      details: names.slice(0, 8).concat(names.length > 8 ? [t("confirm.andMore", { count: names.length - 8 })] : []),
+      details: [...names.slice(0, 8), ...(names.length > 8 ? [t("confirm.andMore", { count: names.length - 8 })] : []), ...(others > 0 ? [t("confirm.othersStay", { count: others })] : [])],
       confirm: t("library.removeYes"),
       danger: true,
       onConfirm: () =>
         void run(async () => {
-          for (const id of ids) await call("uninstall_mod", { id });
+          const failed: string[] = [];
+          const action = await undoable(["uninstall"], async () => {
+            for (const [i, id] of ids.entries()) await call("uninstall_mod", { id }).catch(() => failed.push(names[i] ?? ""));
+          });
           markChanged();
+          const sub = failed.length > 0 ? t("library.bulkRemoveFailed", { list: failed.join(", ") }) : undefined;
+          if (failed.length < ids.length) setActivity({ kind: "ok", text: t("library.bulkRemoved", { count: ids.length - failed.length }), sub, action });
+          else if (sub) setActivity({ kind: "error", text: sub });
         }),
     });
   };
@@ -665,20 +916,23 @@ export default function App() {
       danger: true,
       onConfirm: () =>
         void run(async () => {
-          await call("uninstall_mod", { id });
+          const action = await undoable(["uninstall"], () => call("uninstall_mod", { id }));
           markChanged();
+          setActivity({ kind: "ok", text: t("library.removed", { name: m?.name ?? "" }), action });
         }),
     });
   };
   const reorder = (ids: number[]) =>
     void run(async () => {
-      await call("reorder_mods", { order: ids });
+      const action = await undoable(["reorder"], () => call("reorder_mods", { order: ids }));
       markChanged();
-      say(t("library.reordered"));
+      setActivity({ kind: "ok", text: t("library.reordered"), action, quiet: true });
     });
   const undo = () =>
     void run(async () => {
       await call("undo_last");
+      if (last?.kind === "profile" && launchBefore.current) await call("save_game_prefs", { prefs: launchBefore.current });
+      launchBefore.current = null;
       markChanged();
       setActivity({ kind: "ok", text: t("library.undone") });
     });
@@ -709,17 +963,72 @@ export default function App() {
   // mods built for an older game build that a patch may have broken (hidden once the user dismisses the notice)
   const patchBuild = game?.build_id ?? null;
   const patchBadge = patchAcked(patchBuild) ? 0 : findSuspects(installed, contents, patchBuild, modReport).filter((x) => x.risk !== "low").length;
+
+  // ---- what the mods need, in one line on the home page and in the library
+  const [hiddenReport, setHiddenReport] = useState<UpdateReport | null>(null);
+  const [patchSeen, setPatchSeen] = useState(() => localStorage.getItem("kae.seenPatch"));
+  const ownUpdates = modReport && hiddenReport !== modReport ? (installed ?? []).filter((m) => modReport.updates.some((u) => u.mod_id === m.id)) : [];
+  // another manager's mods only have a hint of an update, so they never raise the line by themselves
+  const foreignUpdates = ownUpdates.length > 0 ? groups.filter((g) => g.id && newerOnCatalog(g, known[g.id])) : [];
+  const staleMods = patchBuild && patchSeen !== patchBuild ? (installed ?? []).filter((m) => m.game_build && m.game_build !== patchBuild) : [];
+  const needsCamera = (files: { name: string }[]) => camStateOf(compat.report, files.map((f) => f.name))?.state === "needs";
+  const camKeys = [...(installed ?? []).filter((m) => needsCamera(m.files)).map((m) => `mod-${m.id}`), ...groups.filter((g) => needsCamera(g.files)).map((g) => g.key)];
+  const canRepair = compat.report?.findings.some(isFixable) ?? false;
+  const attention: AttentionInfo | null =
+    ownUpdates.length + staleMods.length === 0 && !canRepair
+      ? null
+      : {
+          count: new Set([...ownUpdates, ...staleMods].map((m) => `mod-${m.id}`).concat(foreignUpdates.map((g) => g.key), canRepair ? camKeys : [])).size,
+          updates: [...ownUpdates.map((m) => m.name), ...foreignUpdates.map((g) => groupTitle(g, known, t))],
+          stale: staleMods.length,
+          cameras: camKeys.length,
+          canRepair,
+          repairing: compat.scanning || compat.repairing,
+          busy,
+          gameRunning: running,
+          onUpdate: () => (ownUpdates.length === 1 && foreignUpdates.length === 0 ? void updateMod(ownUpdates[0].id) : void bulkUpdate(ownUpdates.map((m) => m.id), foreignUpdates.map((g) => ({ id: g.id!, name: groupTitle(g, known, t) })))),
+          onRepair: () => void compat.repair(),
+          onReview: () => setView("fixes"),
+          onDismiss: () => {
+            setHiddenReport(modReport);
+            if (patchBuild) {
+              localStorage.setItem("kae.seenPatch", patchBuild);
+              setPatchSeen(patchBuild);
+            }
+          },
+        };
+
+  /** What the window of an installed mod offers instead of "Install". */
+  const manageOf = (m: Mod) => {
+    const own = installed?.find((x) => x.remote_id === m.id);
+    const g = own ? undefined : groups.find((x) => x.id === m.id);
+    if (!own && !g) return undefined;
+    const state = own ? (own.enabled ? "on" : "off") : groupState(g!);
+    const update = own ? modReport?.updates.some((u) => u.mod_id === own.id) : !!newerOnCatalog(g!, known[m.id]);
+    return {
+      state,
+      onToggle: () => (own ? toggle(own.id, state !== "on") : toggleForeign(g!, state !== "on")),
+      onUpdate: update && !running ? () => (setOpen(null), own ? void updateMod(own.id) : void updateForeign(m.id, m.name)) : undefined,
+      onLibrary: () => (setOpen(null), setView("library")),
+    } as const;
+  };
+
   const order: View[] = ["home", "catalog", "library", "profiles", "skins", "stats", "settings"];
   // pages that live under another rail item: profiles under the library, performance under diagnostics
-  const railOf = (v: View): View | null => (v === "performance" || v === "fixes" ? "settings" : v === "loadouts" || v === "community" ? "profiles" : v === "downloads" ? null : v);
+  const railOf = (v: View): View | null => (v === "performance" || v === "fixes" ? "settings" : v === "community" ? "profiles" : v === "downloads" ? null : v);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         // the library has its own search box, so the top one is hidden there
         const box = document.querySelector<HTMLInputElement>("input[data-page-search]");
-        box?.focus();
-        box?.select();
+        if (box) {
+          box.focus();
+          box.select();
+        } else if (!document.querySelector('[aria-modal="true"], .view.mc')) {
+          setView("catalog");
+          window.setTimeout(() => document.querySelector<HTMLInputElement>("input[data-page-search]")?.focus(), 320);
+        }
       } else if (e.altKey && !e.ctrlKey && /^[1-9]$/.test(e.key)) {
         e.preventDefault();
         const next = order[Number(e.key) - 1];
@@ -730,7 +1039,7 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `order` is a constant list
   }, []);
-  const tabBar = (ids: readonly View[], label: (id: View) => string, aria: string) => (
+  const tabBar = (ids: readonly View[], label: (id: View) => React.ReactNode, aria: string) => (
     <div className="tabs" role="tablist" aria-label={aria}>
       {ids.map((id) => (
         <button key={id} type="button" role="tab" aria-selected={view === id} className={`tab ${view === id ? "tab-on" : ""}`} onClick={() => setView(id)}>
@@ -740,11 +1049,21 @@ export default function App() {
     </div>
   );
   // settings, the checks and the performance page share one rail item; builds and profiles share another
-  const diagTabs = tabBar(["settings", "fixes", "performance"], (id) => (id === "settings" ? t("nav.settings") : t(`diag.${id}`)), t("nav.settings"));
-  const buildTabs = tabBar(["profiles", "community", "loadouts"], (id) => t(`nav.${id}`), t("nav.profilesAll"));
+  const diagTabs = tabBar(["settings", "fixes", "performance"], (id) => (id === "settings" ? t("nav.settings") : id === "fixes" ? <>{t("nav.fixes")}{patchBadge > 0 && <span className="tab-badge">{patchBadge}</span>}</> : t("nav.performance")), t("nav.settings"));
+  const buildTabs = tabBar(["profiles", "community"], (id) => t(`nav.${id}`), t("nav.profilesAll"));
   const navName = (id: View) => (id === "profiles" ? t("nav.profilesAll") : t(`nav.${id}`));
   const hint = (id: View) => `${navName(id)}  ·  Alt+${order.indexOf(id) + 1}`;
+  // the first-steps card on the home page has the main button then
+  const firstSteps = view === "home" && !onboardHidden && !!game && loaded && !launched;
   const activeProfile = profiles?.find((x) => x.active);
+  // while the broken mod is being looked for, the mods differ on purpose
+  const changed = !bisect.search && drifted(activeProfile, installed);
+  // one message at a time, the most pressing first: the game ignores mods, a search is running, a new version of the app, what the mods need
+  const blockedShown = !!blocked && blockedHidden !== blocked.kind && gameId === "deadlock" && view !== "fixes";
+  const searchShown = !!bisect.search && gameId === "deadlock" && view !== "fixes";
+  const appUpdate = !!update && !(updateHidden && installing);
+  const curtain = appUpdate && (curtainAsked || (!blockedShown && !searchShown));
+  const quietAttention = blockedShown || searchShown || curtain ? null : attention;
   const current = activeDownloads.find((r) => r.state === "downloading") ?? activeDownloads[0];
   const currentPct = current?.total ? Math.min(100, Math.round((current.downloaded / current.total) * 100)) : null;
 
@@ -765,14 +1084,14 @@ export default function App() {
           <span className="sr-only">{t("app.name")}</span>
         </div>
         <div className="rail-spacer" data-tauri-drag-region />
-        {gameId === "minecraft" ? (
+        {HAS_MINECRAFT && gameId === "minecraft" ? (
           (
             [
               ["instances", "library"],
               ["browse", "catalog"],
             ] as const
           ).map(([id, icon]) => (
-            <button key={id} className="rail-item" data-tip={t(`mc.${id}`)} aria-current={mcPage === id ? "page" : undefined} aria-label={t(`mc.${id}`)} onClick={() => setMcPage(id)}>
+            <button key={id} className="rail-item" data-tip={t(`mc.${id}`)} aria-current={mcPage === id ? "page" : undefined} aria-label={t(`mc.${id}`)} onClick={() => id !== mcPage && crossfade(() => setMcPage(id))}>
               <Icon name={icon} />
               <span className="rail-label">{t(`mc.${id}`)}</span>
             </button>
@@ -796,27 +1115,22 @@ export default function App() {
         ))
         )}
         <div className="rail-spacer" data-tauri-drag-region />
-        {update && look.rail === "open" && <UpdateBanner info={update} progress={updatePct} onInstall={() => void installUpdate(update.version)} onDismiss={() => setUpdate(null)} />}
-        <button className="rail-item" data-tip={hint("settings")} aria-current={railOf(view) === "settings" ? "page" : undefined} aria-label={t("nav.settings")} onClick={() => setView("settings")}>
+        <button className="rail-item" data-tip={hint("settings")} aria-current={railOf(view) === "settings" ? "page" : undefined} aria-label={t("nav.settings")} onClick={() => setView(patchBadge > 0 ? "fixes" : "settings")}>
           <Icon name="settings" />
           <span className="rail-label">{t("nav.settings")}</span>
           {patchBadge > 0 && <span className="rail-badge">{patchBadge}</span>}
         </button>
-        <div className="rail-games" role="group" aria-label={t("games.title")}>
-          <button className="game-btn" aria-current={gameId === "deadlock" ? "true" : undefined} data-tip="Deadlock" aria-label="Deadlock" onClick={() => (chooseGame("deadlock"), setView("home"))}>
+        {HAS_MINECRAFT && <div className="rail-games" role="group" aria-label={t("games.title")}>
+          <button className="game-btn" aria-current={gameId === "deadlock" ? "true" : undefined} data-tip="Deadlock" aria-label="Deadlock" onClick={() => (gameId === "deadlock" ? setView("home") : crossfade(() => (chooseGame("deadlock"), setViewRaw("home"))))}>
             <img src={gameMark} alt="" />
             <span className={`dot ${game === null ? "off" : ""}`} aria-hidden="true" />
             <span className="game-name">Deadlock</span>
           </button>
-          <button className="game-btn" aria-current={gameId === "minecraft" ? "true" : undefined} data-tip="Minecraft" aria-label="Minecraft" onClick={() => chooseGame("minecraft")}>
+          <button className="game-btn" aria-current={gameId === "minecraft" ? "true" : undefined} data-tip="Minecraft" aria-label="Minecraft" onClick={() => gameId !== "minecraft" && guardUnsaved(() => crossfade(() => chooseGame("minecraft")))}>
             <span className="mc-mark" aria-hidden="true" />
             <span className="game-name">Minecraft</span>
           </button>
-          <button className="game-btn game-add" disabled data-tip={t("games.soon")} aria-label={t("games.soon")}>
-            <Icon name="plus" size={18} />
-            <span className="game-name">{t("games.soon")}</span>
-          </button>
-        </div>
+        </div>}
         <button
           className="rail-item rail-fold"
           data-tip={look.rail === "open" ? t("nav.collapse") : t("nav.expand")}
@@ -833,46 +1147,79 @@ export default function App() {
         <header className="topbar" data-tauri-drag-region>
           <div className="spacer" data-tauri-drag-region />
           <div className="status" data-tauri-drag-region>
-            <TopAccount onOpen={() => setView("settings")} />
-            <button className="chip chip-btn" onClick={() => setView("downloads")} title={t("downloads.title")} aria-current={view === "downloads" ? "page" : undefined}>
-              <Icon name="downloads" size={16} />
-              {current && <span className="stat">{`${activeDownloads.length}${currentPct != null ? ` · ${currentPct}%` : ""}`}</span>}
-              {current && currentPct != null && (
-                <span className="chip-bar" aria-hidden="true">
-                  <i style={{ width: `${currentPct}%` }} />
-                </span>
-              )}
-            </button>
-            {gameId === "deadlock" && profiles && profiles.length > 0 && (
-              <Select
-                className="select-profile"
-                label={t("profiles.switch")}
-                value={activeProfile ? String(activeProfile.id) : ""}
-                onChange={(v) => {
-                  const p = profiles.find((x) => String(x.id) === v);
-                  if (p && !p.active) applyProfile(p);
-                }}
-                options={[...(activeProfile ? [] : [{ value: "", label: t("profiles.pick") }]), ...profiles.map((p) => ({ value: String(p.id), label: p.name }))]}
-              />
-            )}
-            {gameId === "deadlock" && <div className="playblock">
-              <button className="btn btn-play" disabled={!game || launching || running} aria-busy={launching} onClick={() => void launchGame()} title={game ? t("game.playHint") : t("game.notFoundHint")}>
-                <Icon name="play" />
-                {running ? t("game.running") : launching ? t("game.starting") : t("game.play")}
+            <div className="top-tools">
+              <button
+                className="btn-icon top-dl"
+                onClick={() => setView("downloads")}
+                title={current ? `${t("downloads.title")}: ${activeDownloads.length}${currentPct != null ? ` · ${currentPct}%` : ""}` : t("downloads.title")}
+                aria-label={current ? `${t("downloads.title")}: ${activeDownloads.length}${currentPct != null ? ` · ${currentPct}%` : ""}` : t("downloads.title")}
+                aria-current={view === "downloads" ? "page" : undefined}
+                style={{ ["--p" as string]: current ? (currentPct ?? 0) : 0 }}
+              >
+                <Icon name="downloads" size={18} />
+                {activeDownloads.length > 0 && <span className="top-badge" aria-hidden="true">{activeDownloads.length}</span>}
               </button>
-              {(game === null || running || (pending && !running)) && (
-                <span className={`play-state ${!game ? "is-bad" : pending && !running ? "is-warn" : "is-live"}`} title={game === null ? t("game.notFoundHint") : running ? t("game.runningNote") : undefined}>
-                  {!game ? t("game.notFound") : running ? t("game.runningHint") : t("game.pending")}
-                </span>
+              <button className="btn-icon" aria-label={t("nav.feedback")} title={t("nav.feedback")} onClick={() => setFeedbackOpen(true)}>
+                <Icon name="chat" size={18} />
+              </button>
+              {appUpdate && !curtain && (
+                <button className="btn-icon" aria-label={t("update.available", { version: update?.version })} title={t("update.available", { version: update?.version })} onClick={() => setCurtainAsked(true)}>
+                  <Icon name="refresh" size={18} />
+                  <span className="top-badge top-dot" aria-hidden="true" />
+                </button>
               )}
-            </div>}
-            <button className="btn-icon" aria-label={t("nav.feedback")} title={t("nav.feedback")} onClick={() => setFeedbackOpen(true)}>
-              <Icon name="chat" size={16} />
-            </button>
-            <History items={history} unread={unread} onOpen={() => setUnread(0)} onClear={() => setHistory([])} />
+              <History items={history} unread={unread} onOpen={() => setUnread(0)} onClear={() => setHistory([])} />
+            </div>
+            <TopAccount onOpen={() => setView("settings")} onError={(text) => setActivity({ kind: "error", text })} />
+            {gameId === "deadlock" && (
+              <div className="top-play">
+                {profiles && profiles.length > 0 && (
+                  <Select
+                    className="select-profile"
+                    prefix={t("profiles.switch")}
+                    label={t("profiles.switch")}
+                    value={activeProfile ? String(activeProfile.id) : ""}
+                    onChange={(v) => {
+                      const p = profiles.find((x) => String(x.id) === v);
+                      if (p && !p.active) applyProfile(p);
+                    }}
+                    actions={[
+                      ...(activeProfile && changed
+                        ? [
+                            { label: t("profiles.saveChanges"), icon: "check" as const, onClick: () => updateProfile(activeProfile) },
+                            { label: t("profiles.dropChanges"), icon: "undo" as const, onClick: () => applyProfile(activeProfile) },
+                          ]
+                        : []),
+                      { label: t("profiles.makeOwn"), onClick: () => (setNewBuild(true), setView("profiles")) },
+                    ]}
+                    options={[...(activeProfile ? [] : [{ value: "", label: t("profiles.pick") }]), ...profiles.map((p) => ({ value: String(p.id), label: p.name, note: p.active && changed ? t("profiles.changed") : undefined }))]}
+                  />
+                )}
+                {filesMissing ? (
+                  <button className="btn btn-play" onClick={() => void call("verify_game_files").catch(() => undefined)} title={t("game.filesMissingHint")}>
+                    <Icon name="play" />
+                    {t("game.verify")}
+                  </button>
+                ) : (
+                  <button
+                    className={`btn btn-play ${firstSteps ? "btn-play-calm" : ""}`}
+                    disabled={!game || launching || running}
+                    aria-busy={launching}
+                    onClick={() => void launchGame()}
+                    title={!game ? t("game.notFoundHint") : pending && !running ? t("game.pending") : t("game.playHint")}
+                  >
+                    <Icon name="play" />
+                    {!game ? t("game.notFound") : running ? t("game.running") : launching ? t("game.starting") : t("game.play")}
+                    {pending && !running && game && <span className="play-dot" role="status" aria-label={t("game.pending")} />}
+                  </button>
+                )}
+              </div>
+            )}
           </div>
           {isTauri && <WindowControls onMaximizedChange={setMaximized} />}
         </header>
+
+      <Leave ms={320}>{curtain && update && <UpdateBanner info={update} progress={updatePct} onInstall={() => void installUpdate(update.version)} onDismiss={() => (setCurtainAsked(false), installing ? setUpdateHidden(true) : setUpdate(null))} />}</Leave>
 
       <div className={`page ${wallpaper ? "page-wall" : ""}`}>
       {wallpaper && (
@@ -881,9 +1228,10 @@ export default function App() {
             {wallVideo && look.theme === "deadlock" && !ownWallpaper && look.motion !== "off" && <video className="wallpaper-video" src={wallVideo} poster={wallpaper} autoPlay loop muted playsInline preload="auto" />}
           </div>
         )}
-      <main className="main">
-        {blocked && gameId === "deadlock" && view !== "fixes" && (
-          <div className="notice notice-row" role="alert">
+      <main className="main" tabIndex={-1}>
+        <Leave ms={260}>
+        {blockedShown && blocked ? (
+          <div className="fold"><div className="fold-in"><div className="notice notice-row" role="alert">
             <div>
               <b>{t(`fixes.${blocked.kind}.title`)}</b>
               <span>{t(`fixes.${blocked.kind}.text`)}</span>
@@ -891,18 +1239,42 @@ export default function App() {
             <button className="btn btn-primary" disabled={busy} onClick={() => (blocked.fix === "patch_gameinfo" ? void unblock() : setView("fixes"))}>
               {blocked.fix === "patch_gameinfo" ? t("fixes.fix_patch_gameinfo") : t("blocked.open")}
             </button>
-          </div>
-        )}
+            <button type="button" className="notice-close" aria-label={t("library.dismiss")} title={t("library.dismiss")} onClick={() => setBlockedHidden(blocked.kind)}>
+              <Icon name="close" size={14} />
+            </button>
+          </div></div></div>
+        ) : searchShown && bisect.search ? (
+          <div className="fold"><div className="fold-in"><div className="notice notice-row search-strip" role="status">
+            <div>
+              <b>{t(over(bisect.search) ? "fixes.bisect.stripDone" : "fixes.bisect.strip", { step: bisect.search.step })}</b>
+              {!over(bisect.search) && <span>{t("fixes.bisect.stripText")}</span>}
+            </div>
+            <button className="btn btn-primary" onClick={() => setView("fixes")}>
+              {t(over(bisect.search) ? "fixes.bisect.see" : "fixes.bisect.goOn")}
+            </button>
+            {!over(bisect.search) && (
+              <button className="btn" disabled={busy || bisect.working} onClick={() => void bisect.finish()}>
+                {t("fixes.bisect.cancel")}
+              </button>
+            )}
+          </div></div></div>
+        ) : null}
+        </Leave>
         <ErrorBoundary key={gameId === "minecraft" ? "mc" : view}>
-        {gameId === "minecraft" ? (
-          <Minecraft page={mcPage} onGo={setMcPage} />
+        {HAS_MINECRAFT && gameId === "minecraft" ? (
+          <Minecraft page={mcPage} onGo={(p) => crossfade(() => setMcPage(p))} />
         ) : view === "home" ? (
           <Home
+            filesMissing={filesMissing}
             installed={installed}
             groups={groups}
             known={known}
             report={modReport}
             busy={busy}
+            loaded={loaded}
+            attention={quietAttention}
+            queuedIds={queuedModIds}
+            onInstall={(m) => void quickInstall(m)}
             onOpen={setOpen}
             onToggle={toggle}
             onToggleForeign={toggleForeign}
@@ -915,18 +1287,11 @@ export default function App() {
               setView("catalog");
             }}
             showOnboarding={!onboardHidden}
-            onHideOnboarding={() => {
-              setOnboardHidden(true);
-              try {
-                localStorage.setItem("guddion.onboarding.hidden", "1");
-              } catch {
-                /* the hint just comes back next time */
-              }
-            }}
+            onHideOnboarding={hideOnboarding}
             onPlay={() => void launchGame()}
           />
         ) : view === "catalog" ? (
-          <Catalog installedIds={installedIds} onOpen={setOpen} search={search} preset={preset} onGoSettings={() => setView("settings")} />
+          <Catalog installedIds={installedIds} queuedIds={queuedModIds} busy={busy} onOpen={setOpen} onInstall={(m) => void quickInstall(m)} search={search} preset={preset} onGoSettings={() => setView("settings")} />
         ) : view === "downloads" ? (
           <Downloads
             rows={queue}
@@ -946,6 +1311,7 @@ export default function App() {
           <Settings
             game={game}
             onCheckUpdate={checkUpdate}
+            onDirty={onSettingsDirty}
             onSaved={() => {
               void detectGame();
               void refresh();
@@ -955,7 +1321,7 @@ export default function App() {
         ) : view === "skins" ? (
           <Suspense fallback={null}><Skins mods={installed} groups={groups} known={known} contents={contents} gameFound={!!game} onToggle={toggle} onToggleForeign={toggleForeign} onGoCatalog={() => setView("catalog")} onFind={(text) => { setSearch((x) => ({ text, n: x.n + 1 })); setView("catalog"); }} /></Suspense>
         ) : view === "stats" ? (
-          <Stats onGoSettings={() => setView("settings")} />
+          <Stats />
         ) : view === "performance" ? (
           <>
             {diagTabs}
@@ -978,7 +1344,9 @@ export default function App() {
             onDisable={(ids) => bulkToggle(ids, [], false)}
             gameRunning={running}
             onPlay={() => void launchGame()}
-            onApply={applyEnabled}
+            bisect={bisect}
+            groups={groups}
+            known={known}
             onChanged={() => {
               void refresh();
             }}
@@ -988,11 +1356,7 @@ export default function App() {
           <>
           {buildTabs}
           <Community builds={profiles} request={publish} onRequestDone={() => setPublish(null)} onInstalled={() => void refresh()} />
-          </>
-        ) : view === "loadouts" ? (
-          <>
-          {buildTabs}
-          <Loadouts builds={profiles} busy={busy} onApplyBuild={applyProfile} onGoBuilds={() => setView("profiles")} />
+          <Collections profiles={profiles} busy={busy} onImportCode={importProfileCode} />
           </>
         ) : view === "profiles" ? (
           <>
@@ -1000,8 +1364,16 @@ export default function App() {
           <Profiles
             profiles={profiles}
             busy={busy}
+            launch={launch}
+            onInstallMissing={installMissing}
+            changed={changed}
+            startNew={newBuild}
+            onStarted={onNewStarted}
+            onLaunch={setBuildLaunch}
+            onApplyLoose={applyLoose}
+            onRemoveLoose={removeLoose}
             onCreate={createProfile}
-            onApply={applyProfile}
+            onApply={(p) => applyProfile(p)}
             onUpdate={updateProfile}
             onPublish={(p, packId) => {
               setPublish({ profileId: p.id, title: p.name, packId });
@@ -1030,16 +1402,18 @@ export default function App() {
             onRemove={remove}
             onUndo={undo}
             onReorder={reorder}
-            gameBuild={game?.build_id ?? null}
+            onOpen={setOpen}
+            attention={quietAttention}
             report={modReport}
             checking={checkingMods}
-            onCheckUpdates={() => void checkMods(true)}
+            onCheck={() => {
+              void checkMods(true);
+              if (game) void compat.scan();
+            }}
             onUpdate={(id) => void updateMod(id)}
             onUpdateForeign={(id, name) => void updateForeign(id, name)}
             onBulkUpdate={(ids, foreignMods) => void bulkUpdate(ids, foreignMods)}
             onGoCatalog={() => setView("catalog")}
-            onGoFixes={() => setView("fixes")}
-            onGoProfiles={() => setView("profiles")}
             compat={compat}
             gameFound={!!game}
             gameRunning={running}
@@ -1053,15 +1427,16 @@ export default function App() {
 
       </div>
 
-      {welcome && <Welcome onDone={closeWelcome} />}
+      <Leave ms={420}>{welcome && <Welcome onDone={closeWelcome} onSkip={() => (hideOnboarding(), closeWelcome())} />}</Leave>
       <TooltipLayer />
-      {feedbackOpen && <Feedback build={game?.build_id ?? null} onClose={() => setFeedbackOpen(false)} />}
-      {open && <ModDrawer mod={open} installed={installedIds.has(open.id)} queued={queuedModIds.has(open.id)} busy={busy} onClose={() => setOpen(null)} onInstall={(m, f) => void install(m, f)} />}
+      <Leave>{feedbackOpen && <Feedback build={game?.build_id ?? null} onClose={() => setFeedbackOpen(false)} />}</Leave>
+      {open && <ModDrawer mod={open} installed={installedIds.has(open.id)} queued={queuedModIds.has(open.id)} busy={busy} onClose={() => setOpen(null)} onInstall={installFile} manage={manageOf(open)} />}
+      <Leave>
       {pick && (
         <>
           <div className="scrim" onClick={() => setPick(null)} />
           <div className="modal-wrap" onClick={() => setPick(null)}>
-            <section className="pick" role="dialog" aria-modal="true" aria-label={pick.name} onClick={(e) => e.stopPropagation()}>
+            <Dialog className="pick" label={t("library.pickTitle", { name: pick.name })} onClose={() => setPick(null)}>
               <h2 className="pick-title">{t("library.pickTitle", { name: pick.name })}</h2>
               <p className="note">{t(pick.modId != null ? "library.pickOwnText" : "library.pickText")}</p>
               <ul className="pick-list">
@@ -1090,11 +1465,12 @@ export default function App() {
               <button className="btn btn-quiet" onClick={() => setPick(null)}>
                 {t("library.cancel")}
               </button>
-            </section>
+            </Dialog>
           </div>
         </>
       )}
-      <Activity state={installing ? { kind: "progress", text: t("update.auto", { version: installing }), pct: updatePct != null && updatePct >= 0 ? updatePct : null } : activity} onDismiss={() => setActivity(null)} />
+      </Leave>
+      <Activity state={installing && !update ? { kind: "progress", text: t("update.auto", { version: installing }), pct: updatePct != null && updatePct >= 0 ? updatePct : null } : activity} onDismiss={() => setActivity(null)} />
       {confirm && <Confirm state={confirm} onCancel={() => setConfirm(null)} />}
       <LinkInstall onInstalled={() => void refresh()} />
     </div>

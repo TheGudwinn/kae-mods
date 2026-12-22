@@ -1,15 +1,22 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import type { AddonContent, Content, InstalledMod, LastAction, ModUpdate, UpdateReport } from "../../lib/api";
-import { groupState, groupTitle, type ForeignGroup, type GroupState } from "../../lib/foreign";
+import { call, type AddonContent, type Content, type InstalledMod, type LastAction, type Mod, type ModUpdate, type UpdateReport } from "../../lib/api";
+import { groupState, groupTitle, newerOnCatalog, type ForeignGroup, type GroupState } from "../../lib/foreign";
 import { smallThumb, type CachedMod } from "../../lib/modcache";
 import { contentForFiles, mainKinds } from "../../lib/content";
-import { formatBytes } from "../../lib/format";
-import { camStateOf, isFixable, repairTitle, shortName, type CamState, type Compat } from "../../lib/compat";
+import { catName, formatBytes } from "../../lib/format";
+import { camStateOf, repairTitle, type CamState, type Compat } from "../../lib/compat";
+import MoreMenu from "../../components/MoreMenu";
 import StateMark from "../../components/StateMark";
 import Select from "../../components/Select";
+import { useFlip, useSteadyBusy } from "../../lib/motion";
 import Icon from "../../components/Icons";
+import Attention, { type AttentionInfo } from "../../components/Attention";
 import EmptyState from "../../components/EmptyState";
+import Leave from "../../components/Leave";
+import { modOf } from "../../lib/openmod";
+import PositionDialog from "./PositionDialog";
+import { useRowDrag } from "./useRowDrag";
 import { openExternal } from "../../lib/open";
 import { Tags } from "./ContentView";
 import { useHeroPortraits } from "../../lib/portraits";
@@ -29,13 +36,14 @@ type Props = {
   onRemove: (id: number) => void;
   onUndo: () => void;
   onReorder: (ids: number[]) => void;
-  /** Current game build, to flag mods installed on an older one. */
-  gameBuild: string | null;
-  onGoFixes: () => void;
-  onGoProfiles: () => void;
+  /** Opens the window of a mod the catalog knows. */
+  onOpen: (m: Mod) => void;
+  /** What the mods need, shown above the list. */
+  attention: AttentionInfo | null;
   report: UpdateReport | null;
   checking: boolean;
-  onCheckUpdates: () => void;
+  /** Looks for updates and checks the hero cameras. */
+  onCheck: () => void;
   onUpdate: (id: number) => void;
   /** Updates a mod that another manager installed, inside the app. */
   onUpdateForeign: (remoteId: string, name: string) => void;
@@ -48,7 +56,8 @@ type Props = {
   /** The game is running now: changes apply on its next start. */
   gameRunning: boolean;
   onBulkToggle: (ids: number[], groups: ForeignGroup[], enabled: boolean) => void;
-  onBulkRemove: (ids: number[]) => void;
+  /** `others`: selected mods of other managers, which stay. */
+  onBulkRemove: (ids: number[], others: number) => void;
 };
 
 /** One tile of the library, whoever installed the mod. */
@@ -76,7 +85,7 @@ type Item = {
   order: number;
 };
 
-type Status = "all" | "on" | "off";
+type Status = "all" | "on" | "off" | "updates";
 type Sort = "load" | "name" | "size" | "state";
 
 /** Catalog thumbnail at the size the catalog gives (a tile is wider than the 100 px preview). Defined here, not inside the page, so tiles keep their image when the list re-renders. */
@@ -98,14 +107,13 @@ function Thumb({ url }: { url: string }) {
   );
 }
 
-export default function Library({ mods, groups, known, contents, last, busy, onToggle, onToggleForeign, onRemove, onUndo, gameBuild, onGoFixes, onGoProfiles, report, checking, onCheckUpdates, onUpdate, onUpdateForeign, onBulkUpdate, onGoCatalog, compat, gameFound, gameRunning, onBulkToggle, onBulkRemove }: Props) {
+export default function Library({ mods, groups, known, contents, last, busy, onToggle, onToggleForeign, onRemove, onUndo, attention, report, checking, onCheck, onUpdate, onUpdateForeign, onBulkUpdate, onGoCatalog, compat, gameFound, gameRunning, onReorder, onOpen, onBulkToggle, onBulkRemove }: Props) {
   const { t } = useTranslation();
   const [picked, setPicked] = useState<Set<string>>(new Set()); // tiles selected for a bulk action
   const [query, setQuery] = useState("");
-  const [status, setStatus] = useState<Status>("on");
+  const [status, setStatus] = useState<Status>("all");
   const [kind, setKind] = useState("");
   const [hero, setHero] = useState("");
-  const [onlyUpdates, setOnlyUpdates] = useState(false);
   const [sort, setSort] = useState<Sort>("load");
 
   const pick = (key: string) =>
@@ -115,7 +123,14 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
       return next;
     });
 
-  const own = mods ?? [];
+  // the new order is shown at once and holds until the list is read again
+  const [placed, setPlaced] = useState<number[] | null>(null);
+  useEffect(() => setPlaced(null), [mods]);
+  const own = useMemo(() => {
+    const list = mods ?? [];
+    return placed ? [...list].sort((a, b) => placed.indexOf(a.id) - placed.indexOf(b.id)) : list;
+  }, [mods, placed]);
+  const [placing, setPlacing] = useState<number | null>(null);
   const portrait = useHeroPortraits();
   // the check is cheap to repeat and reads the mod files themselves, so it follows what is installed
   const filesKey = useMemo(() => [...own.flatMap((m) => m.files.map((f) => `${f.name}:${f.enabled}`)), ...groups.flatMap((g) => g.files.map((f) => `${f.name}:${f.enabled}`))].sort().join("|"), [own, groups]);
@@ -123,12 +138,6 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
   useEffect(() => {
     if (gameFound && mods && filesKey) void scanCompat();
   }, [gameFound, mods, filesKey, scanCompat]);
-  // the catalog page was changed more than a day after the file arrived (a description edit does this too, so it is only a hint)
-  const newerOnCatalog = (g: ForeignGroup, mod: CachedMod | null | undefined) => {
-    const at = Math.min(...g.files.map((f) => f.installed_at ?? Infinity));
-    if (!mod?.updated_at || !Number.isFinite(at) || mod.updated_at <= at + 86400) return undefined;
-    return { modified: mod.updated_at, installed: at, url: mod.page_url };
-  };
   const updateFor = (id: number): ModUpdate | undefined => report?.updates.find((u) => u.mod_id === id);
 
   const items: Item[] = useMemo(() => {
@@ -162,7 +171,7 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
         key: `foreign-${g.key}`,
         title: groupTitle(g, known, t),
         thumb: mod?.thumbnail ?? null,
-        sub: [mod ? [mod.author, mod.category].filter(Boolean).join(" · ") : hint, g.files.length > 1 ? t("library.files", { count: g.files.length }) : null, formatBytes(g.size)].filter(Boolean).join(" · "),
+        sub: [mod ? [mod.author, mod.category && catName(t, mod.category)].filter(Boolean).join(" · ") : hint, g.files.length > 1 ? t("library.files", { count: g.files.length }) : null, formatBytes(g.size)].filter(Boolean).join(" · "),
         state: groupState(g),
         content: g.content,
         size: g.size,
@@ -192,10 +201,9 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
     const out = items.filter(
       (i) =>
         (!q || hay(i).includes(q)) &&
-        (status === "all" || (status === "on" ? i.state !== "off" : i.state === "off")) &&
+        (status === "all" || (status === "updates" ? !!i.update || !!i.newer : status === "on" ? i.state !== "off" : i.state === "off")) &&
         (!kind || i.kinds.includes(kind)) &&
-        (!hero || i.hero === hero) &&
-        (!onlyUpdates || !!i.update || !!i.newer),
+        (!hero || i.hero === hero),
     );
     // mods the catalog does not know go after the ones it knows
     const known1 = (a: Item, b: Item) => Number(b.found) - Number(a.found);
@@ -205,19 +213,14 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
     else if (sort === "state") out.sort((a, b) => Number(b.state !== "off") - Number(a.state !== "off") || byName(a, b));
     else out.sort((a, b) => a.order - b.order);
     return out;
-  }, [items, q, status, kind, hero, onlyUpdates, sort, t]);
+  }, [items, q, status, kind, hero, sort, t]);
 
-  const filtered = !!q || status !== "on" || !!kind || !!hero || onlyUpdates;
+  const filtered = !!q || status !== "all" || !!kind || !!hero;
   const total = items.length;
   const totals = useMemo(
     () => ({ count: items.length, enabled: items.filter((i) => i.state !== "off").length, bytes: items.reduce((s, i) => s + i.size, 0) }),
     [items],
   );
-  // mods that still need the camera repair, and the package that is written but not switched on
-  const camMods = new Set((compat.report?.findings ?? []).filter((f) => f.kind.startsWith("camera_")).flatMap((f) => f.mods.map(shortName)));
-  const canRepair = compat.report?.findings.some(isFixable) ?? false;
-  const stale = gameBuild ? own.filter((m) => m.game_build && m.game_build !== gameBuild) : [];
-
   const pickedItems = items.filter((i) => picked.has(i.key));
   const pickedOwn = pickedItems.flatMap((i) => (i.own ? [i.own.id] : []));
   const updOwn = pickedItems.flatMap((i) => (i.own && i.update ? [i.own.id] : []));
@@ -233,36 +236,102 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
 
   const reset = () => {
     setQuery("");
-    setStatus("on");
+    setStatus("all");
     setKind("");
     setHero("");
-    setOnlyUpdates(false);
   };
 
+  const spinning = useSteadyBusy(checking);
+  const rack = useRef<HTMLUListElement>(null);
+  const byHand = useRef(false);
+  useFlip(rack, visible.map((i) => i.key).join(), byHand);
+
+  const kindOf = last && ["install", "uninstall", "toggle", "profile", "reorder", "update", "foreign"].includes(last.kind) ? last.kind : "generic";
   const undoLabel = last
     ? t("library.undo", {
-        what: t(`action.${["install", "uninstall", "toggle", "profile", "reorder", "update", "foreign"].includes(last.kind) ? last.kind : "generic"}`, { name: last.mod_name ?? "" }),
+        what: t(`action.${kindOf}`, { name: last.mod_name ?? "" }),
       })
     : null;
 
   /** One mod as a rack row: the numbered slot plate first (the load order is the point of the page), then what it is. */
+  const move = (id: number, to: number) => {
+    const ids = own.map((m) => m.id).filter((x) => x !== id);
+    ids.splice(to, 0, id);
+    setPlaced(ids);
+    onReorder(ids);
+  };
+  // the place in the order can only be seen, and changed by hand, in the whole list sorted by it
+  const orderable = sort === "load" && !filtered && own.length > 1;
+  const { dragging, handle } = useRowDrag(rack, (key, to) => {
+    byHand.current = true;
+    move(Number(key.slice(4)), to);
+  });
   const renderRow = (it: Item) => {
     const m = it.own;
     const g = it.group;
     const toggle = () => (m ? onToggle(m.id, it.state !== "on") : g && onToggleForeign(g, it.state !== "on"));
-    const label = `${it.state === "on" ? t("home.disable") : t("home.enable")}: ${it.title}`;
+    const page = m?.remote_id && (m.source ?? "gamebanana") === "gamebanana" ? m.remote_id : g?.id;
+    const open = page ? () => onOpen(modOf(page, it.title, m?.version ?? null, known[page])) : null;
+    const pic = it.thumb ? <Thumb url={it.thumb} /> : <span className="no-pic" aria-hidden>KAE<br />MODS</span>;
+    const locked = busy || gameRunning;
+    const file = it.error ? (m?.files[0]?.name ?? g?.files.find((f) => f.error)?.name) : undefined;
     return (
-      <li key={it.key} className={`rack-row ${it.state === "off" ? "rack-off" : ""} ${picked.has(it.key) ? "rack-picked" : ""}`}>
+      <li key={it.key} data-flip={it.key} data-own={m ? "" : undefined} className={`rack-row ${dragging === it.key ? "rack-drag" : ""} ${it.state === "off" ? "rack-off" : ""} ${picked.has(it.key) ? "rack-picked" : ""}`}>
         <label className={`rack-pick ${picked.size > 0 ? "rack-pick-shown" : ""}`} title={t("library.select")}>
           <input type="checkbox" checked={picked.has(it.key)} aria-label={`${t("library.select")}: ${it.title}`} onChange={() => pick(it.key)} />
         </label>
-        <div className="rack-thumb">{it.thumb ? <Thumb url={it.thumb} /> : <span className="no-pic" aria-hidden>KAE<br />MODS</span>}</div>
+        {sort === "load" && (m ? (
+          <button
+            type="button"
+            className="rack-grip"
+            disabled={!orderable || locked}
+            aria-label={t("library.gripLabel", { name: it.title, place: it.order + 1 })}
+            title={orderable ? t("library.gripHint") : t("library.slotHint")}
+            {...handle(it.key)}
+            onKeyDown={(e) => {
+              const to = e.key === "ArrowUp" ? it.order - 1 : e.key === "ArrowDown" ? it.order + 1 : -1;
+              if (to < 0 || to >= own.length) return;
+              e.preventDefault();
+              move(m.id, to);
+            }}
+          >
+            {it.order + 1}
+            {orderable && <Icon name="grip" size={12} />}
+          </button>
+        ) : <span aria-hidden="true" />)}
+        <div className="rack-thumb">
+          {open ? (
+            <button type="button" className="rack-open" tabIndex={-1} aria-hidden="true" onClick={open}>
+              {pic}
+            </button>
+          ) : (
+            pic
+          )}
+        </div>
         <div className="rack-main">
           <div className="rack-title" title={it.title}>
-            {it.title}
+            {open ? (
+              <button type="button" className="rack-name" onClick={open}>
+                {it.title}
+              </button>
+            ) : (
+              it.title
+            )}
           </div>
           <div className="rack-sub">
-            {it.error ? <span className="slot-error">{t("library.unreadable")}: {it.error}</span> : it.sub}
+            {it.error ? (
+              <>
+                <span className="slot-error" title={it.error}>{t("library.unreadable")}</span>
+                <span>{t(m ? "library.unreadableOwn" : "library.unreadableOther")}</span>
+                {file && (
+                  <button className="flag flag-link" onClick={() => void call("reveal_addon", { name: file }).catch(() => undefined)}>
+                    {t("library.reveal")}
+                  </button>
+                )}
+              </>
+            ) : (
+              it.sub
+            )}
             {it.update && <span className="flag flag-update">{t("library.updateAvailable", { version: it.update.latest_version ? ` ${it.update.latest_version}` : "" })}</span>}
             {it.newer && <span className="flag flag-update">{t("library.newerOnCatalog")}</span>}
             {it.update && m?.remote_id && (
@@ -274,7 +343,7 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
             {it.cam && <span className={`flag flag-cam-${it.cam.state}`}>{t(`library.cam_${it.cam.state}`)}</span>}
           </div>
         </div>
-        <div className="rack-tags">{it.content ? <Tags content={it.content} skipHero={!it.thumb && !!it.hero && !!g && !g.id} /> : <span className="rack-sub">{t("library.noContent")}</span>}</div>
+        <div className="rack-tags">{it.error ? null : it.content ? <Tags content={it.content} skipHero={!it.thumb && !!it.hero && !!g && !g.id} /> : <span className="rack-sub">{t("library.noContent")}</span>}</div>
         <div className="rack-actions">
           {m && it.update && (
             <button className="btn btn-sm" disabled={busy} onClick={() => onUpdate(m.id)}>
@@ -287,11 +356,25 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
             </button>
           )}
           {m && (
-            <button className="btn-icon btn-icon-danger" disabled={busy} aria-label={`${t("library.remove")}: ${m.name}`} title={t("library.remove")} onClick={() => onRemove(m.id)}>
-              <Icon name="trash" size={16} />
-            </button>
+            <MoreMenu
+              label={`${t("library.more")}: ${m.name}`}
+              className="btn-icon"
+              disabled={busy}
+              items={[
+                ...(own.length > 1
+                  ? [
+                      { label: t("library.moveUp"), disabled: gameRunning || it.order === 0, onClick: () => move(m.id, it.order - 1) },
+                      { label: t("library.moveDown"), disabled: gameRunning || it.order === own.length - 1, onClick: () => move(m.id, it.order + 1) },
+                      { label: t("library.place"), disabled: gameRunning, onClick: () => setPlacing(m.id) },
+                    ]
+                  : []),
+                { label: t("library.remove"), danger: true, onClick: () => onRemove(m.id) },
+              ]}
+            >
+              <Icon name="more" size={16} />
+            </MoreMenu>
           )}
-          <StateMark state={it.state} label={label} disabled={busy || !!it.error} onClick={toggle} />
+          <StateMark state={it.state} label={it.title} hint={it.state === "on" ? t("home.disable") : t("home.enable")} disabled={busy || !!it.error} onClick={toggle} />
         </div>
       </li>
     );
@@ -303,38 +386,24 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
         <div className="view-title-row">
           <h1 className="view-title">{t("library.title")}</h1>
           <div className="head-actions">
-            <button className="btn" onClick={onGoProfiles}>
-              {t("library.profilesLink")}
-            </button>
-            {total > 0 && gameFound && (
-              <button className="btn" disabled={busy || compat.scanning || compat.repairing} onClick={() => void compat.scan()}>
-                {compat.scanning ? t("fixes.compat.scanning") : t("library.checkCameras")}
-              </button>
-            )}
-            {own.length > 0 && (
-              <button className="btn" disabled={busy || checking} onClick={onCheckUpdates}>
-                {checking ? t("library.checking") : t("library.checkUpdates")}
+            {total > 0 && (
+              <button className="btn" disabled={busy || spinning} aria-busy={spinning} onClick={onCheck}>
+                <Icon name="refresh" size={16} />
+                {spinning ? t("library.checking") : t("library.checkMods")}
               </button>
             )}
             {undoLabel && (
               <button className="btn" disabled={busy} onClick={onUndo} title={undoLabel} aria-label={undoLabel}>
-                {t("library.undoShort")}
+                <Icon name="undo" size={16} />
+                <span className="undo-what">{t(`undo.${kindOf}`)}</span>
               </button>
             )}
           </div>
         </div>
-        <p className="view-sub">{t("library.subtitle")}</p>
-        {groups.length > 0 && (
-          <details className="howto">
-            <summary>{t("library.howItWorks")}</summary>
-            {groups.length > 0 && <p className="note">{t("library.foreignWarn")}</p>}
-          </details>
-        )}
-        {report && !checking && (
+        {total > 0 && <p className="view-sub">{t("library.totals", { count: totals.count, enabled: totals.enabled, size: formatBytes(totals.bytes) })}</p>}
+        {report && !checking && (report.failed > 0 || report.offline) && (
           <p className="note">
-            {report.updates.length > 0 ? t("library.updatesFound", { count: report.updates.length }) : t("library.upToDate", { count: report.checked })}
-            {report.failed > 0 && ` ${t("library.checkFailed", { count: report.failed })}`}
-            {report.offline && ` ${t("library.checkOffline")}`}
+            {report.failed > 0 && t("library.checkFailed", { count: report.failed })} {report.offline && t("library.checkOffline")}
           </p>
         )}
         {compat.error && <p className="form-error">{compat.error}</p>}
@@ -349,32 +418,13 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
             {repairTitle(t, compat.done) && <span>{t("library.camRestart")}</span>}
           </div>
         )}
-        {canRepair && (
-          <div className="notice" role="note">
-            <b>{camMods.size > 0 ? t("library.camNeedsTitle", { count: camMods.size }) : t("fixes.compat.package_inactive")}</b>
-            <span>{camMods.size > 0 ? t("library.camNeedsText") : t("fixes.compat.package_inactive_text")}</span>
-            <div className="row">
-              <button className="btn btn-primary" disabled={busy || compat.scanning || compat.repairing} onClick={() => void compat.repair()}>
-                {compat.repairing ? "…" : t("fixes.compat.repair")}
-              </button>
-            </div>
-          </div>
-        )}
         {gameRunning && (
           <div className="notice" role="status">
             <b>{t("library.runningTitle")}</b>
             <span>{t("library.runningText")}</span>
           </div>
         )}
-        {stale.length > 0 && (
-          <div className="notice" role="note">
-            <b>{t("library.patchTitle")}</b>
-            <span>{t("library.patchText", { count: stale.length, build: gameBuild })}</span>
-            <button className="btn" onClick={onGoFixes}>
-              {t("library.patchOpen")}
-            </button>
-          </div>
-        )}
+        <Attention info={attention} />
       </header>
 
       {mods && total === 0 && (
@@ -386,33 +436,25 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
       )}
 
       {total > 0 && (
-        <div className="filterbar">
+        <div className="filterbar lib-bar bar-row">
           <div className="lib-tools">
-            <input className="field search" data-page-search type="search" value={query} placeholder={t("library.search")} aria-label={t("library.search")} onChange={(e) => setQuery(e.target.value)} />
-            <span className="lib-totals">{t("library.totals", { count: totals.count, enabled: totals.enabled, size: formatBytes(totals.bytes) })}</span>
+            <input className="field search" data-page-search type="search" value={query} placeholder={`${t("library.search")}  ·  Ctrl+K`} aria-label={t("library.search")} onChange={(e) => setQuery(e.target.value)} />
           </div>
           <div className="lib-filters" role="group" aria-label={t("library.filters")}>
             <div className="seg" role="radiogroup" aria-label={t("library.status")}>
-              {(["all", "on", "off"] as const).map((s) => (
+              {(["all", "on", "off", "updates"] as Status[]).map((s) => (
                 <button key={s} type="button" role="radio" aria-checked={status === s} className={`seg-btn ${status === s ? "seg-on" : ""}`} onClick={() => setStatus(s)}>
                   {t(`library.status_${s}`)}
                 </button>
               ))}
             </div>
-            <Select className="select-filter" label={t("library.filterHero")} value={hero} onChange={setHero} options={[{ value: "", label: t("library.allHeroes") }, ...heroes.map((h) => ({ value: h, label: h, icon: portrait(h) }))]} />
-            <Select className="select-filter" label={t("library.filterKind")} value={kind} onChange={setKind} options={[{ value: "", label: t("library.allKinds") }, ...kinds.map((k) => ({ value: k, label: t(`kind.${k}`) }))]} />
-            {((report && report.updates.length > 0) || items.some((i) => i.newer)) && (
-              <label className="check">
-                <input type="checkbox" checked={onlyUpdates} onChange={(e) => setOnlyUpdates(e.target.checked)} />
-                <span>{t("library.onlyUpdates")}</span>
-              </label>
-            )}
-            <Select className="select-filter select-sort" label={t("library.sort")} value={sort} onChange={(v) => setSort(v as Sort)} options={(["load", "name", "size", "state"] as const).map((v) => ({ value: v, label: t(`library.sort_${v}`) }))} />
-            {filtered && (
-              <button className="btn btn-quiet" onClick={reset}>
-                {t("library.resetFilters")}
-              </button>
-            )}
+            <Select className="select-filter" label={t("library.filterHero")} value={hero} onChange={setHero} options={[{ value: "", label: t("library.allHeroes"), short: t("library.filterHero") }, ...heroes.map((h) => ({ value: h, label: h, icon: portrait(h) }))]} />
+            <Select className="select-filter" label={t("library.filterKind")} value={kind} onChange={setKind} options={[{ value: "", label: t("library.allKinds"), short: t("library.shortKind") }, ...kinds.map((k) => ({ value: k, label: t(`kind.${k}`) }))]} />
+            <Select className="select-filter select-sort" label={t("library.sort")} value={sort} onChange={(v) => setSort(v as Sort)} options={(["load", "name", "size", "state"] as const).map((v) => ({ value: v, label: t(`library.sort_${v}`), short: t(`library.sortShort_${v}`) }))} />
+            {/* always in place: a button that comes and goes would push the row onto a second line */}
+            <button className="btn-icon lib-reset" disabled={!filtered} aria-label={t("library.resetFilters")} title={t("library.resetFilters")} onClick={reset}>
+              <Icon name="undo" size={16} />
+            </button>
           </div>
         </div>
       )}
@@ -425,9 +467,11 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
         </EmptyState>
       )}
 
-      {visible.length > 0 && <ul className="rack">
+      {visible.length > 0 && <ul className={`rack ${sort === "load" ? "rack-ordered" : ""}`} ref={rack} data-flip-list>
           {visible.map(renderRow)}
         </ul>}
+
+      {groups.length > 0 && <p className="note lib-foot">{t("library.foreignWarn")}</p>}
 
       {picked.size > 0 && (
         <div className="bulkbar" role="region" aria-label={t("library.bulk")}>
@@ -442,7 +486,7 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
             <button className="btn btn-sm btn-primary" disabled={busy || gameRunning || updOwn.length + updForeign.length === 0} onClick={bulkUpdate}>
               {t("library.bulkUpdate", { count: updOwn.length + updForeign.length })}
             </button>
-            <button className="btn btn-sm btn-danger" disabled={busy || pickedOwn.length === 0} onClick={() => onBulkRemove(pickedOwn)}>
+            <button className="btn btn-sm btn-danger" disabled={busy || pickedOwn.length === 0} onClick={() => onBulkRemove(pickedOwn, pickedItems.length - pickedOwn.length)} title={pickedOwn.length === 0 ? t("library.bulkRemoveNone") : undefined}>
               {t("library.bulkRemove")}
             </button>
             <button className="btn btn-sm btn-quiet" onClick={() => setPicked(new Set(visible.map((i) => i.key)))}>
@@ -454,6 +498,11 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
           </div>
         </div>
       )}
+      <Leave top>
+        {placing !== null && own.some((m) => m.id === placing) && (
+          <PositionDialog name={own.find((m) => m.id === placing)!.name} now={own.findIndex((m) => m.id === placing) + 1} count={own.length} onClose={() => setPlacing(null)} onMove={(n) => move(placing, n - 1)} />
+        )}
+      </Leave>
     </section>
   );
 }

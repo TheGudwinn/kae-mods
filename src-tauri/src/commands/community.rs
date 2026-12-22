@@ -10,10 +10,10 @@ use tauri_plugin_opener::OpenerExt;
 
 const SOURCE: &str = "gamebanana";
 
-/// A release always talks to the site; a dev build talks to the local one unless told otherwise.
+/// Always the real site. A dev build can be pointed at a local copy: `KAE_SITE=http://127.0.0.1:4321`.
 fn site() -> String {
     if cfg!(debug_assertions) {
-        std::env::var("KAE_SITE").unwrap_or_else(|_| "http://127.0.0.1:4321".into())
+        std::env::var("KAE_SITE").unwrap_or_else(|_| "https://kaemods.cc".into())
     } else {
         "https://kaemods.cc".into()
     }

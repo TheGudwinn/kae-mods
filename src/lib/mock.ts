@@ -105,12 +105,76 @@ const QUEUE: QueueRow[] = [
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 let mockPatched = typeof location !== "undefined" && location.search.includes("patched");
+let mockBroken = typeof location !== "undefined" && location.search.includes("broken"); // a game without gameinfo.gi: ?broken
+const mockEmpty = typeof location !== "undefined" && location.search.includes("empty"); // a fresh install without mods: ?empty
+const mockForeignState: Record<string, boolean> = {};
+let mockPrefs = { novid: false, console: false, high_priority: false, api: "default", window: "default", extra: "", fps_max: 0, vsync: "default", show_fps: false, no_focus_sleep: false };
+let mockBuilds = [
+  {
+    id: 1,
+    name: "Рейтинг",
+    active: true,
+    mods: [
+      { source: "gamebanana", remote_id: "650634", name: "QOL Lock [INSTANT SAVE/LOAD UPDATE]", version: "4.0.5", enabled: true, position: 0, installed: true },
+      { source: "gamebanana", remote_id: "671416", name: "Old Ability Icons Restored", version: "1.2", enabled: false, position: 1, installed: true },
+    ],
+  },
+  {
+    id: 2,
+    name: "Со скинами",
+    active: false,
+    mods: [
+      { source: "gamebanana", remote_id: "650634", name: "QOL Lock [INSTANT SAVE/LOAD UPDATE]", version: "4.0.5", enabled: true, position: 0, installed: true },
+      { source: "gamebanana", remote_id: "698127", name: "Cynthia as Silver HUD", version: "1.0", enabled: true, position: 1, installed: false },
+    ],
+  },
+];
+// "?many": fifty mods in a build and a dozen of builds
+if (typeof location !== "undefined" && location.search.includes("many")) {
+  const mods = Array.from({ length: 50 }, (_, i) => ({ ...mockBuilds[0].mods[i % mockBuilds[0].mods.length], remote_id: `9${i}`, name: `Мод номер ${i + 1}`, installed: i % 9 !== 0, enabled: i % 4 !== 0 }));
+  mockBuilds = [...mockBuilds, ...Array.from({ length: 10 }, (_, i) => ({ id: 100 + i, name: i ? `Сборка ${i + 1}` : "Очень большая сборка с длинным названием для проверки", active: false, mods: mods.slice(0, i ? i * 5 : 50) }))];
+}
+// the undo journal of the preview: the state of the mods before every change
+type Shot = { installed: typeof INSTALLED; foreign: Record<string, boolean>; kind: string };
+const mockJournal: Shot[] = [];
+const JOURNALED: Record<string, string> = { set_mod_enabled: "toggle", set_foreign_enabled: "foreign", uninstall_mod: "uninstall", reorder_mods: "reorder", apply_profile: "profile" };
+let mockSigned = false;
 let mockForeign = true; // design preview: another manager's set is in gameinfo.gi until the user presses Fix
 
 export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   await wait(120);
   const r = (v: unknown) => v as T;
+  if (JOURNALED[cmd]) mockJournal.push({ installed: INSTALLED.map((m) => ({ ...m })), foreign: { ...mockForeignState }, kind: JOURNALED[cmd] });
   switch (cmd) {
+    case "player_search":
+      return r([1, 2, 3].map((i) => ({ account_id: 453454900 + i, personaname: `${args?.query}${i > 1 ? ` ${i}` : ""}` })));
+    case "pack_api": {
+      const author = { id: 1, name: "Player", avatar: null };
+      const pack = { id: "p1", title: "Чистый HUD и скины", author, cover: null, heroes: ["Haze", "Bebop", "Mina"], modCount: 3, likes: 41, installs: 230, comments: 1 };
+      if (!String(args?.path).startsWith("/api/packs/p1")) return r({ items: [pack], heroes: pack.heroes, hasMore: false });
+      const mods = ["Enhanced QuickBuy", "Old Ability Icons Restored", "Cynthia as Silver HUD"].map((name, i) => ({ id: String(i + 1), fileId: null, name, version: "1.0", hero: null, category: "HUD", thumbnail: null }));
+      return r({ ...pack, description: "Мой набор для ранговых игр: читаемый интерфейс и несколько скинов", mods, liked: false, mine: false, commentList: [{ id: 1, author, body: "Отличная сборка", createdAt: 1797800000, canDelete: false }] });
+    }
+    case "mc_instances":
+      return r([
+        { id: "a", name: "Выживание", mc_version: "1.21.4", loader: "fabric", loader_version: "0.16.9", memory_mb: 4096, memory_custom: false, java_path: null, extra_args: "", last_played: 1797900000, created: 1797000000, play_secs: 45200, debug_console: false },
+        { id: "b", name: "Техника", mc_version: "1.20.1", loader: "forge", loader_version: "47.3.0", memory_mb: 6144, memory_custom: false, java_path: null, extra_args: "", last_played: 1797500000, created: 1796000000, play_secs: 8100, debug_console: false },
+      ]);
+    case "mc_config":
+      return r({ has_curseforge_key: false, account_name: "Player", ms_name: null, ms_ready: false });
+    case "mc_game_versions":
+      return r([{ id: "1.21.4", kind: "release", released: "2026-12-03" }]);
+    case "mc_search":
+      return r({ total: 4, hits: ["Sodium", "Iris Shaders", "Lithium", "Mod Menu"].map((title, i) => ({ provider: "modrinth", id: String(i), slug: String(i), title, description: "Описание мода для предпросмотра", icon: null, downloads: 4200000 - i * 700000, author: "author", kind: "mod" })) });
+    case "mc_root":
+      return r({ path: "D:\\Games\\KaeMods\\minecraft", is_default: true });
+    case "mc_system_memory":
+      return r(16384);
+    case "mc_covers":
+      return r({});
+    case "mc_running":
+    case "mc_installed":
+      return r([]);
     case "apply_fix":
       mockPatched = false;
       return r({ changed: 1 });
@@ -118,7 +182,11 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
       return r(mockPatched ? { kind: "gameinfo_unpatched", severity: "error", items: [], fix: "patch_gameinfo" } : null);
     case "game_running":
       return r(false);
+    case "verify_game_files":
+      mockBroken = false;
+      return r(null);
     case "detect_game":
+      if (mockBroken) throw "game_files_missing";
       return r({ root: "D:\\SteamLibrary\\steamapps\\common\\Deadlock", addons_dir: "", gameinfo: "", build_id: "26546669" });
     case "list_categories":
       if (args?.parent === 2) {
@@ -139,11 +207,11 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
       return r({
         presets: [
           P("eskay", "Eskay's Config", "Eskay", "pretty", "A fork of Sqooky's config with moderate changes to suit Eskay's preferences.", 351),
-          P("dmm", "DMM Clean", "Deadlock Mod Manager", "balanced", "The settings most community configs agree on, without anything that hides objects, changes the camera or what you can see, or overrides the in-game video menu.", 96, true),
-          P("optlock", "OptimizationLock", "Sqooky", "balanced", "Sqooky's main config. Upstream describes it as performance-oriented without making the game ugly and recommends it for most players.", 353),
-          P("sqooky", "Sqooky's Max FPS", "Sqooky", "sweaty", "Sqooky's frame-rate-first config. Upstream marks it as under development and not fully documented.", 356),
-          P("potato", "OptiLock Potato", "dacooderr", "potato", "Lowest settings for weak machines.", 340),
-          P("kai", "Kaizuchaneru's Minimum Spec", "Kaizuchaneru", "potato", "Strips everything that is not needed to keep the game playable.", 310),
+          P("dmm-clean", "DMM Clean", "Deadlock Mod Manager", "balanced", "The settings most community configs agree on, without anything that hides objects, changes the camera or what you can see, or overrides the in-game video menu.", 96, true),
+          P("optimizationlock", "OptimizationLock", "Sqooky", "balanced", "Sqooky's main config. Upstream describes it as performance-oriented without making the game ugly and recommends it for most players.", 353),
+          P("sqooky-max-fps", "Sqooky's Max FPS", "Sqooky", "sweaty", "Sqooky's frame-rate-first config. Upstream marks it as under development and not fully documented.", 356),
+          P("optilock-potato", "OptiLock Potato", "dacooderr", "potato", "Lowest settings for weak machines.", 340),
+          P("kaizu-min-spec", "Kaizuchaneru's Minimum Spec", "Kaizuchaneru", "potato", "Strips everything that is not needed to keep the game playable.", 310),
         ],
         status: { applied: null, settings: 0, foreign: mockForeign },
       });
@@ -166,22 +234,81 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
       return r(d);
     }
     case "list_installed":
-      return r(INSTALLED);
-    case "list_foreign_addons":
+      return r(mockEmpty ? [] : INSTALLED.map((m) => ({ ...m })));
+    case "set_mod_enabled": {
+      const m = INSTALLED.find((x) => x.id === args?.id);
+      if (m) m.enabled = !!args?.enabled;
+      return r(undefined);
+    }
+    case "uninstall_mod":
+      INSTALLED.splice(0, INSTALLED.length, ...INSTALLED.filter((m) => m.id !== args?.id));
+      return r(undefined);
+    case "journal_mark":
+      return r(mockJournal.length);
+    case "undo_range": {
+      if (mockJournal.length > Number(args?.to)) throw new Error("undo_newer");
+      const was = mockJournal[Number(args?.from)];
+      if (was) {
+        INSTALLED.splice(0, INSTALLED.length, ...was.installed);
+        for (const k of Object.keys(mockForeignState)) delete mockForeignState[k];
+        Object.assign(mockForeignState, was.foreign);
+        mockJournal.length = Number(args?.from);
+      }
+      return r(undefined);
+    }
+    case "set_active_profile":
+      mockBuilds.forEach((b) => (b.active = b.id === args?.id));
+      return r(undefined);
+    case "restore_profile":
+      mockBuilds.forEach((b) => b.id === args?.id && (b.mods = args?.mods as typeof b.mods));
+      return r(undefined);
+    case "update_profile_from_current":
+      mockBuilds.forEach((b) => {
+        b.active = b.id === args?.id;
+        if (b.active) b.mods = INSTALLED.filter((m) => m.remote_id).map((m, i) => ({ source: "gamebanana", remote_id: m.remote_id!, name: m.name, version: m.version ?? "", enabled: m.enabled, position: i, installed: true }));
+      });
+      return r(undefined);
+    case "set_foreign_enabled": {
+      for (const n of args?.files as string[]) mockForeignState[n] = !!args?.enabled;
+      return r(undefined);
+    }
+    case "get_game_prefs":
+      return r(mockPrefs);
+    case "save_game_prefs":
+      mockPrefs = args?.prefs as typeof mockPrefs;
+      return r(mockPrefs);
+    case "create_profile":
+      mockBuilds.push({ id: 10 + mockBuilds.length, name: String(args?.name), active: true, mods: [] });
+      mockBuilds.forEach((b, i) => (b.active = i === mockBuilds.length - 1));
+      return r(mockBuilds[mockBuilds.length - 1].id);
+    case "delete_profile":
+      mockBuilds = mockBuilds.filter((b) => b.id !== args?.id);
+      return r(undefined);
+    case "rename_profile":
+      mockBuilds.forEach((b) => b.id === args?.id && (b.name = String(args?.name)));
+      return r(undefined);
+    case "list_history":
       return r([
+        { at: 1797900000, kind: "install", name: "QOL Lock [INSTANT SAVE/LOAD UPDATE]", file: "qollock_405.zip", state: "done", detail: null },
+        { at: 1797800000, kind: "update", name: "Enhanced QuickBuy", file: "quickbuy.zip", state: "failed", detail: "cannot read archive: bad zip" },
+      ]);
+    case "list_foreign_addons":
+      return r((mockEmpty ? [] : [
         // One mod, several files, all switched off (id prefix): shown as a single entry.
         { name: "569650_pak06_dir.vpk", size: 67069166, entries: 412, error: null, content: skin("Vindicta", "hornet"), remote_id: "569650", enabled: false },
         { name: "569650_pak07_dir.vpk", size: 5_900_000, entries: 40, error: null, content: hud, remote_id: "569650", enabled: false },
         { name: "pak01_dir.vpk", size: 78026643, entries: 530, error: null, content: { ...skin("Haze", "haze"), total_files: 530 }, remote_id: "659083", enabled: true },
         { name: "pak05_dir.vpk", size: 27_900_000, entries: 90, error: null, content: hud, remote_id: null, enabled: true },
         { name: "broken_pak99_dir.vpk", size: 1024, entries: null, error: "bad vpk header", content: null, remote_id: null, enabled: false },
-      ]);
+      ]).map((f) => ({ ...f, enabled: mockForeignState[f.name] ?? f.enabled })));
+    case "presence_available":
+      return r(true);
     case "fetch_content":
       return r(
         args?.kind === "news"
           ? JSON.stringify([
-              { id: "n1", date: "2026-11-20", title: "Патч изменил камеру героев", text: "Часть модов с моделями может показывать героя со сбитой камерой. Диагностика находит такие моды.", tag: "Патч" },
-              { id: "n2", date: "2026-11-18", title: "Kae Mods 0.2: диагностика после патча", text: "Список модов на старой сборке и поиск виновника делением пополам.", tag: "Приложение" },
+              { id: "n1", date: "2026-11-20", title: "Патч изменил камеру героев", text: "Героев: 8 · предметов: 9", tag: "Патч", url: "https://kaemods.cc/ru/news/", image: "https://kaemods.cc/news/poster/street-brawl-hotfix-12-19-2026.webp" },
+              { id: "n2", date: "2026-11-18", title: "Kae Mods 0.2: диагностика после патча", text: "", tag: "Kae Mods", url: "https://kaemods.cc/ru/news/kae-mods-0-2-1/", image: "https://kaemods.cc/news/poster/kae-mods-0-2-1.webp" },
             ])
           : JSON.stringify([]),
       );
@@ -190,32 +317,27 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
     case "describe_installed":
       return r(CONTENTS);
     case "list_profiles":
-      return r([
-        {
-          id: 1,
-          name: "Рейтинг",
-          active: true,
-          mods: [
-            { source: "gamebanana", remote_id: "650634", name: "QOL Lock [INSTANT SAVE/LOAD UPDATE]", version: "4.0.5", enabled: true, position: 0, installed: true },
-            { source: "gamebanana", remote_id: "671416", name: "Old Ability Icons Restored", version: "1.2", enabled: false, position: 1, installed: true },
-          ],
-        },
-        {
-          id: 2,
-          name: "Со скинами",
-          active: false,
-          mods: [
-            { source: "gamebanana", remote_id: "650634", name: "QOL Lock [INSTANT SAVE/LOAD UPDATE]", version: "4.0.5", enabled: true, position: 0, installed: true },
-            { source: "gamebanana", remote_id: "698127", name: "Cynthia as Silver HUD", version: "1.0", enabled: true, position: 1, installed: false },
-          ],
-        },
-      ]);
+      return r(mockBuilds.map((b) => ({ ...b })));
     case "apply_profile":
+      mockBuilds.forEach((b) => (b.active = b.id === args?.id));
+      {
+        const build = mockBuilds.find((b) => b.id === args?.id);
+        INSTALLED.forEach((m) => m.remote_id && (m.enabled = !!build?.mods.find((e) => e.remote_id === m.remote_id)?.enabled));
+      }
       return r({ enabled: 1, disabled: 1, missing: [] });
     case "player_matches":
       return r(Array.from({ length: 40 }, (_, i) => ({ match_id: 9000 + i, hero_id: [1, 2, 3, 4, 6][i % 5], start_time: 1766000000 - i * 3600, game_mode: 1, match_mode: i % 3 ? 4 : 1, player_team: 0, player_kills: 5 + (i % 7), player_deaths: 3 + (i % 5), player_assists: 8, net_worth: 20000 + i * 150, abandoned_time_s: null, match_duration_s: 1800 + i * 20, match_result: i % 3 === 0 ? 1 : 0, player_match_outcome: 0, ranked_display_badge: 63, ranked_delta: i % 3 ? 12 : -9 })));
     case "account_status":
-      return r(null);
+      return r(mockSigned ? { id: 1, name: "Player", avatar: null } : null);
+    case "account_link":
+      if (location.search.includes("offline")) throw new Error("site:offline");
+      return r({ secret: "s", code: "4443CS" });
+    case "account_poll":
+      mockSigned = true;
+      return r({ id: 1, name: "Player", avatar: null });
+    case "account_logout":
+      mockSigned = false;
+      return r(undefined);
     case "account_sync":
       return r(true);
     case "set_account_sync":

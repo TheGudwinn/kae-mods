@@ -1,14 +1,20 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { call, type Category, type Mod, type ModDetails, type Page, type Sort } from "../../lib/api";
-import { catClass, compact, humanizeError } from "../../lib/format";
+import { catClass, catName, compact, humanizeError } from "../../lib/format";
 import Select from "../../components/Select";
-import { heroKey } from "../../lib/portraits";
+import CatTree from "./CatTree";
+import HeroIcon from "../../components/HeroIcon";
 import Icon from "../../components/Icons";
 import EmptyState from "../../components/EmptyState";
 
 type Props = {
   installedIds: Set<string>;
+  /** Already waiting in the download queue. */
+  queuedIds: Set<string>;
+  busy: boolean;
+  /** Installs right away when there is only one file to choose from, otherwise opens the mod. */
+  onInstall: (m: Mod) => void;
   onOpen: (m: Mod) => void;
   /** Text typed in the top-bar search; `n` changes on every submit so the same text can be sent again. */
   search?: { text: string; n: number };
@@ -95,14 +101,14 @@ function TileReel({ id }: { id: string }) {
   );
 }
 
-export default function Catalog({ installedIds, onOpen, search, preset, onGoSettings }: Props) {
+export default function Catalog({ installedIds, queuedIds, busy, onOpen, onInstall, search, preset, onGoSettings }: Props) {
   const { t } = useTranslation();
   const [text, setText] = useState(search?.text ?? "");
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<number | null>(null);
   const [sort, setSort] = useState<Sort>("newest");
   const [page, setPage] = useState(1);
-  const [cats, setCats] = useState<Category[]>([]);
+  const [cats, setCats] = useState<Category[] | null>(null);
   const [data, setData] = useState<Page | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -110,57 +116,33 @@ export default function Catalog({ installedIds, onOpen, search, preset, onGoSett
   const [hideInstalled, setHideInstalled] = useState(false);
   // second level of the category tree: for Skins these are the heroes
   const [sub, setSub] = useState<number | null>(null);
-  const [subs, setSubs] = useState<Category[]>([]);
-  const [subQuery, setSubQuery] = useState("");
-  // Sharp hero cards from the game's asset list; the 40 px GameBanana icon is the fallback.
-  const [portraits, setPortraits] = useState<Record<string, string>>({});
-  useEffect(() => {
-    call<Record<string, string>>("hero_portraits").then((r) => setPortraits(r ?? {}), () => {});
-  }, []);
-  const portrait = (c: Category) => portraits[c.name.toLowerCase().replace(/^the /, "").replace(/[^\p{L}\p{N}]/gu, "")] ?? c.icon ?? undefined;
-  const [subAll, setSubAll] = useState(false);
   // the list grows as the page is scrolled instead of switching pages
   const [acc, setAcc] = useState<Mod[]>([]);
+  const root = useRef<HTMLElement>(null);
   const sentinel = useRef<HTMLDivElement>(null);
-  // a hero picked elsewhere is applied once the list of heroes of its category has loaded
-  const pendingSub = useRef<number | null>(null);
-
   useEffect(() => {
-    call<Category[]>("list_categories", { parent: null }).then(setCats, () => {});
+    call<Category[]>("list_categories", { parent: null }).then((r) => setCats(r.filter((c) => c.item_count > 0)), () => setCats([]));
   }, []);
 
-  useEffect(() => {
-    setSub(null);
-    setSubs([]);
-    setSubQuery("");
-    setSubAll(false);
-    const c = cats.find((x) => x.id === category);
-    if (category === null || !c?.has_children) return;
-    let stale = false;
-    call<Category[]>("list_categories", { parent: category }).then(
-      (r) => {
-        if (stale) return;
-        setSubs([...r].sort((a, b) => b.item_count - a.item_count || a.name.localeCompare(b.name)));
-        if (pendingSub.current != null) {
-          setSub(pendingSub.current);
-          pendingSub.current = null;
-        }
-      },
-      () => {},
-    );
-    return () => {
-      stale = true;
-    };
-  }, [category, cats]);
+  /** Names of the sections by number, and of what lies inside the chosen one. */
+  const [names, setNames] = useState<Record<number, string>>({});
+  const [inside, setInside] = useState<Record<number, string[]>>({});
+  const kinds = category !== null ? (inside[category] ?? []) : [];
+  const onNames = useCallback((parent: number | null, list: Category[]) => {
+    setNames((n) => ({ ...n, ...Object.fromEntries(list.map((c) => [c.id, c.name])) }));
+    if (parent !== null) setInside((x) => ({ ...x, [parent]: list.map((c) => c.name) }));
+  }, []);
 
-  useEffect(() => {
-    if (!preset) return;
-    pendingSub.current = preset.sub;
-    if (preset.category === category) {
-      if (preset.sub != null) setSub(preset.sub);
-      pendingSub.current = null;
-    } else setCategory(preset.category);
+  const choose = (c: number | null, s: number | null) => {
+    setText("");
+    setQuery("");
+    setCategory(c);
+    setSub(s);
     setPage(1);
+    root.current?.closest(".main")?.scrollTo({ top: 0 });
+  };
+  useEffect(() => {
+    if (preset) choose(preset.category, preset.sub);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preset?.n]);
 
@@ -201,7 +183,10 @@ export default function Catalog({ installedIds, onOpen, search, preset, onGoSett
   }, [query, category, sub, sort, page, reload, t]);
 
   const searching = query.length > 0;
-  const items = hideInstalled ? acc.filter((m) => !installedIds.has(m.id)) : acc;
+  // the site searches the whole catalog, so the chosen section is applied to the answer here
+  const section = sub !== null ? names[sub] : category !== null ? names[category] : undefined;
+  const within = searching && section && data ? acc.filter((m) => m.category === section || (sub === null && kinds.includes(m.category ?? ""))) : acc;
+  const items = hideInstalled ? within.filter((m) => !installedIds.has(m.id)) : within;
   const dirty = !!text || category !== null || sub !== null || sort !== "newest" || hideInstalled;
   const reset = () => {
     setText("");
@@ -213,6 +198,12 @@ export default function Catalog({ installedIds, onOpen, search, preset, onGoSett
     setPage(1);
   };
 
+  // a narrow section can miss a whole page of answers: look a few pages further before saying there is nothing
+  const thin = searching && !!section && within.length === 0 && !!data?.has_more && page < 5;
+  useEffect(() => {
+    if (thin && !loading) setPage((p) => p + 1);
+  }, [thin, loading, page]);
+
   const more = !!data?.has_more && !loading;
   useEffect(() => {
     const el = sentinel.current;
@@ -222,109 +213,50 @@ export default function Catalog({ installedIds, onOpen, search, preset, onGoSett
     return () => io.disconnect();
   }, [more, acc.length]);
 
-  const shownSubs = useMemo(() => {
-    const q = subQuery.trim().toLowerCase();
-    const list = q ? subs.filter((c) => c.name.toLowerCase().includes(q)) : subs;
-    return subAll || q ? list : list.slice(0, 14);
-  }, [subs, subQuery, subAll]);
-
   return (
-    <section className="view">
+    <section className="view" ref={root}>
       <header className="view-head">
         <div className="view-title-row">
           <h1 className="view-title">{t("catalog.title")}</h1>
-          {data && <span className="stat">{t("catalog.found", { count: data.total })}</span>}
+          {data && !(searching && section) && <span className="stat">{t("catalog.found", { count: data.total })}</span>}
         </div>
-        <div className="toolbar">
+        <div className="toolbar bar-row">
           <div className="search-box">
-            <input className="field search" data-page-search type="search" value={text} placeholder={t("catalog.search")} aria-label={t("catalog.search")} onChange={(e) => setText(e.target.value)} />
+            <input className="field search" data-page-search type="search" value={text} placeholder={`${t("catalog.search")}  ·  Ctrl+K`} aria-label={t("catalog.search")} onChange={(e) => setText(e.target.value)} />
           </div>
+          {!searching && (
           <Select
             label={t("catalog.sort.most_liked")}
             className="select-sort"
             value={sort}
-            disabled={searching}
             onChange={(v) => {
               setSort(v as Sort);
               setPage(1);
             }}
             options={SORTS.map((s) => ({ value: s, label: t(`catalog.sort.${s}`) }))}
           />
+          )}
           <label className="check">
             <input type="checkbox" checked={hideInstalled} onChange={(e) => setHideInstalled(e.target.checked)} />
             <span>{t("catalog.hideInstalled")}</span>
           </label>
-          {dirty && (
-            <button className="btn btn-quiet" onClick={reset}>
-              <Icon name="close" size={14} />
-              {t("catalog.reset")}
-            </button>
-          )}
+          <button className="btn-icon lib-reset" disabled={!dirty} aria-label={t("catalog.reset")} title={t("catalog.reset")} onClick={reset}>
+            <Icon name="undo" size={16} />
+          </button>
         </div>
-        <div className="cats" role="group" aria-label={t("catalog.allCategories")}>
-          {[{ id: null as number | null, name: t("catalog.allCategories") }, ...cats].map((c) => (
-            <button
-              key={c.id ?? "all"}
-              className="cat"
-              aria-pressed={category === c.id}
-              disabled={searching}
-              onClick={() => {
-                setCategory(c.id);
-                setPage(1);
-              }}
-            >
-              {c.name}
-            </button>
-          ))}
-        </div>
-        {subs.length > 0 && (
-          <div className="subcats" role="group" aria-label={t("catalog.subs")}>
-            <div className="subcats-head">
-              <span className="subcats-title">{t("catalog.subs")}</span>
-              {subs.length > 14 && (
-                <input className="field subcats-search" type="search" value={subQuery} placeholder={t("catalog.subsSearch")} aria-label={t("catalog.subsSearch")} onChange={(e) => setSubQuery(e.target.value)} />
-              )}
-            </div>
-            <div className="subcats-list">
-              <button
-                className="cat cat-sub"
-                aria-pressed={sub === null}
-                disabled={searching}
-                onClick={() => {
-                  setSub(null);
-                  setPage(1);
-                }}
-              >
-                {t("catalog.subAll")}
-              </button>
-              {shownSubs.map((c) => (
-                <button
-                  key={c.id}
-                  className="cat cat-sub"
-                  aria-pressed={sub === c.id}
-                  disabled={searching}
-                  onClick={() => {
-                    setSub(c.id);
-                    setPage(1);
-                  }}
-                >
-                  {portrait(c) && <img className="cat-ico" src={portrait(c)} alt="" loading="lazy" />}
-                  {c.name}
-                  <small>{c.item_count}</small>
-                </button>
-              ))}
-              {!subQuery && subs.length > 14 && (
-                <button className="cat cat-more" onClick={() => setSubAll((v) => !v)}>
-                  {subAll ? t("catalog.subsLess") : t("catalog.subsMore", { count: subs.length - 14 })}
-                </button>
-              )}
-            </div>
-          </div>
+        {searching && section && (
+          <button className="chip chip-off" onClick={() => (setCategory(null), setSub(null), setPage(1))} title={t("catalog.sectionOff")}>
+            {t("catalog.inSection", { name: catName(t, section) })}
+            <Icon name="close" size={12} />
+          </button>
         )}
-        {searching && <p className="note">{t("catalog.searchNote")}</p>}
+        {searching && !section && <p className="note">{t("catalog.searchNote")}</p>}
         {data?.cached_at && <p className="note note-warn">{t("catalog.offline", { date: new Date(data.cached_at * 1000).toLocaleString() })}</p>}
       </header>
 
+      <div className="cat-layout">
+      <CatTree cats={cats} category={category} sub={sub} off={false} onChoose={choose} onNames={onNames} />
+      <div className="cat-main">
       {error && !data && (
         <EmptyState tone="problem" title={t("catalog.errorTitle")} text={error}>
           <button className="btn btn-primary" onClick={() => setReload((n) => n + 1)}>
@@ -354,7 +286,7 @@ export default function Catalog({ installedIds, onOpen, search, preset, onGoSett
         </ul>
       )}
 
-      {data && items.length === 0 && !loading && (
+      {data && items.length === 0 && !loading && !thin && (
         <EmptyState art="catalog" title={t("catalog.emptyTitle")} text={hideInstalled && acc.length > 0 ? t("catalog.allInstalled") : t("catalog.empty")}>
           {dirty && (
             <button className="btn btn-primary" onClick={reset}>
@@ -379,7 +311,7 @@ export default function Catalog({ installedIds, onOpen, search, preset, onGoSett
                       </>
                     ) : (
                       <span className="tile-img tile-img-empty" aria-hidden="true">
-                        {m.category ?? ""}
+                        {m.category ? catName(t, m.category) : ""}
                       </span>
                     )}
                     <span className="tile-likes">
@@ -397,8 +329,8 @@ export default function Catalog({ installedIds, onOpen, search, preset, onGoSett
                     </div>
                     {m.category && (
                       <span className={`tile-cat ${catClass(m.category)}`}>
-                        {portraits[heroKey(m.category)] && <img className="tag-ico" src={portraits[heroKey(m.category)]} alt="" />}
-                        {m.category}
+                        <HeroIcon name={m.category} className="tag-ico" />
+                        {catName(t, m.category)}
                       </span>
                     )}
                   </div>
@@ -409,8 +341,8 @@ export default function Catalog({ installedIds, onOpen, search, preset, onGoSett
                         {t("catalog.installed")}
                       </span>
                     ) : (
-                      <button className="btn btn-sm" onClick={() => onOpen(m)}>
-                        {t("drawer.install")}
+                      <button className={`btn btn-sm ${queuedIds.has(m.id) ? "btn-wait" : ""}`} disabled={busy || queuedIds.has(m.id)} onClick={() => onInstall(m)}>
+                        {queuedIds.has(m.id) ? t("drawer.queued") : t("drawer.install")}
                       </button>
                     )}
                   </div>
@@ -431,6 +363,8 @@ export default function Catalog({ installedIds, onOpen, search, preset, onGoSett
           </div>
         </>
       )}
+      </div>
+      </div>
     </section>
   );
 }

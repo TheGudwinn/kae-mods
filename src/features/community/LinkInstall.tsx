@@ -1,9 +1,11 @@
 // "To the launcher" on kaemods.cc opens kaemods://install?ids=…&name=…: show what it asks for,
 // and install only after the player agrees.
+import Leave from "../../components/Leave";
 import { useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { useTranslation } from "react-i18next";
-import { call, type ModDetails } from "../../lib/api";
+import Dialog from "../../components/Dialog";
+import { call, isTauri, type ModDetails } from "../../lib/api";
 import { parseLink, type LinkRequest } from "./link";
 import "./community.css";
 
@@ -27,6 +29,7 @@ export default function LinkInstall({ onInstalled }: { onInstalled: () => void }
         () => {},
       );
     void take();
+    if (!isTauri) return;
     const off = listen("deep-link", () => void take());
     return () => void off.then((stop) => stop());
   }, []);
@@ -55,7 +58,7 @@ export default function LinkInstall({ onInstalled }: { onInstalled: () => void }
     };
   }, [request, t]);
 
-  if (!request) return null;
+  if (!request) return <Leave>{null}</Leave>;
 
   const install = async () => {
     setBusy(true);
@@ -71,10 +74,10 @@ export default function LinkInstall({ onInstalled }: { onInstalled: () => void }
   };
 
   return (
-    <>
+    <Leave>
       <div className="scrim scrim-top" />
       <div className="modal-wrap modal-wrap-top">
-      <section className="cm-link" role="dialog" aria-modal="true" aria-label={t("link.title")}>
+      <Dialog className="cm-link" label={t("link.title")} onClose={() => !busy && setRequest(null)}>
         <h2>{t("link.title")}</h2>
         {items === null && <p className="note">{t("community.loading")}</p>}
         {!!items?.length && (
@@ -98,8 +101,8 @@ export default function LinkInstall({ onInstalled }: { onInstalled: () => void }
             {items && !items.length ? t("link.done") : t("link.cancel")}
           </button>
         </div>
-      </section>
+      </Dialog>
       </div>
-    </>
+    </Leave>
   );
 }

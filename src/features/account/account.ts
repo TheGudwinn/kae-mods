@@ -12,6 +12,7 @@ export function useSiteAccount(onError: (e: unknown) => void) {
   const { i18n } = useTranslation();
   const [me, setMe] = useState<Author | null>(null);
   const [code, setCode] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false); // the site is being asked for a code
   const waiting = useRef(0);
 
   useEffect(() => {
@@ -25,20 +26,27 @@ export function useSiteAccount(onError: (e: unknown) => void) {
   }, []);
 
   const signIn = async () => {
+    if (busy) return;
+    setBusy(true);
     try {
       const link = await call<{ secret: string; code: string }>("account_link", { lang: i18n.language });
       setCode(link.code);
+      setBusy(false);
       const run = ++waiting.current;
+      let done = false;
       for (let i = 0; i < 150 && run === waiting.current; i++) {
         await new Promise((r) => setTimeout(r, 2000));
         if (await call<Author | null>("account_poll", { secret: link.secret })) {
           accountChanged();
+          done = true;
           break;
         }
       }
+      if (!done && run === waiting.current) onError("site:link_expired");
     } catch (e) {
       onError(e);
     }
+    setBusy(false);
     setCode(null);
   };
 
@@ -49,7 +57,7 @@ export function useSiteAccount(onError: (e: unknown) => void) {
   };
 
   const forget = useCallback(() => setMe(null), []);
-  return { me, code, signIn, signOut, forget };
+  return { me, code, busy, signIn, signOut, forget };
 }
 
 /** Catalog numbers of what is installed, here and by other managers. */

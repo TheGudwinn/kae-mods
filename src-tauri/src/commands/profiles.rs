@@ -96,6 +96,18 @@ pub async fn update_profile_from_current(state: State<'_, AppState>, id: i64) ->
     store::set_active(pool, Some(id)).await.map_err(err)
 }
 
+/// Puts back what a build held before it was overwritten.
+#[tauri::command]
+pub async fn restore_profile(state: State<'_, AppState>, id: i64, mods: Vec<ProfileEntry>) -> Result<(), String> {
+    store::replace_entries(&state.db().await?.pool, id, &mods).await.map_err(err)
+}
+
+/// Which build counts as the one in use, without touching any mod: the second half of undoing a switch.
+#[tauri::command]
+pub async fn set_active_profile(state: State<'_, AppState>, id: Option<i64>) -> Result<(), String> {
+    store::set_active(&state.db().await?.pool, id).await.map_err(err)
+}
+
 #[tauri::command]
 pub async fn rename_profile(state: State<'_, AppState>, id: i64, name: String) -> Result<(), String> {
     store::rename(&state.db().await?.pool, id, &profiles::clean_name(&name)?).await.map_err(sql_err)

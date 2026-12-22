@@ -5,6 +5,7 @@ import { call, isTauri, type GameInstall, type HostReport, type ProxyMode, type 
 import { humanizeError } from "../../lib/format";
 import GameOptions from "./GameOptions";
 import Presence from "./Presence";
+import { HAS_MINECRAFT } from "../../lib/edition";
 import McSettings from "./McSettings";
 import Appearance from "./Appearance";
 import SiteAccount from "../account/SiteAccount";
@@ -15,6 +16,8 @@ type Props = {
   onSaved: () => void;
   /** Runs a manual update check (also shows the banner when something is found). */
   onCheckUpdate: () => Promise<UpdateInfo | null>;
+  /** Something is typed but not saved: leaving the page would lose it. */
+  onDirty: (dirty: boolean) => void;
 };
 
 const SECTIONS = ["general", "game", "network", "updates", "apps"] as const;
@@ -47,7 +50,7 @@ const fromView = (v: SettingsView): Form => ({
   endpoints: v.update_endpoints.join("\n"),
 });
 
-export default function Settings({ game, onSaved, onCheckUpdate }: Props) {
+export default function Settings({ game, onSaved, onCheckUpdate, onDirty }: Props) {
   const { t, i18n: i } = useTranslation();
   const [view, setView] = useState<SettingsView | null>(null);
   const [form, setForm] = useState<Form | null>(null);
@@ -74,6 +77,12 @@ export default function Settings({ game, onSaved, onCheckUpdate }: Props) {
   }, []);
 
   const dirty = useMemo(() => !!view && !!form && JSON.stringify(form) !== JSON.stringify(fromView(view)), [view, form]);
+
+  const [launchDirty, setLaunchDirty] = useState(false);
+  useEffect(() => {
+    onDirty(dirty || launchDirty);
+    return () => onDirty(false);
+  }, [dirty, launchDirty, onDirty]);
 
   if (!form || !view) {
     return (
@@ -164,17 +173,17 @@ export default function Settings({ game, onSaved, onCheckUpdate }: Props) {
   }
 
   const custom = form.mode === "custom";
+  const sectionKey = (id: string) => (id === "apps" && !HAS_MINECRAFT ? "discord" : id);
   const lang = i.language.startsWith("en") ? "en" : "ru";
 
   return (
     <section className="view">
       <header className="view-head">
         <h1 className="view-title">{t("settings.title")}</h1>
-        <p className="view-sub">{t(`settings.sections.${tab}.hint`)}</p>
-        <div className="tabs sett-tabs" role="tablist" aria-label={t("settings.title")}>
+        <div className="tabs sub-tabs" role="tablist" aria-label={t("settings.title")}>
           {SECTIONS.map((id) => (
             <button key={id} type="button" role="tab" aria-selected={tab === id} className={`tab ${tab === id ? "tab-on" : ""}`} onClick={() => setTab(id)}>
-              {t(`settings.sections.${id}.title`)}
+              {t(`settings.sections.${sectionKey(id)}.title`)}
             </button>
           ))}
         </div>
@@ -186,7 +195,7 @@ export default function Settings({ game, onSaved, onCheckUpdate }: Props) {
       </div>
       <div className="settings" hidden={tab !== "apps"}>
         <Presence />
-        <McSettings />
+        {HAS_MINECRAFT && <McSettings />}
       </div>
 
       <form className="settings" onSubmit={save} hidden={tab === "apps" || (tab === "general" && !dirty)}>
@@ -369,7 +378,7 @@ export default function Settings({ game, onSaved, onCheckUpdate }: Props) {
       </section>
 
       <div className="settings" hidden={tab !== "game"}>
-        <GameOptions />
+        <GameOptions onDirty={setLaunchDirty} />
       </div>
 
       <section className="block" hidden={tab !== "general"}>

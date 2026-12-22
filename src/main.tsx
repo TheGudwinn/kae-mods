@@ -7,6 +7,7 @@ import "./design.css";
 import App from "./App";
 import { isTauri } from "./lib/api";
 import { applyAppearance } from "./lib/appearance";
+import { still } from "./lib/motion";
 import { initSliders } from "./lib/sliders";
 
 applyAppearance();
@@ -18,6 +19,16 @@ if (isTauri) {
   // The browser context menu (reload, inspect, ...) has no place in an app window.
   window.addEventListener("contextmenu", (e) => e.preventDefault());
 }
+
+// Pictures that arrive after the page fade in instead of popping up.
+document.addEventListener(
+  "load",
+  (e) => {
+    const el = e.target;
+    if (el instanceof HTMLImageElement && el.loading === "lazy" && !still()) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: "ease-out" });
+  },
+  true,
+);
 
 // Pause the moving background light while the window is not in use.
 const idle = () => {

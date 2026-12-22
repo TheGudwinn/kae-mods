@@ -1,5 +1,5 @@
 // Local signed build: reads the updater key and password from ~/.deadlock-mm.
-// Usage: pnpm build:local [nsis,msi]
+// Usage: pnpm build:local [nsis,msi] [deadlock]   ("deadlock" builds the edition without Minecraft)
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, dirname } from "node:path";
@@ -13,6 +13,7 @@ const env = {
   TAURI_SIGNING_PRIVATE_KEY_PASSWORD: readFileSync(join(keyDir, "updater.password"), "utf8").trim(),
 };
 const bundles = process.argv[2] ?? "nsis";
+const edition = process.argv[3] === "deadlock" ? ["--config", "src-tauri/tauri.deadlock.json"] : [];
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const r = spawnSync("pnpm", ["tauri", "build", "--bundles", bundles], { cwd: root, env, stdio: "inherit", shell: true });
+const r = spawnSync("pnpm", ["tauri", "build", "--bundles", bundles, ...edition], { cwd: root, env, stdio: "inherit", shell: true });
 process.exit(r.status ?? 1);

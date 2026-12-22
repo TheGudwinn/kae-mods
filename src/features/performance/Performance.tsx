@@ -1,3 +1,4 @@
+import { Fold } from "../../components/Leave";
 import Select from "../../components/Select";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -195,7 +196,7 @@ function Configs() {
 
   if (!st) return error ? <p className="form-error">{error}</p> : <p className="note">…</p>;
   const current = st.presets.find((p) => p.id === st.status.applied);
-  const list = st.presets.filter((p) => tier === "all" || p.tier === tier).sort((a, b) => TIERS.indexOf(a.tier as never) - TIERS.indexOf(b.tier as never));
+  const list = st.presets.filter((p) => tier === "all" || p.tier === tier).sort((a, b) => Number(b.recommended) - Number(a.recommended) || TIERS.indexOf(a.tier as never) - TIERS.indexOf(b.tier as never));
 
   return (
     <>
@@ -229,7 +230,7 @@ function Configs() {
         <div>
           <small>{t("performance.current")}</small>
           <div className="perf-current-name">{current ? current.name : st.status.applied === "" ? t("performance.unknownConfig") : t("performance.none")}</div>
-          <div className="slot-meta">{st.status.applied ? t("performance.settingsApplied", { count: st.status.settings }) : t("performance.noneHint")}</div>
+          {st.status.applied && <div className="slot-meta">{t("performance.settingsApplied", { count: st.status.settings })}</div>}
         </div>
         {st.status.applied !== null && (
           <button className="btn" disabled={busy || st.status.foreign} onClick={() => void run(null)}>
@@ -246,7 +247,6 @@ function Configs() {
           </button>
         ))}
       </div>
-      {tier !== "all" && <p className="note">{t(`performance.tier_${tier}_hint`)}</p>}
 
       <ul className="perf-grid">
         {list.map((p) => {
@@ -258,22 +258,22 @@ function Configs() {
                 {p.recommended && <span className="tag tag-hero">{t("performance.recommended")}</span>}
               </div>
               <div className="perf-name">{p.name}</div>
-              <div className="slot-meta">{t("performance.by", { author: p.author })}</div>
-              <p className="perf-blurb">{p.blurb}</p>
-              <div className="slot-meta">
-                {t("performance.settingsCount", { count: p.settings })}
-                {p.skipped > 0 && ` · ${t("performance.skipped", { count: p.skipped })}`}
-              </div>
+              <p className="perf-effect">{t(`performance.tier_${p.tier}_hint`)}</p>
+              <p className="perf-blurb">{t(`performance.blurb.${p.id}`, { defaultValue: p.blurb })}</p>
               <div className="perf-actions">
                 <button className="btn btn-quiet" onClick={() => void show(p.id)} aria-expanded={open === p.id}>
                   {t("performance.details")}
                 </button>
-                <button className={"btn"} disabled={busy || applied || st.status.foreign} onClick={() => void run(p.id)}>
+                <button className={`btn ${p.recommended && !applied && st.status.applied === null ? "btn-primary" : ""}`} disabled={busy || applied || st.status.foreign} onClick={() => void run(p.id)}>
                   {applied ? t("performance.applied") : t("performance.apply")}
                 </button>
               </div>
-              {open === p.id && (
+              <Fold open={open === p.id}>
                 <div className="perf-details">
+                  <p className="note">
+                    {t("performance.by", { author: p.author })} · {t("performance.settingsCount", { count: p.settings })}
+                    {p.skipped > 0 && ` · ${t("performance.skipped", { count: p.skipped })}`}
+                  </p>
                   {p.license && <p className="note">{t("performance.license", { license: p.license })}</p>}
                   {!details ? (
                     "…"
@@ -287,7 +287,7 @@ function Configs() {
                     </ul>
                   )}
                 </div>
-              )}
+              </Fold>
             </li>
           );
         })}
@@ -305,9 +305,9 @@ export default function Performance() {
         <h1 className="view-title">{t("performance.title")}</h1>
         <p className="view-sub">{t("performance.subtitle")}</p>
       </header>
-      <div className="seg" role="tablist">
+      <div className="tabs sub-tabs" role="tablist" aria-label={t("performance.title")}>
         {(["configs", "own"] as const).map((x) => (
-          <button key={x} type="button" role="tab" aria-selected={tab === x} className={`seg-btn ${tab === x ? "seg-on" : ""}`} onClick={() => setTab(x)}>
+          <button key={x} type="button" role="tab" aria-selected={tab === x} className={`tab ${tab === x ? "tab-on" : ""}`} onClick={() => setTab(x)}>
             {t(`performance.tab_${x}`)}
           </button>
         ))}

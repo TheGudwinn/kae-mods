@@ -53,7 +53,7 @@ export default function Appearance() {
       <legend>{t("appearance.title")}</legend>
       <p className="note">{t("appearance.hint")}</p>
 
-      <Row title={t("appearance.theme")} hint={t("appearance.themeHint")}>
+      <Row title={t("appearance.theme")}>
         <Seg label={t("appearance.theme")} value={a.theme} options={o("theme", ["graphite", "deadlock"], "themes")} onChange={(v) => setAppearance({ theme: v })} />
       </Row>
 
@@ -166,9 +166,9 @@ export default function Appearance() {
         <Seg label={t("appearance.rail")} value={a.rail} options={o("rail", ["open", "closed"], "rails")} onChange={(v) => setAppearance({ rail: v })} />
       </Row>
 
-      <Row title={t("appearance.home")} hint={t("appearance.homeHint")}>
+      <Row title={t("appearance.home")}>
         <div className="checks">
-          {(["hero", "popular", "mine", "stats"] as const).map((k) => (
+          {(["hero", "mine", "popular"] as const).map((k) => (
             <label key={k} className="check">
               <input type="checkbox" checked={a.home[k]} onChange={(e) => setHome(k, e.target.checked)} />
               <span>{t(`appearance.homeBlocks.${k}`)}</span>

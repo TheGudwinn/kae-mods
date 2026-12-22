@@ -2,11 +2,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { call, type Profile } from "../../lib/api";
+import { catName } from "../../lib/format";
 import { openExternal } from "../../lib/open";
 import Select from "../../components/Select";
 import { forgetPublished, rememberPublished } from "./published";
 import { useSiteAccount } from "../account/account";
+import Confirm from "../../components/Confirm";
 import Icon from "../../components/Icons";
+import HeroIcon from "../../components/HeroIcon";
 import { useHeroPortraits } from "../../lib/portraits";
 import "./community.css";
 
@@ -48,17 +51,16 @@ function Stats({ mods, likes, installs }: { mods: number; likes: number; install
 
 /** One hero is named on the library's tag; several are a row of portraits, so every card keeps one height. */
 function Heroes({ names }: { names: string[] }) {
-  const portrait = useHeroPortraits();
   return (
     <span className="cm-heroes">
       {names.length === 1 ? (
         <span className="tag tag-hero">
-          {portrait(names[0]) && <img className="tag-ico" src={portrait(names[0])} alt="" />}
+          <HeroIcon name={names[0]} className="tag-ico" />
           {names[0]}
         </span>
       ) : (
         <>
-          {names.slice(0, 6).map((n) => (portrait(n) ? <img key={n} src={portrait(n)} alt={n} title={n} /> : <span key={n} className="tag">{n}</span>))}
+          {names.slice(0, 6).map((n) => <HeroIcon key={n} name={n} title={n} />)}
           {names.length > 6 && <span className="tag">+{names.length - 6}</span>}
         </>
       )}
@@ -195,9 +197,10 @@ export default function Community({ builds, request, onRequestDone, onInstalled 
       setNote({ text: t("community.published") });
     });
 
+  const portrait = useHeroPortraits();
+  const [asking, setAsking] = useState(false);
   const remove = () =>
     run(async () => {
-      if (!window.confirm(t("community.deleteConfirm"))) return;
       await api(`${open!.id}/`, "DELETE");
       forgetPublished(open!.id);
       setOpen(null);
@@ -278,11 +281,16 @@ export default function Community({ builds, request, onRequestDone, onInstalled 
         </form>
       ) : open ? (
         <article className="cm-detail">
-          <h2 className="view-title">{open.title}</h2>
-          <p className="note cm-by">
-            <span>{open.author.name}</span>
-            <Stats mods={open.modCount} likes={open.likes} installs={open.installs} />
-          </p>
+          <header className="cm-hero">
+            {open.cover ? <img className="cm-cover" src={open.cover} alt="" /> : <span className="cm-cover cm-ph">KAE MODS</span>}
+            <div className="cm-head">
+              <h2 className="view-title">{open.title}</h2>
+              <p className="cm-by">
+                {open.author.avatar && <img className="cm-avatar" src={open.author.avatar} alt="" />}
+                <span>{open.author.name}</span>
+              </p>
+              <Heroes names={open.heroes} />
+              <Stats mods={open.modCount} likes={open.likes} installs={open.installs} />
           <div className="cm-actions">
             <button className="btn btn-primary" disabled={busy} onClick={() => void install(open)}>
               {t("community.install")}
@@ -295,7 +303,7 @@ export default function Community({ builds, request, onRequestDone, onInstalled 
                 <button className="btn btn-quiet" onClick={() => (setForm({ build: "", title: open.title, description: open.description, editing: open.id }), setNote(null))}>
                   {t("community.edit")}
                 </button>
-                <button className="btn btn-quiet" disabled={busy} onClick={() => void remove()}>
+                <button className="btn btn-quiet" disabled={busy} onClick={() => setAsking(true)}>
                   {t("community.delete")}
                 </button>
               </>
@@ -306,14 +314,19 @@ export default function Community({ builds, request, onRequestDone, onInstalled 
               </button>
             )}
           </div>
-          {open.description && <p className="cm-text">{open.description}</p>}
+            </div>
+          </header>
+          {open.description && <p className="cm-text cm-about">{open.description}</p>}
+          <h3 className="cm-sub">
+            {t("community.inside")} <small>{open.mods.length}</small>
+          </h3>
           <ul className="cm-mods">
             {open.mods.map((m) => (
               <li key={m.id}>
                 <button onClick={() => void openExternal(`https://gamebanana.com/mods/${m.id}`)}>
                   {m.thumbnail ? <img src={m.thumbnail} alt="" loading="lazy" /> : <span className="cm-ph">{m.name.slice(0, 1)}</span>}
                   <b>{m.name}</b>
-                  <small>{m.hero ?? m.category}</small>
+                  <small>{m.hero ?? (m.category && catName(t, m.category))}</small>
                 </button>
               </li>
             ))}
@@ -360,7 +373,7 @@ export default function Community({ builds, request, onRequestDone, onInstalled 
         </article>
       ) : (
         <>
-          <div className="toolbar cm-bar">
+          <div className="toolbar cm-bar bar-row">
             <div className="seg" role="radiogroup" aria-label={t("community.order")}>
               {(["new", "popular"] as const).map((v) => (
                 <button key={v} role="radio" aria-checked={sort === v} className={`seg-btn ${sort === v ? "seg-on" : ""}`} onClick={() => reset(setSort)(v)}>
@@ -368,7 +381,7 @@ export default function Community({ builds, request, onRequestDone, onInstalled 
                 </button>
               ))}
             </div>
-            <Select className="select-filter" label={t("community.hero")} value={hero} onChange={reset(setHero)} options={[{ value: "", label: t("community.allHeroes") }, ...heroes.map((h) => ({ value: h, label: h }))]} />
+            <Select className="select-filter" label={t("community.hero")} value={hero} onChange={reset(setHero)} options={[{ value: "", label: t("community.allHeroes") }, ...heroes.map((h) => ({ value: h, label: h, icon: portrait(h) }))]} />
             <input className="field search" value={text} placeholder={t("community.search")} aria-label={t("community.search")} onChange={(e) => reset(setText)(e.target.value)} />
             {me && (
               <div className="seg" role="radiogroup" aria-label={t("community.title")}>
@@ -405,6 +418,7 @@ export default function Community({ builds, request, onRequestDone, onInstalled 
           )}
         </>
       )}
+      {asking && <Confirm state={{ title: t("community.deleteConfirm"), confirm: t("profiles.removeYes"), danger: true, onConfirm: () => void remove() }} onCancel={() => setAsking(false)} />}
     </section>
   );
 }

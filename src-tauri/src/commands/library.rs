@@ -3,7 +3,7 @@ use super::{err, AppState};
 use crate::install::extract::Limits;
 use crate::install::foreign::toggle_foreign;
 use crate::install::installer::{install_mod as run_install, reorder_files, toggle_mod, uninstall_files, Ctx, ReorderItem};
-use crate::install::journal::Journal;
+use crate::install::journal::{Entry, Journal};
 use crate::install::pak_order::{first_free_slot, slot_of, DISABLED_SUFFIX};
 use crate::library::describe::{describe, Content};
 use crate::library::foreign_id;
@@ -393,18 +393,68 @@ pub async fn undo_last(state: State<'_, AppState>) -> Result<(), String> {
     let _guard = state.busy.lock().await;
     let d = dirs(&state);
     let Some(batch) = last_batch(&d.journal)? else { return Ok(()) };
-    let journal_path = d.journal.clone();
-    let b = batch.clone();
+    revert_batch(&state, &d.journal, &batch).await
+}
+
+/// Where the journal ends now: the first half of the range `undo_range` takes.
+#[tauri::command]
+pub async fn journal_mark(state: State<'_, AppState>) -> Result<u64, String> {
+    let _guard = state.busy.lock().await;
+    Ok(Journal::open(&dirs(&state).journal).entries().map_err(err)?.last().map_or(0, |e| e.id))
+}
+
+/// The batches written after `from` up to `to`, newest first. `Err` when anything else is newer or stands between
+/// them: undoing out of order could put a file back over one that has taken its slot since.
+fn batches_between(entries: &[Entry], from: u64, to: u64, kinds: &[String]) -> Result<Vec<String>, String> {
+    let mut out: Vec<String> = Vec::new();
+    for e in entries.iter().rev().filter(|e| e.id > from && !e.rolled_back) {
+        if e.id > to || !kinds.iter().any(|k| k == batch_parts(&e.batch).0) {
+            return Err("undo_newer".into());
+        }
+        if !out.contains(&e.batch) {
+            out.push(e.batch.clone());
+        }
+    }
+    Ok(out)
+}
+
+/// Takes back everything one action did, however many mods it touched.
+#[tauri::command]
+pub async fn undo_range(state: State<'_, AppState>, from: u64, to: u64, kinds: Vec<String>) -> Result<(), String> {
+    let _guard = state.busy.lock().await;
+    let path = dirs(&state).journal;
+    let batches = batches_between(&Journal::open(&path).entries().map_err(err)?, from, to, &kinds)?;
+    for batch in batches {
+        revert_batch(&state, &path, &batch).await?;
+    }
+    Ok(())
+}
+
+/// Shows a file of the addons folder in Explorer.
+#[tauri::command]
+pub async fn reveal_addon(app: tauri::AppHandle, state: State<'_, AppState>, name: String) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    let dir = game(&state)?.addons_dir;
+    if name.contains(['/', '\\']) || name == ".." {
+        return Err("no_files".into());
+    }
+    let file = [dir.join(&name), dir.join(crate::install::pak_order::disabled_name(&name))].into_iter().find(|p| p.is_file()).ok_or("no_files")?;
+    app.opener().reveal_item_in_dir(file).map_err(err)
+}
+
+async fn revert_batch(state: &AppState, journal: &Path, batch: &str) -> Result<(), String> {
+    let journal_path = journal.to_path_buf();
+    let b = batch.to_string();
     tokio::task::spawn_blocking(move || Journal::open(journal_path).rollback_batch(&b)).await.map_err(err)?.map_err(err)?;
 
     let db = state.db().await?;
-    match batch_parts(&batch) {
+    match batch_parts(batch) {
         ("install", Some(id)) => store::delete_mod(&db.pool, id).await.map_err(err)?,
         ("uninstall", Some(id)) => store::set_state(&db.pool, id, "installed").await.map_err(err)?,
         // After undoing a profile switch the library no longer matches any profile.
         ("profile", _) => crate::profiles::store::set_active(&db.pool, None).await.map_err(err)?,
-        ("reorder", _) => undo_reorder_names(&state).await?,
-        ("update", Some(id)) => super::mod_updates::restore_after_undo(&state, id, &batch).await?,
+        ("reorder", _) => undo_reorder_names(state).await?,
+        ("update", Some(id)) => super::mod_updates::restore_after_undo(state, id, batch).await?,
         _ => {}
     }
     Ok(())
@@ -542,4 +592,34 @@ pub async fn peek_mod_file(state: State<'_, AppState>, mod_id: String, file_id: 
     .await;
     let _ = std::fs::remove_dir_all(&dir);
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::install::journal::Op;
+
+    fn entry(id: u64, batch: &str, rolled_back: bool) -> Entry {
+        Entry { id, ts: 0, batch: batch.into(), op: Op::CreateDir { path: PathBuf::new() }, rolled_back }
+    }
+    fn kinds(k: &[&str]) -> Vec<String> {
+        k.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn a_group_is_taken_back_newest_first_and_nothing_older() {
+        let all = [entry(1, "install-1-0", false), entry(2, "toggle-1-5", false), entry(3, "toggle-1-5", false), entry(4, "foreign-g9-5", false)];
+        assert_eq!(batches_between(&all, 1, 4, &kinds(&["toggle", "foreign"])).unwrap(), ["foreign-g9-5", "toggle-1-5"]);
+        assert!(batches_between(&all, 4, 4, &kinds(&["toggle"])).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_newer_or_foreign_action_stops_the_undo() {
+        let all = [entry(1, "uninstall-1-0", false), entry(2, "install-2-0", false), entry(3, "uninstall-3-0", false)];
+        assert!(batches_between(&all, 0, 1, &kinds(&["uninstall"])).is_err());
+        assert!(batches_between(&all, 0, 3, &kinds(&["uninstall"])).is_err());
+        // what has been undone already does not stand in the way
+        let undone = [entry(1, "uninstall-1-0", false), entry(2, "install-2-0", true)];
+        assert_eq!(batches_between(&undone, 0, 1, &kinds(&["uninstall"])).unwrap(), ["uninstall-1-0"]);
+    }
 }

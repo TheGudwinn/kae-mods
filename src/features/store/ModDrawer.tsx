@@ -1,9 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import Dialog from "../../components/Dialog";
+import { useFlight } from "../../lib/flight";
+import { useModal } from "../../lib/modal";
 import { useTranslation } from "react-i18next";
 import { call, type Mod, type ModDetails } from "../../lib/api";
 import { openExternal } from "../../lib/open";
+import StateMark from "../../components/StateMark";
+import type { GroupState } from "../../lib/foreign";
 import Icon from "../../components/Icons";
-import { fileExt, formatBytes, htmlToText, humanizeError, isInstallable } from "../../lib/format";
+import { catName, fileExt, formatBytes, htmlToText, humanizeError, isInstallable } from "../../lib/format";
 
 type Props = {
   mod: Mod;
@@ -12,10 +17,13 @@ type Props = {
   queued: boolean;
   busy: boolean;
   onClose: () => void;
-  onInstall: (mod: Mod, fileId: string) => void;
+  /** `flagged`: the catalog's virus check did not pass or did not finish. */
+  onInstall: (mod: Mod, fileId: string, flagged: boolean) => void;
+  /** The mod is installed: what can be done with it from here. */
+  manage?: { state: GroupState; onToggle: () => void; onUpdate?: () => void; onLibrary: () => void };
 };
 
-export default function ModDrawer({ mod, installed, queued, busy, onClose, onInstall }: Props) {
+export default function ModDrawer({ mod, installed, queued, busy, onClose, onInstall, manage }: Props) {
   const { t } = useTranslation();
   const [d, setD] = useState<ModDetails | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -52,18 +60,18 @@ export default function ModDrawer({ mod, installed, queued, busy, onClose, onIns
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        // The viewer closes first, then the drawer.
-        if (zoom) setZoom(false);
-        else close();
-      } else if (shots.length > 1 && (e.key === "ArrowRight" || e.key === "ArrowLeft")) {
+      if (shots.length > 1 && (e.key === "ArrowRight" || e.key === "ArrowLeft")) {
         step(e.key === "ArrowRight" ? 1 : -1);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- step only depends on shots.length
-  }, [onClose, zoom, shots.length]);
+  }, [shots.length]);
+
+  const box = useRef<HTMLElement>(null);
+  const flown = useFlight(box, ".modal-shot");
+  useModal(box, close);
 
   const image = shots[Math.min(shot, Math.max(0, shots.length - 1))] ?? null;
   const desc = d?.description_html ? htmlToText(d.description_html) : "";
@@ -72,11 +80,11 @@ export default function ModDrawer({ mod, installed, queued, busy, onClose, onIns
     <>
       <div className={`scrim ${closing ? "is-closing" : ""}`} onClick={close} />
       <div className={`modal-wrap ${closing ? "is-closing" : ""}`} onClick={close}>
-        <section className="modal" role="dialog" aria-modal="true" aria-label={mod.name} onClick={(e) => e.stopPropagation()}>
+        <section ref={box} className={`modal ${flown ? "modal-flown" : ""}`} role="dialog" aria-modal="true" aria-label={mod.name} onClick={(e) => e.stopPropagation()}>
           <div className="modal-media">
             {image ? (
               <button type="button" className="modal-shot" onClick={() => setZoom(true)} aria-label={t("drawer.openShot")} title={t("drawer.openShot")}>
-                <img src={image} alt="" />
+                <img src={image} alt="" decoding="async" />
               </button>
             ) : (
               <div className="modal-shot modal-shot-empty" aria-hidden="true">
@@ -102,13 +110,27 @@ export default function ModDrawer({ mod, installed, queued, busy, onClose, onIns
               </button>
             </header>
             <div className="chips">
-              {[mod.author, mod.category, mod.version && `v${mod.version}`].filter(Boolean).map((c) => (
+              {[mod.author, mod.category && catName(t, mod.category), mod.version && `v${mod.version}`].filter(Boolean).map((c) => (
                 <span key={String(c)} className="chip">
                   {c}
                 </span>
               ))}
               {d?.downloads != null && <span className="chip stat">{t("drawer.downloads", { count: d.downloads })}</span>}
             </div>
+            {manage && (
+              <div className="manage">
+                <StateMark state={manage.state} label={mod.name} hint={manage.state === "on" ? t("home.disable") : t("home.enable")} disabled={busy} onClick={manage.onToggle} />
+                <b>{manage.state === "off" ? t("library.disabled") : t("library.enabled")}</b>
+                {manage.onUpdate && (
+                  <button className="btn btn-primary" disabled={busy} onClick={manage.onUpdate}>
+                    {t("library.update")}
+                  </button>
+                )}
+                <button className="btn" onClick={manage.onLibrary}>
+                  {t("drawer.toLibrary")}
+                </button>
+              </div>
+            )}
             {desc && <p className="desc">{desc}</p>}
             <button className="link" onClick={() => void openExternal(mod.page_url)}>
               {t("drawer.openPage")}
@@ -132,7 +154,7 @@ export default function ModDrawer({ mod, installed, queued, busy, onClose, onIns
             )}
             {d && d.files.length === 0 && <p className="note">{t("drawer.noFiles")}</p>}
             <ul className="files">
-              {d?.files.map((f) => {
+              {[...(d?.files ?? [])].sort((a, b) => Number(b.av_clean) - Number(a.av_clean)).map((f) => {
                 const ok = isInstallable(f.name);
                 return (
                   <li className="file" key={f.id}>
@@ -149,9 +171,9 @@ export default function ModDrawer({ mod, installed, queued, busy, onClose, onIns
                       </div>
                       {!ok && <div className="file-sub">{t("drawer.unsupported", { ext: fileExt(f.name) || "?" })}</div>}
                     </div>
-                    <button className={`btn ${installed || queued ? "" : "btn-primary"}`} disabled={!ok || installed || queued || busy} onClick={() => onInstall(mod, f.id)}>
+                    {!manage && <button className={`btn ${queued ? "btn-wait" : installed || !f.av_clean ? "" : "btn-primary"}`} disabled={!ok || installed || queued || busy} onClick={() => onInstall(mod, f.id, !f.av_clean)}>
                       {installed ? t("drawer.installed") : queued ? t("drawer.queued") : t("drawer.install")}
-                    </button>
+                    </button>}
                   </li>
                 );
               })}
@@ -160,7 +182,7 @@ export default function ModDrawer({ mod, installed, queued, busy, onClose, onIns
         </section>
       </div>
       {zoom && image && (
-        <div className="lightbox" role="dialog" aria-modal="true" aria-label={mod.name} onClick={() => setZoom(false)}>
+        <Dialog className="lightbox" label={mod.name} onClose={() => setZoom(false)} onClick={() => setZoom(false)}>
           <img src={image} alt="" onClick={(e) => e.stopPropagation()} />
           {shots.length > 1 && (
             <>
@@ -192,7 +214,7 @@ export default function ModDrawer({ mod, installed, queued, busy, onClose, onIns
           <button className="btn-icon lb-close" onClick={() => setZoom(false)} aria-label={t("drawer.close")}>
             <Icon name="close" size={18} />
           </button>
-        </div>
+        </Dialog>
       )}
     </>
   );

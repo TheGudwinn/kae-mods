@@ -1,0 +1,11 @@
+{
+  "build": {
+    "beforeDevCommand": "pnpm dev --mode deadlock",
+    "beforeBuildCommand": "pnpm build:deadlock"
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": ["https://github.com/TheGudwinn/kae-mods/releases/latest/download/latest-deadlock.json"]
+    }
+  }
+}

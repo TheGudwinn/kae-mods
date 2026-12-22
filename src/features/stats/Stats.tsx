@@ -2,26 +2,40 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { call } from "../../lib/api";
 import { useSiteAccount } from "../account/account";
-import { heroName, parsePlayerInput, rankName, summarize, type Match, type Mode } from "./summary";
+import { openExternal } from "../../lib/open";
+import { parsePlayerInput, summarize, type Match, type Mode } from "./summary";
+import { Head, Heroes, Matches, Overview } from "./Parts";
 import EmptyState from "../../components/EmptyState";
 import "./stats.css";
 
 const MODES: Mode[] = ["all", "ranked", "unranked", "street_brawl"];
-const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
+type Found = { account_id: number; personaname: string; avatarfull?: string; avatar?: string };
+type Tab = "overview" | "matches" | "heroes";
+const TABS: Tab[] = ["overview", "matches", "heroes"];
 
-export default function Stats({ onGoSettings }: { onGoSettings: () => void }) {
+export default function Stats() {
   const { t, i18n } = useTranslation();
   const ru = i18n.language.startsWith("ru");
-  const { me } = useSiteAccount(() => {});
+  const { me, code, signIn } = useSiteAccount((e) => {
+    const s = String(e).replace(/^Error: /, "");
+    setError(t(`community.errors.${s.startsWith("site:") ? s.slice(5).split(":")[0] : "server"}`, { defaultValue: t("community.errors.server") }));
+  });
   const [id, setId] = useState<number | null>(null);
   const [query, setQuery] = useState("");
   const [matches, setMatches] = useState<Match[] | null>(null);
   const [state, setState] = useState<"idle" | "loading" | "error">("idle");
   const [error, setError] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>("all");
+  const [found, setFound] = useState<Found[] | null>(null);
+  const [searching, setSearching] = useState(false);
 
-  const load = useCallback(async (account: number) => {
+  const [tab, setTab] = useState<Tab>("overview");
+  const [who, setWho] = useState<{ name: string; avatar?: string | null } | null>(null);
+
+  const load = useCallback(async (account: number, person: { name: string; avatar?: string | null } | null = null) => {
     setId(account);
+    setWho(person);
+    setFound(null);
     setState("loading");
     setError(null);
     try {
@@ -37,20 +51,28 @@ export default function Stats({ onGoSettings }: { onGoSettings: () => void }) {
 
   // the signed-in player's own stats open by themselves
   useEffect(() => {
-    if (me && id === null) void load(me.id);
+    if (me && id === null) void load(me.id, me);
   }, [me, id, load]);
 
   const sum = useMemo(() => (matches ? summarize(matches, mode) : null), [matches, mode]);
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const n = parsePlayerInput(query);
-    if (n) void load(n);
-    else {
-      setError(t("stats.err_bad_id"));
-      setState("error");
-    }
+    if (n) return void load(n);
+    // not an id and not a link: a Steam name
+    setSearching(true);
+    setError(null);
+    call<Found[]>("player_search", { query })
+      .then(setFound, (x) => {
+        const code = String(x).replace(/^.*stats:/, "");
+        setError(t(`stats.err_${["offline", "busy"].includes(code) ? code : "server"}`));
+        setState("error");
+      })
+      .finally(() => setSearching(false));
   };
-  const rank = sum ? rankName(sum.badge, ru) : null;
+  // the head of the page speaks of all the matches, whatever mode is chosen below
+  const whole = useMemo(() => (matches ? summarize(matches, "all") : null), [matches]);
+  const person = who ?? (me && me.id === id ? me : null);
 
   return (
     <section className="view stats">
@@ -62,73 +84,52 @@ export default function Stats({ onGoSettings }: { onGoSettings: () => void }) {
             <label htmlFor="stats-find">{t("stats.findLabel")}</label>
             <div className="bs-input">
               <input id="stats-find" className="field" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("stats.find")} spellCheck={false} />
-              <button className="btn btn-primary" type="submit" disabled={state === "loading" || !query.trim()}>{t("stats.show")}</button>
-              {me && id !== me.id && <button className="btn btn-quiet" type="button" onClick={() => void load(me.id)}>{t("stats.mine")}</button>}
+              <button className="btn btn-primary" type="submit" disabled={state === "loading" || searching || query.trim().length < 2}>{t("stats.show")}</button>
+              {me && id !== me.id && <button className="btn btn-quiet" type="button" onClick={() => void load(me.id, me)}>{t("stats.mine")}</button>}
             </div>
-            <small>{t("stats.findHint")}</small>
           </form>
+          {found && found.length === 0 && <p className="stats-note">{t("stats.nobody")}</p>}
+          {found && found.length > 0 && (
+            <ul className="stats-found">
+              {found.map((p) => (
+                <li key={p.account_id}>
+                  <button type="button" onClick={() => void load(p.account_id, { name: p.personaname, avatar: p.avatarfull ?? p.avatar })}>
+                    {p.avatarfull || p.avatar ? <img src={p.avatarfull || p.avatar} alt="" loading="lazy" /> : <span className="stats-ph">{p.personaname.slice(0, 1)}</span>}
+                    <b>{p.personaname}</b>
+                    <small>{p.account_id}</small>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
       </header>
 
       {error && <p className="form-error">{error}</p>}
       {!me && id === null && state !== "error" && (
         <EmptyState art="stats" title={t("stats.guestTitle")} text={t("stats.guestText")}>
-          <button className="btn btn-primary" onClick={onGoSettings}>{t("stats.toSettings")}</button>
+          {code ? <p className="note" role="status">{t("stats.waiting", { code })}</p> : <button className="btn btn-primary" onClick={() => void signIn()}>{t("community.signIn")}</button>}
         </EmptyState>
       )}
       {state === "loading" && <p className="empty">{t("stats.loading")}</p>}
 
-      {sum && state !== "loading" && (
+      {sum && whole && id !== null && state !== "loading" && (
         <>
-          <div className="stats-modes" role="tablist" aria-label={t("stats.mode")}>
-            {MODES.map((m) => (
-              <button key={m} type="button" role="tab" aria-selected={mode === m} className={`tab ${mode === m ? "tab-on" : ""}`} onClick={() => setMode(m)}>{t(`stats.mode_${m}`)}</button>
-            ))}
+          <Head sum={whole} ru={ru} name={person?.name ?? t("stats.player", { id })} avatar={person?.avatar} id={id} onSite={() => void openExternal(`https://kaemods.cc/${ru ? "ru" : "en"}/stats/player/${id}/`)} />
+          <div className="bar-row stats-bar-row">
+            <div className="seg" role="radiogroup" aria-label={t("stats.tabs")}>
+              {TABS.map((x) => (
+                <button key={x} type="button" role="radio" aria-checked={tab === x} className={`seg-btn ${tab === x ? "seg-on" : ""}`} onClick={() => setTab(x)}>{t(`stats.tab_${x}`)}</button>
+              ))}
+            </div>
+            <span className="spacer" />
+            <div className="seg" role="radiogroup" aria-label={t("stats.mode")}>
+              {MODES.map((m) => (
+                <button key={m} type="button" role="radio" aria-checked={mode === m} className={`seg-btn ${mode === m ? "seg-on" : ""}`} onClick={() => setMode(m)}>{t(`stats.mode_${m}`)}</button>
+              ))}
+            </div>
           </div>
-
-          {sum.games === 0 ? (
-            <p className="empty">{t("stats.none")}</p>
-          ) : (
-            <>
-              <div className="stats-tiles">
-                <div className="stats-tile"><span>{t("stats.games")}</span><b>{sum.games}</b></div>
-                <div className="stats-tile"><span>{t("stats.winrate")}</span><b>{pct(sum.wins, sum.games)}%</b><i>{sum.wins} / {sum.games - sum.wins}</i></div>
-                <div className="stats-tile"><span>KDA</span><b>{sum.kda.toFixed(2)}</b></div>
-                <div className="stats-tile"><span>{t("stats.perMin")}</span><b>{Math.round(sum.perMin)}</b><i>{t("stats.avgLen", { n: Math.round(sum.avgMinutes) })}</i></div>
-                {rank && (mode === "all" || mode === "ranked") && (
-                  <div className="stats-tile"><span>{t("stats.rank")}</span><b>{rank}</b>{sum.delta !== 0 && <i>{sum.delta > 0 ? "+" : ""}{sum.delta}</i>}</div>
-                )}
-              </div>
-
-              <section className="block">
-                <h2 className="block-title">{t("stats.form")}</h2>
-                <div className="stats-form" role="img" aria-label={t("stats.formAria", { w: sum.form.filter(Boolean).length, n: sum.form.length })}>
-                  {sum.form.map((w, i) => <span key={i} className={w ? "w" : "l"} />)}
-                </div>
-                {sum.streak && sum.streak.n > 1 && <p className="stats-note">{t(sum.streak.win ? "stats.winStreak" : "stats.lossStreak", { n: sum.streak.n })}</p>}
-                {sum.abandons > 0 && <p className="stats-note">{t("stats.abandons", { n: sum.abandons })}</p>}
-              </section>
-
-              <section className="block">
-                <h2 className="block-title">{t("stats.heroes")}</h2>
-                <table className="stats-table">
-                  <thead>
-                    <tr><th>{t("stats.hero")}</th><th>{t("stats.games")}</th><th>{t("stats.winrate")}</th><th>KDA</th></tr>
-                  </thead>
-                  <tbody>
-                    {sum.heroes.map((h) => (
-                      <tr key={h.id}>
-                        <td>{heroName(h.id, ru)}</td>
-                        <td>{h.games}</td>
-                        <td><span className="stats-bar" style={{ ["--w" as string]: `${pct(h.wins, h.games)}%` }}><u /></span>{pct(h.wins, h.games)}%</td>
-                        <td>{((h.kills + h.assists) / (h.deaths || 1)).toFixed(2)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </section>
-            </>
-          )}
+          {sum.recent.length === 0 ? <p className="empty">{t("stats.none")}</p> : tab === "overview" ? <Overview sum={sum} ru={ru} /> : tab === "heroes" ? <Heroes sum={sum} ru={ru} /> : <Matches key={mode} list={sum.recent} ru={ru} step={20} />}
         </>
       )}
     </section>

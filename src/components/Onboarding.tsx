@@ -3,23 +3,23 @@ import Icon from "./Icons";
 
 type Props = {
   gameFound: boolean;
+  /** installed, only gameinfo.gi is gone: the play button offers Steam's file check */
+  filesMissing: boolean;
   hasMods: boolean;
   launched: boolean;
   onGoSettings: () => void;
-  onGoCatalog: () => void;
   onPlay: () => void;
   onHide: () => void;
 };
 
 /** Three steps for a fresh install: find the game, add a mod, start. Shown on the home page until done or hidden. */
-export default function Onboarding({ gameFound, hasMods, launched, onGoSettings, onGoCatalog, onPlay, onHide }: Props) {
+export default function Onboarding({ gameFound, filesMissing, hasMods, launched, onGoSettings, onPlay, onHide }: Props) {
   const { t } = useTranslation();
   const steps = [
-    { done: gameFound, title: t("onboarding.game"), text: gameFound ? t("onboarding.gameOk") : t("onboarding.gameNo"), action: gameFound ? null : { label: t("onboarding.gamePick"), run: onGoSettings } },
-    { done: hasMods, title: t("onboarding.mod"), text: t("onboarding.modText"), action: hasMods ? null : { label: t("onboarding.modGo"), run: onGoCatalog } },
+    { done: gameFound, title: t("onboarding.game"), text: gameFound ? t("onboarding.gameOk") : filesMissing ? t("game.filesMissingHint") : t("onboarding.gameNo"), action: gameFound || filesMissing ? null : { label: t("onboarding.gamePick"), run: onGoSettings } },
+    { done: hasMods, title: t("onboarding.mod"), text: hasMods ? t("onboarding.modOk") : t("onboarding.modText"), action: null },
     { done: launched, title: t("onboarding.play"), text: t("onboarding.playText"), action: launched || !gameFound ? null : { label: t("game.play"), run: onPlay } },
   ];
-  const done = steps.filter((s) => s.done).length;
   const current = steps.findIndex((s) => !s.done);
 
   return (
@@ -27,7 +27,7 @@ export default function Onboarding({ gameFound, hasMods, launched, onGoSettings,
       <header className="onboard-head">
         <div>
           <h2>{t("onboarding.title")}</h2>
-          <p className="note">{t("onboarding.progress", { done, total: steps.length })}</p>
+          <p className="note">{t("onboarding.progress", { step: current + 1, total: steps.length })}</p>
         </div>
         <button className="btn btn-quiet btn-sm" onClick={onHide}>
           {t("onboarding.hide")}
@@ -44,7 +44,7 @@ export default function Onboarding({ gameFound, hasMods, launched, onGoSettings,
               <span>{s.text}</span>
             </div>
             {s.action && (
-              <button className={"btn btn-sm"} onClick={s.action.run}>
+              <button className={`btn btn-sm ${i === current ? "btn-primary" : ""}`} onClick={s.action.run}>
                 {s.action.label}
               </button>
             )}
