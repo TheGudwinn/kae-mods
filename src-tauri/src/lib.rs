@@ -75,7 +75,8 @@ pub fn run() {
             });
             let app_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&app_dir)?;
-            let mut loaded = settings::load(&app_dir.join("settings.json"));
+            let edition = settings::Edition::from_updater_config(app.config().plugins.0.get("updater"));
+            let mut loaded = settings::load(&app_dir.join("settings.json"), edition);
             if let Err(e) = net.update_config(loaded.net.clone()) {
                 // A stored proxy that no longer builds must not stop the app from starting.
                 eprintln!("saved network settings rejected ({e}); using defaults");

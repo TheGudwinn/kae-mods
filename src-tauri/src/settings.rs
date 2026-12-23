@@ -12,10 +12,64 @@ pub const SOURCE_GAMEBANANA: &str = "gamebanana";
 /// its builds at its own releases.
 const UPDATE_REPO: &str = "TheGudwinn/kae-mods";
 
-/// `latest.json` locations tried in order.
-pub fn default_update_endpoints() -> Vec<String> {
-    let repo = option_env!("DDMM_REPO").filter(|r| !r.is_empty()).unwrap_or(UPDATE_REPO);
-    vec![format!("https://github.com/{repo}/releases/latest/download/latest.json")]
+/// The launcher is released in two editions, each with its own update file in the same release.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Edition {
+    Full,
+    Deadlock,
+}
+
+impl Edition {
+    /// Reads the edition from the `plugins.updater` section of the Tauri config built into the app:
+    /// `tauri.deadlock.json` replaces the update file there, so no separate build flag can go out of step.
+    pub fn from_updater_config(updater: Option<&serde_json::Value>) -> Self {
+        let suffix = format!("/{}", Edition::Deadlock.update_file());
+        let deadlock = updater
+            .and_then(|u| u.get("endpoints"))
+            .and_then(|e| e.as_array())
+            .is_some_and(|list| list.iter().filter_map(|e| e.as_str()).any(|e| e.ends_with(&suffix)));
+        if deadlock { Edition::Deadlock } else { Edition::Full }
+    }
+
+    fn update_file(self) -> &'static str {
+        match self {
+            Edition::Full => "latest.json",
+            Edition::Deadlock => "latest-deadlock.json",
+        }
+    }
+
+    fn default_endpoint(self) -> String {
+        let repo = option_env!("DDMM_REPO").filter(|r| !r.is_empty()).unwrap_or(UPDATE_REPO);
+        format!("https://github.com/{repo}/releases/latest/download/{}", self.update_file())
+    }
+
+    /// Update manifest locations tried in order.
+    pub fn default_update_endpoints(self) -> Vec<String> {
+        vec![self.default_endpoint()]
+    }
+
+    /// Replaces the other edition's built-in address with this edition's own and keeps every other address.
+    /// Deadlock 0.3.0 saved the full edition's address as its default, and both editions share one settings file.
+    fn fix_update_endpoints(self, saved: Vec<String>) -> Vec<String> {
+        // older builds had no built-in source and saved an empty list; switching updates off is `check_updates`
+        if saved.is_empty() {
+            return self.default_update_endpoints();
+        }
+        let own = self.default_endpoint();
+        let other = match self {
+            Edition::Full => Edition::Deadlock,
+            Edition::Deadlock => Edition::Full,
+        }
+        .default_endpoint();
+        let mut out: Vec<String> = Vec::new();
+        for url in saved {
+            let url = if url == other { own.clone() } else { url };
+            if !out.contains(&url) {
+                out.push(url);
+            }
+        }
+        out
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -31,9 +85,10 @@ pub struct AppSettings {
     pub update_endpoints: Vec<String>,
 }
 
+/// Starts from the full edition's update address; `load` turns it into the running edition's own.
 impl Default for AppSettings {
     fn default() -> Self {
-        Self { net: NetConfig::default(), game_path: None, check_updates: true, update_endpoints: default_update_endpoints() }
+        Self { net: NetConfig::default(), game_path: None, check_updates: true, update_endpoints: Edition::Full.default_update_endpoints() }
     }
 }
 
@@ -179,22 +234,17 @@ pub fn clean_mirrors(raw: &[String]) -> Result<Vec<String>, SettingsError> {
 
 /// Missing file -> defaults. A corrupt file is moved aside (`settings.json.bad`) and defaults are used,
 /// so a broken edit never blocks the app from starting.
-pub fn load(path: &Path) -> AppSettings {
-    match std::fs::read_to_string(path) {
-        Ok(text) => {
-            let mut settings: AppSettings = serde_json::from_str(&text).unwrap_or_else(|e| {
-                eprintln!("settings.json is invalid ({e}); using defaults");
-                let _ = std::fs::rename(path, path.with_extension("json.bad"));
-                AppSettings::default()
-            });
-            // older builds had no built-in source and saved an empty list; switching updates off is `check_updates`
-            if settings.update_endpoints.is_empty() {
-                settings.update_endpoints = default_update_endpoints();
-            }
-            settings
-        }
+pub fn load(path: &Path, edition: Edition) -> AppSettings {
+    let mut settings = match std::fs::read_to_string(path) {
+        Ok(text) => serde_json::from_str(&text).unwrap_or_else(|e| {
+            eprintln!("settings.json is invalid ({e}); using defaults");
+            let _ = std::fs::rename(path, path.with_extension("json.bad"));
+            AppSettings::default()
+        }),
         Err(_) => AppSettings::default(),
-    }
+    };
+    settings.update_endpoints = edition.fix_update_endpoints(settings.update_endpoints);
+    settings
 }
 
 /// Atomic write: temp file in the same folder, then rename.
@@ -304,7 +354,7 @@ mod tests {
     fn save_load_roundtrip_and_corrupt_file() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("settings.json");
-        assert!(load(&path).game_path.is_none());
+        assert!(load(&path, Edition::Full).game_path.is_none());
 
         let s = AppSettings::default().with_input({
             let mut i = input(ProxyMode::None);
@@ -313,12 +363,12 @@ mod tests {
         });
         let s = s.unwrap();
         save(&path, &s).unwrap();
-        let back = load(&path);
+        let back = load(&path, Edition::Full);
         assert_eq!(back.game_path.as_deref(), Some("D:/Games/Deadlock"));
         assert_eq!(back.net.mirrors["gamebanana"].len(), 2);
 
         std::fs::write(&path, "{ not json").unwrap();
-        assert!(load(&path).game_path.is_none());
+        assert!(load(&path, Edition::Full).game_path.is_none());
         assert!(dir.path().join("settings.json.bad").exists());
     }
 
@@ -327,8 +377,69 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("settings.json");
         std::fs::write(&path, r#"{"game_path":"X"}"#).unwrap();
-        let s = load(&path);
+        let s = load(&path, Edition::Full);
         assert_eq!(s.game_path.as_deref(), Some("X"));
         assert_eq!(s.net.max_retries, 5);
+    }
+
+    const FULL_URL: &str = "/releases/latest/download/latest.json";
+    const DEADLOCK_URL: &str = "/releases/latest/download/latest-deadlock.json";
+
+    fn load_saved(json: &str, edition: Edition) -> Vec<String> {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        std::fs::write(&path, json).unwrap();
+        load(&path, edition).update_endpoints
+    }
+
+    fn saved(endpoints: &[&str]) -> String {
+        serde_json::json!({ "update_endpoints": endpoints }).to_string()
+    }
+
+    #[test]
+    fn edition_comes_from_the_shipped_tauri_configs() {
+        let edition = |text: &str| {
+            let conf: serde_json::Value = serde_json::from_str(text).unwrap();
+            Edition::from_updater_config(conf.pointer("/plugins/updater"))
+        };
+        assert_eq!(edition(include_str!("../tauri.conf.json")), Edition::Full);
+        assert_eq!(edition(include_str!("../tauri.deadlock.json")), Edition::Deadlock);
+        assert_eq!(Edition::from_updater_config(None), Edition::Full);
+    }
+
+    #[test]
+    fn each_edition_has_its_own_default_update_file() {
+        for (edition, end) in [(Edition::Full, FULL_URL), (Edition::Deadlock, DEADLOCK_URL)] {
+            let dir = tempfile::tempdir().unwrap();
+            let fresh = load(&dir.path().join("settings.json"), edition).update_endpoints;
+            assert_eq!(fresh, edition.default_update_endpoints());
+            assert!(fresh.len() == 1 && fresh[0].ends_with(end), "{fresh:?}");
+            // no field, an empty list and a corrupt file all mean "default" too
+            for json in ["{}", r#"{"update_endpoints":[]}"#, "{ not json"] {
+                assert_eq!(load_saved(json, edition), fresh, "{json}");
+            }
+        }
+    }
+
+    #[test]
+    fn saved_default_of_the_other_edition_becomes_our_own() {
+        let (full, deadlock) = (Edition::Full.default_endpoint(), Edition::Deadlock.default_endpoint());
+        for edition in [Edition::Full, Edition::Deadlock] {
+            let own = edition.default_update_endpoints();
+            assert_eq!(load_saved(&saved(&[&full]), edition), own);
+            assert_eq!(load_saved(&saved(&[&deadlock]), edition), own);
+            assert_eq!(load_saved(&saved(&[&full, &deadlock]), edition), own);
+        }
+        // a mirror added next to the old default stays, in the same order
+        let mirror = "https://mirror.example/latest.json";
+        assert_eq!(load_saved(&saved(&[&full, mirror]), Edition::Deadlock), [deadlock.as_str(), mirror]);
+    }
+
+    #[test]
+    fn custom_update_addresses_are_untouched() {
+        let custom = ["https://mirror.example/latest.json", "https://github.com/someone/fork/releases/latest/download/latest.json"];
+        for edition in [Edition::Full, Edition::Deadlock] {
+            assert_eq!(load_saved(&saved(&custom), edition), custom);
+        }
     }
 }
