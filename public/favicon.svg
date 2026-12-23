@@ -1,8 +1,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="512" height="512" role="img" aria-label="Kae Mods">
-  <rect width="128" height="128" rx="29" fill="#fff"/>
-  <g fill="#0b0b0c">
-    <rect x="22" y="21" width="20" height="87"/>
-    <path d="M41.9 62.8 99.1 107.9H72.8L41.9 76.3Z"/>
+  <defs>
+    <linearGradient id="t" x2="0" y2="1"><stop stop-color="#1c1c20"/><stop offset="1" stop-color="#0b0b0d"/></linearGradient>
+    <radialGradient id="r" cx="0" cy="0" r="1"><stop stop-color="#c8343e" stop-opacity=".5"/><stop offset=".72" stop-color="#c8343e" stop-opacity="0"/></radialGradient>
+    <radialGradient id="b" cx="1" cy="1" r="1"><stop stop-color="#4a86c8" stop-opacity=".5"/><stop offset=".72" stop-color="#4a86c8" stop-opacity="0"/></radialGradient>
+    <linearGradient id="o" x2="0" y2="1"><stop stop-color="#fff" stop-opacity=".42"/><stop offset="1" stop-color="#fff" stop-opacity=".14"/></linearGradient>
+    <linearGradient id="k" gradientUnits="userSpaceOnUse" x1="0" y1="21" x2="0" y2="108"><stop stop-color="#fff"/><stop offset="1" stop-color="#d3d4db"/></linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="29" fill="url(#t)"/>
+  <rect width="128" height="128" rx="29" fill="url(#r)"/>
+  <rect width="128" height="128" rx="29" fill="url(#b)"/>
+  <rect x="1.25" y="1.25" width="125.5" height="125.5" rx="27.75" fill="none" stroke="url(#o)" stroke-width="2.5"/>
+  <g fill="url(#k)" transform="translate(10.2 10.4) scale(.84)">
+    <path d="M22 21H42V62.8L99.1 107.9H72.8L42 76.3V108H22Z"/>
     <path d="M57.7 49.4 82.3 21.1H106.4L70.8 57Z"/>
   </g>
 </svg>
