@@ -1,104 +1,107 @@
-<p align="center"><img src="src/assets/logo-full.svg" alt="Kae Mods" width="320"></p>
+<p align="center"><img src="docs/screenshots/banner.jpg" alt="Kae Mods – mod manager for Deadlock" width="100%"></p>
 
-[![Release](https://img.shields.io/github/v/release/TheGudwinn/kae-mods)](https://github.com/TheGudwinn/kae-mods/releases)
-[![Issues](https://img.shields.io/github/issues/TheGudwinn/kae-mods)](https://github.com/TheGudwinn/kae-mods/issues)
-[![License](https://img.shields.io/github/license/TheGudwinn/kae-mods)](LICENSE)
-[![Tauri](https://img.shields.io/badge/Built%20with-Tauri-24C8DB)](https://tauri.app)
+<h1 align="center">Kae Mods</h1>
 
-A mod manager for the Valve game Deadlock, built with Tauri, Rust, React and TypeScript.
-Installs mods from GameBanana, manages their load order and updates, and works through proxies and mirrors on unreliable networks.
+<p align="center">A free, open-source mod manager for Valve's Deadlock.<br>Install mods in one click, keep them updated and find the one a game patch broke.</p>
 
-[Download](https://github.com/TheGudwinn/kae-mods/releases) | [Report a bug](https://github.com/TheGudwinn/kae-mods/issues) | [Request a feature](https://github.com/TheGudwinn/kae-mods/issues)
+<p align="center">
+  <a href="https://github.com/TheGudwinn/kae-mods/releases/latest"><img src="https://img.shields.io/github/v/release/TheGudwinn/kae-mods?style=for-the-badge&label=release&color=1b1b1f" alt="Latest release"></a>
+  <a href="https://github.com/TheGudwinn/kae-mods/releases"><img src="https://img.shields.io/github/downloads/TheGudwinn/kae-mods/total?style=for-the-badge&color=1b1b1f" alt="Downloads"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/TheGudwinn/kae-mods?style=for-the-badge&color=1b1b1f" alt="GPL-3.0"></a>
+</p>
 
-Table of Contents
------------------
+<p align="center">
+  <b><a href="https://kaemods.cc/en/download/">Download</a></b> ·
+  <a href="https://kaemods.cc">Website</a> ·
+  <a href="https://kaemods.cc/en/news/how-to-install-deadlock-mods/">Install guide</a> ·
+  <a href="https://github.com/TheGudwinn/kae-mods/issues">Report a bug</a> ·
+  <a href="README.ru.md">Русский</a>
+</p>
 
-1. [Features](#features)
-2. [Installation](#installation)
-3. [Usage](#usage)
-4. [Game integration](#game-integration)
-5. [Development](#development)
-6. [Known gaps](#known-gaps)
-7. [License](#license)
-8. [Contact](#contact)
+## Screenshots
 
-Features
---------
+| Catalog | Library |
+|---|---|
+| ![Mod catalog](docs/screenshots/catalog.jpg) | ![Mod library](docs/screenshots/library.jpg) |
 
-- **Catalog**: GameBanana search, categories and sorting. The catalog is cached locally and opens without a connection.
-- **Installation**: `.zip`, `.7z`, `.rar` and `.vpk` archives, validated before extraction (zip-slip protection, executables rejected, size limits).
-- **Download queue**: sequential, pausable and resumable, persisted across restarts.
-- **Library**: enable, disable and remove mods, set the load order (`pakNN` slots), undo the last action.
-- **Updates**: in-app, single or bulk, including mods installed by other managers.
-- **Camera check**: verifies hero cameras in installed models, including zstd-compressed resources, and marks fixed mods.
-- **History**: installs and updates are listed on the Downloads page and kept between runs.
-- **Profiles**: mod sets with JSON export and import, plus a one-line share code (`kae1:...`) to paste into a chat.
-- **After a game patch**: mods installed on an older game build are listed with a risk level (hero models, effects and scripts break most often). Check for updates or switch the risky ones off in one click.
-- **Find the broken mod**: switches half of the mods off, you start the game and answer whether the problem is still there; a few steps find the cause. Everything can be put back as it was.
-- **Look inside before installing**: the mod page can show what a file changes (models, textures, sounds, heroes) without installing it.
-- **Network**: HTTP, HTTPS and SOCKS5 proxies, a mirror list and step-by-step diagnostics (DNS, TCP, TLS).
-- **Self-update**: signed application updates.
-- **Privacy**: no telemetry; your library stays on your computer. An account is only needed to publish, like or comment on player builds (Steam sign-in on kaemods.cc). Mods are never executed; only resources are extracted from archives.
+| Hero skins in 3D | Builds |
+|---|---|
+| ![3D preview of hero skins](docs/screenshots/heroes.jpg) | ![Mod builds](docs/screenshots/builds.jpg) |
 
-Network requests
-----------------
+## What it does
 
-The only hosts the app talks to: `gamebanana.com` and `images.gamebanana.com` (catalog and downloads), `api.deadlock-api.com`
-(hero portraits), `kaemods.cc` (player builds: only when you open that tab; publishing sends the name, description and list of mod ids), `github.com` (update check, can be turned off in Settings) and `raw.githubusercontent.com` (news and community collections from the `content/` folder of this repository; the last copy is kept for offline use). The library lives in a local database on your machine.
+**Mods**
+- GameBanana catalog with search, categories and sorting. It is cached and opens without a connection
+- One-click install of `.zip`, `.7z`, `.rar` and `.vpk`, with a queue you can pause
+- Enable, disable, reorder and remove mods, undo the last action
+- Updates one by one or all at once, including mods installed by other managers
+- 3D preview of hero skins with ability animations
 
-Installation
-------------
+**After a game patch**
+- A list of risky mods, switched off with one button and offered back when the author updates them
+- A search for the broken mod by halves
+- A camera check for hero models
 
-Windows 10 or 11 is required. Download the installer from the [Releases](https://github.com/TheGudwinn/kae-mods/releases) page and run it.
-The installer bundles WebView2 and does not need an internet connection.
+**Sharing**
+- Profiles with a one-line share code
+- Player builds on [kaemods.cc](https://kaemods.cc/en/builds/)
 
-Usage
------
+**Restricted networks**
+- HTTP, HTTPS and SOCKS5 proxies, mirrors and step-by-step diagnostics
 
-1. Start Kae Mods. It locates the Deadlock installation through Steam; the path can be set manually in Settings.
-2. Open the catalog, pick a mod and press Install. Progress is shown in the left panel and on the Downloads page.
-3. Manage installed mods in the Library: toggle, reorder, update or remove them.
+## Installation
 
-Game integration
-----------------
+Windows 10 or 11 and Deadlock from Steam.
 
-- The game mounts only `pakNN_dir.vpk` files from `addons`. Kae Mods names its files accordingly and identifies its own files through its database.
-- `gameinfo.gi` is modified minimally and backed up first. If missing, the `Mod citadel` and `Write citadel` entries are added.
-- All changes are journaled and can be undone.
+| Edition | What is inside | File in [Releases](https://github.com/TheGudwinn/kae-mods/releases/latest) |
+|---|---|---|
+| Deadlock | Only Deadlock | `Kae-Mods-Deadlock-…-installer.exe` |
+| Full | Deadlock and a Minecraft section | `Kae-Mods-…-installer.exe` |
 
-Development
------------
+Portable versions are next to the installers. They run without installing and do not update themselves.
 
-Requirements: Node 24, pnpm, Rust (stable) and, on Windows, Visual Studio Build Tools with the C++ workload.
+1. Run the installer. If SmartScreen warns you, choose **More info**, then **Run anyway**
+2. Kae Mods finds the game through Steam, or set the path in Settings
+3. Pick a mod in the catalog, press **Install**, then **Play**
+
+## Safety and privacy
+
+- No telemetry. Your library stays on your computer
+- Mods are never executed: only resources are extracted from archives, with zip-slip protection and size limits
+- `gameinfo.gi` is changed minimally and backed up first, every change is journaled
+- No account is needed to install mods. Steam sign-in is only for builds, comments and likes
+
+<details>
+<summary><b>Which hosts the app talks to</b></summary>
+
+| Host | Why |
+|---|---|
+| `gamebanana.com`, `images.gamebanana.com` | Catalog and downloads |
+| `api.deadlock-api.com`, `assets-bucket.deadlock-api.com` | Heroes, pictures and statistics |
+| `kaemods.cc` | Player builds, news, sign-in and sync if you turn it on |
+| `github.com`, `raw.githubusercontent.com` | Updates (can be turned off), collections |
+| Modrinth, CurseForge, Mojang, Microsoft, mod loader and Java servers | Minecraft section of the full edition only |
+
+</details>
+
+## Development
+
+Node 24, pnpm, stable Rust and, on Windows, Visual Studio Build Tools with the C++ workload.
 
 ```bash
 git clone https://github.com/TheGudwinn/kae-mods.git
 cd kae-mods
 pnpm install
-pnpm tauri dev       # application with hot reload
-pnpm build           # type check and build the interface
+pnpm tauri dev                                        # app with hot reload
+pnpm build                                            # type check and build the interface
 cargo test --manifest-path src-tauri/Cargo.toml
 ```
 
-Tests use local mock servers and an embedded PostgreSQL. Tests marked `#[ignore]` access the real GameBanana and are run
-separately: `cargo test --test live_mods_flow -- --ignored --nocapture`.
+`pnpm dev` in a plain browser shows the interface with sample data. Tests marked `#[ignore]` reach the real GameBanana:
+`cargo test --test live_mods_flow -- --ignored --nocapture`.
 
-Running `pnpm dev` in a regular browser (without Tauri) serves the interface with sample data for layout work.
+## License
 
-Known gaps
-----------
+[GPL-3.0](LICENSE). See also [third-party notices](THIRD-PARTY-NOTICES.md).
 
-- Which slot wins when files overlap has not been verified in the game (assumed: the lower number).
-
-License
--------
-
-Distributed under the GNU General Public License v3.0. See [LICENSE](LICENSE).
-
-This project is not affiliated with Valve Corporation. Deadlock is a trademark of Valve Corporation.
-
-Contact
--------
-
-- Repository: https://github.com/TheGudwinn/kae-mods
-- Issues: https://github.com/TheGudwinn/kae-mods/issues
+Kae Mods is a community project, not affiliated with Valve Corporation. Deadlock is a trademark of Valve Corporation.
