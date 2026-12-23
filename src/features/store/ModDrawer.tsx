@@ -8,6 +8,8 @@ import { openExternal } from "../../lib/open";
 import StateMark from "../../components/StateMark";
 import type { GroupState } from "../../lib/foreign";
 import Icon from "../../components/Icons";
+import { cover } from "../../lib/nsfw";
+import { favMods, toggleFavMod } from "../../lib/favs";
 import { catName, fileExt, formatBytes, htmlToText, humanizeError, isInstallable } from "../../lib/format";
 
 type Props = {
@@ -73,6 +75,8 @@ export default function ModDrawer({ mod, installed, queued, busy, onClose, onIns
   const flown = useFlight(box, ".modal-shot");
   useModal(box, close);
 
+  const rated = { nsfw: mod.nsfw || d?.summary.nsfw };
+  const fav = favMods.use().some((m) => m.id === mod.id);
   const image = shots[Math.min(shot, Math.max(0, shots.length - 1))] ?? null;
   const desc = d?.description_html ? htmlToText(d.description_html) : "";
 
@@ -84,7 +88,7 @@ export default function ModDrawer({ mod, installed, queued, busy, onClose, onIns
           <div className="modal-media">
             {image ? (
               <button type="button" className="modal-shot" onClick={() => setZoom(true)} aria-label={t("drawer.openShot")} title={t("drawer.openShot")}>
-                <img src={image} alt="" decoding="async" />
+                <img className={cover(rated)} src={image} alt="" decoding="async" />
               </button>
             ) : (
               <div className="modal-shot modal-shot-empty" aria-hidden="true">
@@ -95,7 +99,7 @@ export default function ModDrawer({ mod, installed, queued, busy, onClose, onIns
               <div className="shots" role="list" aria-label={t("drawer.screens", { count: shots.length })}>
                 {shots.map((u, i) => (
                   <button key={u} type="button" role="listitem" className={`shot ${i === shot ? "shot-on" : ""}`} aria-label={`${t("drawer.screen")} ${i + 1}`} onClick={() => setShot(i)}>
-                    <img src={u} alt="" loading="lazy" decoding="async" />
+                    <img className={cover(rated)} src={u} alt="" loading="lazy" decoding="async" />
                   </button>
                 ))}
               </div>
@@ -105,6 +109,11 @@ export default function ModDrawer({ mod, installed, queued, busy, onClose, onIns
           <div className="modal-info">
             <header className="modal-head">
               <h2>{mod.name}</h2>
+              {/^s?\d+$/.test(mod.id) && (
+                <button type="button" className={`btn-icon fav-btn ${fav ? "is-fav" : ""}`} aria-pressed={fav} aria-label={t(fav ? "catalog.unfav" : "catalog.fav")} title={t(fav ? "catalog.unfav" : "catalog.fav")} onClick={() => toggleFavMod(d?.summary ?? mod)}>
+                  <Icon name="star" size={18} />
+                </button>
+              )}
               <button className="btn-icon modal-close" onClick={close} autoFocus aria-label={t("drawer.close")} title={t("drawer.close")}>
                 <Icon name="close" size={18} />
               </button>

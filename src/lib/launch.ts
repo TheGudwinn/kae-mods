@@ -77,6 +77,7 @@ export function launchLabels(p: GamePrefs, t: (k: string) => string): string[] {
   if (p.show_fps) out.push(t("launch.showFps"));
   if (p.high_priority) out.push(t("launch.priority"));
   if (p.no_focus_sleep) out.push(t("launch.noSleep"));
+  if (p.exec_autoexec) out.push("+exec autoexec");
   if (p.extra.trim()) out.push(p.extra.trim());
   return out.length > 0 ? out : [t("launch.standard")];
 }

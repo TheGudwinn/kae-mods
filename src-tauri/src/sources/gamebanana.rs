@@ -95,6 +95,11 @@ struct Rec {
     root_category: Option<Name>,
     #[serde(rename = "_aCategory")]
     category: Option<Name>,
+    /// "show" for ordinary mods; "warn" or "hide" when the site covers the pictures.
+    #[serde(rename = "_sInitialVisibility")]
+    visibility: Option<String>,
+    #[serde(rename = "_bHasContentRatings", default)]
+    rated: bool,
     #[serde(rename = "_sVersion")]
     version: Option<String>,
     #[serde(rename = "_nLikeCount", default)]
@@ -155,6 +160,7 @@ fn summary(r: &Rec) -> ModSummary {
         views: r.views,
         updated_at: r.modified.max(r.added),
         page_url: r.url.clone(),
+        nsfw: r.rated || r.visibility.as_deref().is_some_and(|v| v != "show"),
     }
 }
 

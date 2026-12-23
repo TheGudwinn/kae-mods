@@ -1,3 +1,11 @@
+import MomentsPage from "./features/moments/MomentsPage";
+import CrosshairPage from "./features/crosshair/CrosshairPage";
+import DmmImport, { type DmmChoice, type DmmPreview } from "./features/library/DmmImport";
+import { saveCrosshairs } from "./lib/crosshair";
+import { addFavIds } from "./lib/favs";
+import { skinsByHero, type Skin } from "./lib/heroSkins";
+import { useNsfwAttribute } from "./lib/nsfw";
+import { drawSkins, randomSkins } from "./lib/randomskins";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { listen } from "@tauri-apps/api/event";
@@ -72,7 +80,7 @@ import Minecraft, { type McPage } from "./features/minecraft/Minecraft";
 const Skins = lazy(() => import("./features/skins/Skins")); // pulls in the 3D engine, so it loads on first visit
 
 type GameId = "deadlock" | "minecraft";
-type View = "home" | "catalog" | "library" | "profiles" | "community" | "downloads" | "performance" | "fixes" | "skins" | "stats" | "settings";
+type View = "home" | "catalog" | "library" | "profiles" | "community" | "downloads" | "performance" | "fixes" | "skins" | "stats" | "crosshair" | "moments" | "settings";
 
 export default function App() {
   const { t } = useTranslation();
@@ -143,6 +151,7 @@ export default function App() {
     if (welcome && !localStorage.getItem("kea.appearance")) setAppearance({ rail: "open" });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only at start
   }, []);
+  useNsfwAttribute();
   const railRef = useRef<HTMLElement>(null);
   const [ind, setInd] = useState<{ y: number; h: number } | null>(null);
   const [indReady, setIndReady] = useState(false);
@@ -598,7 +607,8 @@ export default function App() {
   }
   const installMissing = (p: Profile) =>
     void run(async () => {
-      const missing = p.mods.filter((m) => !m.installed);
+      // a mod that came from a file cannot be downloaded again
+      const missing = p.mods.filter((m) => !m.installed && m.source === "gamebanana");
       const choose: typeof missing = [];
       let added = 0;
       for (const m of missing) {
@@ -664,6 +674,35 @@ export default function App() {
     }));
   }
 
+  const installFromFile = () =>
+    void run(async () => {
+      let path: string | null = "mock.vpk";
+      if (isTauri) {
+        const { open } = await import("@tauri-apps/plugin-dialog");
+        const picked = await open({ multiple: false, filters: [{ name: "Mod", extensions: ["vpk", "zip", "7z", "rar"] }] });
+        path = typeof picked === "string" ? picked : null;
+      }
+      if (!path) return;
+      const r = await call<InstallResult>("install_local", { path });
+      markChanged();
+      say(t("activity.done", { name: r.name }));
+    });
+
+  const [dmmOpen, setDmmOpen] = useState(false);
+  const importDmm = (p: DmmPreview, choice: DmmChoice) =>
+    void run(async () => {
+      let r = { mods: 0, builds: [] as string[] };
+      const back = await undoable(["dmm"], async () => {
+        if (choice.mods || choice.builds) r = await call<typeof r>("dmm_import", { mods: choice.mods, builds: choice.builds });
+      });
+      const crosshairs = choice.crosshairs ? saveCrosshairs(p.crosshairs.map((c, i) => ({ name: i ? `DMM ${i + 1}` : "DMM", c }))) : 0;
+      if (choice.randomizer) randomSkins.set((s) => ({ ...s, pool: [...new Set([...s.pool, ...p.randomizer])] }));
+      if (r.mods > 0) markChanged();
+      const favs = choice.favorites ? await addFavIds(p.favorites) : 0;
+      const sub = [r.builds.length > 0 && t("dmm.doneBuilds", { list: r.builds.join(", ") }), favs > 0 && t("dmm.doneFavs", { n: favs }), crosshairs > 0 && t("dmm.doneCrosshairs", { n: crosshairs })].filter(Boolean).join(" ");
+      setActivity({ kind: "ok", text: t("dmm.done", { n: r.mods }), sub: sub || undefined, action: r.mods > 0 ? back : undefined });
+    });
+
   const doApplyProfile = (p: Profile, prefs: GamePrefs | null) =>
     void run(async () => {
       const was = profiles?.find((x) => x.active)?.id ?? null;
@@ -687,7 +726,8 @@ export default function App() {
         // the mods are switched already: a failure here must not hide that
         try {
           const now = await call<GamePrefs>("get_game_prefs");
-          await call("save_game_prefs", { prefs });
+          // settings remembered by an older version do not say anything about autoexec.cfg: keep what is set
+          await call("save_game_prefs", { prefs: { exec_autoexec: now.exec_autoexec, ...prefs } });
           before = now;
           launchBefore.current = now;
         } catch {
@@ -940,6 +980,16 @@ export default function App() {
     setActivity({ kind: "ok", text: t("blocked.fixed") });
     return true;
   };
+  /** Puts one of the chosen skins on every hero. A failure must not keep the game from starting. */
+  const shuffleSkins = async () => {
+    const { on, off } = drawSkins(skinsByHero(installed ?? [], groups, known, contents, t), randomSkins.get().pool);
+    const set = (s: Skin, enabled: boolean) => (s.own != null ? call("set_mod_enabled", { id: s.own, enabled }) : call("set_foreign_enabled", { files: s.foreign!.files.map((f) => f.name), id: s.foreign!.id, enabled }));
+    let failed = 0;
+    for (const s of off) await set(s, false).catch(() => failed++);
+    for (const s of on) await set(s, true).catch(() => failed++);
+    if (on.length + off.length > 0) await refresh();
+    return failed;
+  };
   const launchGame = async (anyway = false) => {
     const problem = anyway ? null : await checkBlocked();
     if (problem) {
@@ -955,6 +1005,7 @@ export default function App() {
     }
     setLaunching(true);
     try {
+      const failed = randomSkins.get().on && loaded && !running ? await shuffleSkins() : 0;
       const args = await call<string>("launch_game");
       setPending(false);
       setLaunched(true);
@@ -963,7 +1014,7 @@ export default function App() {
       } catch {
         /* only the first-run hint depends on it */
       }
-      setActivity({ kind: "ok", text: args ? t("game.started", { args }) : t("game.startedPlain") });
+      setActivity({ kind: "ok", text: args ? t("game.started", { args }) : t("game.startedPlain"), sub: failed > 0 ? t("skins.randomFailed") : undefined });
     } catch (e) {
       setActivity({ kind: "error", text: humanizeError(t, e) });
     } finally {
@@ -1084,7 +1135,7 @@ export default function App() {
     } as const;
   };
 
-  const order: View[] = ["home", "catalog", "library", "profiles", "skins", "stats", "settings"];
+  const order: View[] = ["home", "catalog", "library", "profiles", "skins", "stats", "crosshair", "moments", "settings"];
   // pages that live under another rail item: profiles under the library, performance under diagnostics
   const railOf = (v: View): View | null => (v === "performance" || v === "fixes" ? "settings" : v === "community" ? "profiles" : v === "downloads" ? null : v);
   useEffect(() => {
@@ -1176,6 +1227,8 @@ export default function App() {
             ["profiles", "layers", 0],
             ["skins", "skins", 0],
             ["stats", "trend", 0],
+            ["crosshair", "crosshair", 0],
+            ["moments", "video", 0],
           ] as const
         ).map(([id, icon, badge]) => (
           <button key={id} className="rail-item" data-tip={hint(id)} aria-current={railOf(view) === id ? "page" : undefined} aria-label={navName(id)} aria-keyshortcuts={`Alt+${order.indexOf(id) + 1}`} onClick={() => setView(id)}>
@@ -1401,6 +1454,10 @@ export default function App() {
           <Suspense fallback={null}><Skins mods={installed} groups={groups} known={known} contents={contents} gameFound={!!game} onToggle={toggle} onToggleForeign={toggleForeign} onGoCatalog={() => setView("catalog")} onFind={(text) => { setSearch((x) => ({ text, n: x.n + 1 })); setView("catalog"); }} /></Suspense>
         ) : view === "stats" ? (
           <Stats />
+        ) : view === "crosshair" ? (
+          <CrosshairPage gameFound={!!game} gameRunning={running} />
+        ) : view === "moments" ? (
+          <MomentsPage gameFound={!!game} gameRunning={running} onModInstalled={() => (markChanged(), void refresh())} />
         ) : view === "performance" ? (
           <>
             {diagTabs}
@@ -1480,6 +1537,8 @@ export default function App() {
             onToggleForeign={toggleForeign}
             onRemove={remove}
             onUndo={undo}
+            onImportDmm={() => setDmmOpen(true)}
+            onInstallFile={installFromFile}
             onReorder={reorder}
             onOpen={setOpen}
             attention={quietAttention}
@@ -1508,6 +1567,7 @@ export default function App() {
 
       <Leave ms={420}>{welcome && <Welcome onDone={closeWelcome} onSkip={() => (hideOnboarding(), closeWelcome())} />}</Leave>
       <TooltipLayer />
+      <Leave>{dmmOpen && <DmmImport onClose={() => setDmmOpen(false)} onImport={importDmm} />}</Leave>
       <Leave>{feedbackOpen && <Feedback build={game?.build_id ?? null} onClose={() => setFeedbackOpen(false)} />}</Leave>
       {open && <ModDrawer mod={open} installed={installedIds.has(open.id)} queued={queuedModIds.has(open.id)} busy={busy} onClose={() => setOpen(null)} onInstall={installFile} manage={manageOf(open)} />}
       <Leave>

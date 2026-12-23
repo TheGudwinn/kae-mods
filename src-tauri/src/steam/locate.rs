@@ -182,6 +182,27 @@ fn build_id_near(root: &Path) -> Option<String> {
     v.get("AppState")?.get("buildid")?.as_str().map(str::to_string)
 }
 
+/// The name of the player signed in to Steam on this computer.
+pub fn player_name() -> Option<String> {
+    #[cfg(windows)]
+    {
+        use winreg::{enums::HKEY_CURRENT_USER, RegKey};
+        let user: u32 = RegKey::predef(HKEY_CURRENT_USER).open_subkey(r"Software\Valve\Steam\ActiveProcess").ok()?.get_value("ActiveUser").ok()?;
+        steam_roots().iter().find_map(|r| name_in(&std::fs::read_to_string(r.join("config").join("loginusers.vdf")).ok()?, user))
+    }
+    #[cfg(not(windows))]
+    None
+}
+
+/// The name of one account in the text of `loginusers.vdf`.
+fn name_in(text: &str, user: u32) -> Option<String> {
+    let id = format!("\"{}\"", 76_561_197_960_265_728 + u64::from(user));
+    let block = text.split_once(&id)?.1.split_once('}')?.0;
+    let line = block.lines().map(str::trim).find(|l| l.to_lowercase().starts_with("\"personaname\""))?;
+    let value = line["\"personaname\"".len()..].trim().strip_prefix('"')?.strip_suffix('"')?;
+    Some(value.replace("\\\"", "\"").replace("\\\\", "\\")).filter(|n| !n.is_empty())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -201,5 +222,25 @@ mod tests {
         assert!(!files_missing(None, &roots));
         assert!(!files_missing(citadel.to_str(), &[]));
         std::fs::remove_dir_all(&lib).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod name_tests {
+    use super::*;
+
+    #[test]
+    fn the_name_of_the_signed_in_account_is_read() {
+        let t = "\"users\"\n{\n\t\"76561197960265729\"\n\t{\n\t\t\"AccountName\"\t\t\"a\"\n\t\t\"PersonaName\"\t\t\"One\"\n\t}\n\t\"76561197960265730\"\n\t{\n\t\t\"PersonaName\"\t\t\"Two \\\"x\\\"\"\n\t}\n}\n";
+        assert_eq!(name_in(t, 1).as_deref(), Some("One"));
+        assert_eq!(name_in(t, 2).as_deref(), Some("Two \"x\""));
+        assert_eq!(name_in(t, 3), None);
+    }
+
+    /// Says only whether a name was found: `--ignored live_name`.
+    #[test]
+    #[ignore]
+    fn live_name() {
+        assert!(player_name().is_some());
     }
 }

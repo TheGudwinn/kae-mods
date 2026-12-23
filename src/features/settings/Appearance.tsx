@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { useRef, useState } from "react";
+import { nsfwMode, type NsfwMode } from "../../lib/nsfw";
 import { WALL_PRESETS, clearWallpaper, pickWallpaper, resetAppearance, setAppearance, useAppearance, useEffectiveWallpaper, useWallpaper, type Appearance as Look } from "../../lib/appearance";
 
 /** A row of mutually exclusive choices, shown as a segmented control. */
@@ -34,6 +35,7 @@ export default function Appearance() {
   const o = <K extends keyof Look>(_key: K, values: Look[K][], tkey: string) => values.map((v) => ({ value: v, label: t(`appearance.${tkey}.${String(v)}`) }));
   const own = useWallpaper();
   const wall = useEffectiveWallpaper();
+  const nsfw = nsfwMode.use();
   const file = useRef<HTMLInputElement>(null);
   const [wallErr, setWallErr] = useState(false);
   const [drag, setDrag] = useState(false);
@@ -55,6 +57,10 @@ export default function Appearance() {
 
       <Row title={t("appearance.theme")}>
         <Seg label={t("appearance.theme")} value={a.theme} options={o("theme", ["graphite", "deadlock"], "themes")} onChange={(v) => setAppearance({ theme: v })} />
+      </Row>
+
+      <Row title={t("appearance.nsfw")} hint={t("appearance.nsfwHint")}>
+        <Seg<NsfwMode> label={t("appearance.nsfw")} value={nsfw} options={(["blur", "hide", "show"] as const).map((v) => ({ value: v, label: t(`appearance.nsfw_${v}`) }))} onChange={nsfwMode.set} />
       </Row>
 
       <div className="wallset">

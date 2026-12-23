@@ -6,6 +6,8 @@ import Select from "../../components/Select";
 import CatTree from "./CatTree";
 import HeroIcon from "../../components/HeroIcon";
 import Icon from "../../components/Icons";
+import { favMods, toggleFavMod } from "../../lib/favs";
+import { cover, nsfwMode } from "../../lib/nsfw";
 import EmptyState from "../../components/EmptyState";
 
 type Props = {
@@ -114,6 +116,10 @@ export default function Catalog({ installedIds, queuedIds, busy, onOpen, onInsta
   const [loading, setLoading] = useState(true);
   const [reload, setReload] = useState(0);
   const [hideInstalled, setHideInstalled] = useState(false);
+  const [onlyFavs, setOnlyFavs] = useState(false);
+  const favs = favMods.use();
+  const favIds = new Set(favs.map((m) => m.id));
+  const nsfw = nsfwMode.use();
   // second level of the category tree: for Skins these are the heroes
   const [sub, setSub] = useState<number | null>(null);
   // the list grows as the page is scrolled instead of switching pages
@@ -186,8 +192,11 @@ export default function Catalog({ installedIds, queuedIds, busy, onOpen, onInsta
   // the site searches the whole catalog, so the chosen section is applied to the answer here
   const section = sub !== null ? names[sub] : category !== null ? names[category] : undefined;
   const within = searching && section && data ? acc.filter((m) => m.category === section || (sub === null && kinds.includes(m.category ?? ""))) : acc;
-  const items = hideInstalled ? within.filter((m) => !installedIds.has(m.id)) : within;
-  const dirty = !!text || category !== null || sub !== null || sort !== "newest" || hideInstalled;
+  const inSection = (m: Mod) => !section || m.category === section || (sub === null && kinds.includes(m.category ?? ""));
+  // the favourites are kept on this computer: they are searched here and need no answer from the site
+  const base = onlyFavs ? favs.filter((m) => m.name.toLowerCase().includes(text.trim().toLowerCase()) && inSection(m)) : within;
+  const items = base.filter((m) => !(hideInstalled && installedIds.has(m.id)) && !(nsfw === "hide" && m.nsfw));
+  const dirty = !!text || category !== null || sub !== null || sort !== "newest" || hideInstalled || onlyFavs;
   const reset = () => {
     setText("");
     setQuery("");
@@ -195,6 +204,7 @@ export default function Catalog({ installedIds, queuedIds, busy, onOpen, onInsta
     setSub(null);
     setSort("newest");
     setHideInstalled(false);
+    setOnlyFavs(false);
     setPage(1);
   };
 
@@ -204,7 +214,7 @@ export default function Catalog({ installedIds, queuedIds, busy, onOpen, onInsta
     if (thin && !loading) setPage((p) => p + 1);
   }, [thin, loading, page]);
 
-  const more = !!data?.has_more && !loading;
+  const more = !onlyFavs && !!data?.has_more && !loading;
   useEffect(() => {
     const el = sentinel.current;
     if (!el || !more) return;
@@ -218,13 +228,13 @@ export default function Catalog({ installedIds, queuedIds, busy, onOpen, onInsta
       <header className="view-head">
         <div className="view-title-row">
           <h1 className="view-title">{t("catalog.title")}</h1>
-          {data && !(searching && section) && <span className="stat">{t("catalog.found", { count: data.total })}</span>}
+          {onlyFavs ? <span className="stat">{t("catalog.found", { count: items.length })}</span> : data && !(searching && section) && <span className="stat">{t("catalog.found", { count: data.total })}</span>}
         </div>
         <div className="toolbar bar-row">
           <div className="search-box">
             <input className="field search" data-page-search type="search" value={text} placeholder={`${t("catalog.search")}  ·  Ctrl+K`} aria-label={t("catalog.search")} onChange={(e) => setText(e.target.value)} />
           </div>
-          {!searching && (
+          {!searching && !onlyFavs && (
           <Select
             label={t("catalog.sort.most_liked")}
             className="select-sort"
@@ -236,6 +246,10 @@ export default function Catalog({ installedIds, queuedIds, busy, onOpen, onInsta
             options={SORTS.map((s) => ({ value: s, label: t(`catalog.sort.${s}`) }))}
           />
           )}
+          <label className="check">
+            <input type="checkbox" checked={onlyFavs} onChange={(e) => setOnlyFavs(e.target.checked)} />
+            <span>{t("catalog.onlyFavs")}</span>
+          </label>
           <label className="check">
             <input type="checkbox" checked={hideInstalled} onChange={(e) => setHideInstalled(e.target.checked)} />
             <span>{t("catalog.hideInstalled")}</span>
@@ -250,14 +264,14 @@ export default function Catalog({ installedIds, queuedIds, busy, onOpen, onInsta
             <Icon name="close" size={12} />
           </button>
         )}
-        {searching && !section && <p className="note">{t("catalog.searchNote")}</p>}
+        {searching && !section && !onlyFavs && <p className="note">{t("catalog.searchNote")}</p>}
         {data?.cached_at && <p className="note note-warn">{t("catalog.offline", { date: new Date(data.cached_at * 1000).toLocaleString() })}</p>}
       </header>
 
       <div className="cat-layout">
       <CatTree cats={cats} category={category} sub={sub} off={false} onChoose={choose} onNames={onNames} />
       <div className="cat-main">
-      {error && !data && (
+      {error && !data && !onlyFavs && (
         <EmptyState tone="problem" title={t("catalog.errorTitle")} text={error}>
           <button className="btn btn-primary" onClick={() => setReload((n) => n + 1)}>
             {t("catalog.retry")}
@@ -267,7 +281,7 @@ export default function Catalog({ installedIds, queuedIds, busy, onOpen, onInsta
           </button>
         </EmptyState>
       )}
-      {error && data && (
+      {error && data && !onlyFavs && (
         <div className="banner" role="alert">
           <span>{error}</span>
           <button className="btn" onClick={() => setReload((n) => n + 1)}>
@@ -276,7 +290,7 @@ export default function Catalog({ installedIds, queuedIds, busy, onOpen, onInsta
         </div>
       )}
 
-      {loading && !data && (
+      {loading && !data && !onlyFavs && (
         <ul className="tiles" aria-hidden="true">
           {Array.from({ length: 8 }, (_, i) => (
             <li key={i}>
@@ -286,7 +300,15 @@ export default function Catalog({ installedIds, queuedIds, busy, onOpen, onInsta
         </ul>
       )}
 
-      {data && items.length === 0 && !loading && !thin && (
+      {onlyFavs && items.length === 0 && (
+        <EmptyState art="catalog" title={t("catalog.noFavs")} text={t(favs.length ? "catalog.noFavsHere" : "catalog.noFavsText")}>
+          <button className="btn btn-primary" onClick={reset}>
+            {t("catalog.reset")}
+          </button>
+        </EmptyState>
+      )}
+
+      {!onlyFavs && data && items.length === 0 && !loading && !thin && (
         <EmptyState art="catalog" title={t("catalog.emptyTitle")} text={hideInstalled && acc.length > 0 ? t("catalog.allInstalled") : t("catalog.empty")}>
           {dirty && (
             <button className="btn btn-primary" onClick={reset}>
@@ -296,9 +318,9 @@ export default function Catalog({ installedIds, queuedIds, busy, onOpen, onInsta
         </EmptyState>
       )}
 
-      {data && items.length > 0 && (
+      {(onlyFavs || data) && items.length > 0 && (
         <>
-          <ul className={`tiles catalog-tiles ${loading && page === 1 ? "grid-busy" : ""}`}>
+          <ul className={`tiles catalog-tiles ${!onlyFavs && loading && page === 1 ? "grid-busy" : ""}`}>
             {items.map((m) => {
               const have = installedIds.has(m.id);
               return (
@@ -306,8 +328,8 @@ export default function Catalog({ installedIds, queuedIds, busy, onOpen, onInsta
                   <button className="tile-cover tile-cover-btn" onClick={() => onOpen(m)} aria-label={`${t("catalog.details")}: ${m.name}`}>
                     {m.thumbnail ? (
                       <>
-                        <img className="tile-img" src={m.thumbnail} alt="" loading="lazy" decoding="async" />
-                        <TileReel id={m.id} />
+                        <img className={cover(m, "tile-img")} src={m.thumbnail} alt="" loading="lazy" decoding="async" />
+                        {!(m.nsfw && nsfw !== "show") && <TileReel id={m.id} />}
                       </>
                     ) : (
                       <span className="tile-img tile-img-empty" aria-hidden="true">
@@ -322,6 +344,9 @@ export default function Catalog({ installedIds, queuedIds, busy, onOpen, onInsta
                         <Icon name="check" size={16} />
                       </span>
                     )}
+                  </button>
+                  <button type="button" className={`fav-btn fav-tile ${favIds.has(m.id) ? "is-fav" : ""}`} aria-pressed={favIds.has(m.id)} aria-label={`${t(favIds.has(m.id) ? "catalog.unfav" : "catalog.fav")}: ${m.name}`} title={t(favIds.has(m.id) ? "catalog.unfav" : "catalog.fav")} onClick={() => toggleFavMod(m)}>
+                    <Icon name="star" size={16} />
                   </button>
                   <div className="tile-body">
                     <div className="tile-title" title={m.name}>
@@ -350,7 +375,7 @@ export default function Catalog({ installedIds, queuedIds, busy, onOpen, onInsta
               );
             })}
           </ul>
-          <div ref={sentinel} className="more" aria-live="polite">
+          {!onlyFavs && data && <div ref={sentinel} className="more" aria-live="polite">
             {loading ? (
               <span className="more-spin" aria-label={t("catalog.loadingMore")} />
             ) : data.has_more ? (
@@ -360,7 +385,7 @@ export default function Catalog({ installedIds, queuedIds, busy, onOpen, onInsta
             ) : (
               <span className="stat">{t("catalog.end", { count: items.length })}</span>
             )}
-          </div>
+          </div>}
         </>
       )}
       </div>

@@ -105,21 +105,20 @@ pub(super) async fn undo_batch(state: &AppState, batch: &str) {
 
 /// Installs an already downloaded archive: records the mod, picks the first free slot, copies the files.
 /// Called by the download queue once a transfer has finished.
-pub(super) async fn perform_install(state: &AppState, remote_id: &str, mod_name: &str, version: Option<String>, file: &ModFile, dest: &Path) -> Result<InstallResult, String> {
+pub(super) async fn perform_install(state: &AppState, source_id: &str, remote_id: &str, mod_name: &str, version: Option<String>, file: &ModFile, dest: &Path) -> Result<InstallResult, String> {
     let _guard = state.busy.lock().await;
     let game = game(state)?;
     let d = dirs(state);
-    let source = state.source();
     let db = state.db().await?;
 
-    if let Some(existing) = store::find_by_remote(&db.pool, source.id(), remote_id).await.map_err(err)? {
+    if let Some(existing) = store::find_by_remote(&db.pool, source_id, remote_id).await.map_err(err)? {
         if existing.state == "installed" {
             return Err("already_installed".into());
         }
         store::delete_mod(&db.pool, existing.id).await.map_err(err)?; // previously removed: start clean
     }
 
-    let db_id = store::insert_mod(&db.pool, source.id(), remote_id, mod_name, version.as_deref()).await.map_err(err)?;
+    let db_id = store::insert_mod(&db.pool, source_id, remote_id, mod_name, version.as_deref()).await.map_err(err)?;
     let used: Vec<u8> = scan_addons(&game.addons_dir).map_err(err)?.iter().filter_map(|a| slot_of(&a.file_name)).collect();
     let slot = match first_free_slot(&used) {
         Some(s) => s,
@@ -141,7 +140,7 @@ pub(super) async fn perform_install(state: &AppState, remote_id: &str, mod_name:
 
     match outcome {
         Ok(out) => {
-            let meta = store::Meta { version, file_id: Some(file.id.clone()), file_md5: file.md5.clone(), game_build: game.build_id.clone() };
+            let meta = store::Meta { version, file_id: Some(file.id.clone()).filter(|i| !i.is_empty()), file_md5: file.md5.clone(), game_build: game.build_id.clone() };
             let recorded = async {
                 for f in &out.files {
                     store::add_file(&db.pool, db_id, &f.addon_name, &f.sha256, f.size as i64).await?;
@@ -465,6 +464,7 @@ async fn revert_batch(state: &AppState, journal: &Path, batch: &str) -> Result<(
     let db = state.db().await?;
     match batch_parts(batch) {
         ("install", Some(id)) => store::delete_mod(&db.pool, id).await.map_err(err)?,
+        ("dmm", _) => store::delete_batch(&db.pool, batch).await.map_err(err)?,
         ("uninstall", Some(id)) => store::set_state(&db.pool, id, "installed").await.map_err(err)?,
         // After undoing a profile switch the library no longer matches any profile.
         ("profile", _) => crate::profiles::store::set_active(&db.pool, None).await.map_err(err)?,

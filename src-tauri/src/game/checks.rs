@@ -139,7 +139,15 @@ pub(crate) fn stamp() -> u128 {
 /// Replace `path` with `new`, keeping a verified backup and a journal entry for undo.
 pub(crate) fn replace_journaled(ctx: &Ctx, batch: &str, path: &Path, old: &[u8], new: &[u8]) -> Result<(), InstallError> {
     std::fs::create_dir_all(ctx.backups)?;
-    let backup = ctx.backups.join(format!("{batch}_{}", path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()));
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let mut backup = ctx.backups.join(format!("{batch}_{name}"));
+    // two files of the same name in one batch must not share a backup
+    for n in 2.. {
+        if !backup.exists() {
+            break;
+        }
+        backup = ctx.backups.join(format!("{batch}_{n}_{name}"));
+    }
     write_atomic(&backup, old)?;
     if std::fs::read(&backup)? != old {
         return Err(InstallError::Journal("backup does not match the original".into()));
@@ -228,6 +236,56 @@ pub fn write_performance(ctx: &Ctx, prefs: &GamePrefs) -> Result<Option<String>,
     }
 }
 
+/// The player's own part of `autoexec.cfg` (without the block of the performance page), lines ending in `\n`.
+pub fn read_autoexec(game: &GameInstall) -> Result<String, InstallError> {
+    match std::fs::read(autoexec_path(game)) {
+        Ok(bytes) => Ok(apply_block(&String::from_utf8(bytes).map_err(|_| not_utf8())?, None).replace("\r\n", "\n")),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        Err(e) => Err(e.into()),
+    }
+}
+
+fn not_utf8() -> InstallError {
+    InstallError::Io(std::io::Error::new(std::io::ErrorKind::InvalidData, "autoexec_not_utf8"))
+}
+
+/// Replaces the player's own part and keeps the managed block, which moves to the end.
+pub fn write_autoexec(ctx: &Ctx, text: &str) -> Result<(), InstallError> {
+    let path = autoexec_path(ctx.game);
+    let batch = format!("autoexec-{}", stamp());
+    let own = apply_block(&text.replace("\r\n", "\n"), None);
+    match std::fs::read(&path) {
+        Ok(bytes) => {
+            let old = String::from_utf8(bytes.clone()).map_err(|_| not_utf8())?;
+            let flat = old.replace("\r\n", "\n");
+            let block = match (flat.find(BLOCK_START), flat.find(BLOCK_END)) {
+                (Some(s), Some(e)) if e > s => Some(format!("{}\n", &flat[s..e + BLOCK_END.len()])),
+                _ => None,
+            };
+            let mut new = apply_block(&own, block.as_deref());
+            if old.contains("\r\n") {
+                new = new.replace('\n', "\r\n");
+            }
+            if new != old {
+                replace_journaled(ctx, &batch, &path, &bytes, new.as_bytes())?;
+            }
+            Ok(())
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            if own.trim().is_empty() {
+                return Ok(());
+            }
+            if let Some(dir) = path.parent() {
+                std::fs::create_dir_all(dir)?;
+            }
+            ctx.journal.record(&batch, Op::CreateFile { path: path.clone() })?;
+            write_atomic(&path, own.as_bytes())?;
+            Ok(())
+        }
+        Err(e) => Err(e.into()),
+    }
+}
+
 /// Switch addon files off: ours get the `.disabled` suffix, other managers' files follow their convention.
 pub fn disable_addons(ctx: &Ctx, files: &[String]) -> Result<usize, InstallError> {
     let mut n = 0;
@@ -262,6 +320,8 @@ pub fn clean_temp(game: &GameInstall) -> std::io::Result<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::install::extract::Limits;
+    use crate::install::journal::Journal;
 
     #[test]
     fn camera_cvars() {
@@ -278,6 +338,28 @@ mod tests {
         assert!(is_camera_path("scripts/camera/default.vdata"));
         assert!(is_camera_path("panorama/images/x.vcam"));
         assert!(!is_camera_path("models/heroes/abrams/abrams.vmdl_c"));
+    }
+
+    #[test]
+    fn own_autoexec_text_keeps_the_managed_block() {
+        let tmp = tempfile::tempdir().unwrap();
+        let game = fake_game(tmp.path());
+        let journal = Journal::open(tmp.path().join("j.jsonl"));
+        let (staging, backups) = (tmp.path().join("s"), tmp.path().join("b"));
+        let ctx = Ctx { game: &game, staging: &staging, backups: &backups, journal: &journal, limits: Limits::default() };
+        assert_eq!(read_autoexec(&game).unwrap(), "");
+        write_autoexec(&ctx, "").unwrap();
+        assert!(!autoexec_path(&game).exists(), "nothing to write, nothing created");
+        write_autoexec(&ctx, "snd_gain 1").unwrap();
+        write_performance(&ctx, &GamePrefs { fps_max: 144, ..Default::default() }).unwrap();
+        write_autoexec(&ctx, "cl_showfps 1\n").unwrap();
+        let text = std::fs::read_to_string(autoexec_path(&game)).unwrap();
+        assert!(text.starts_with("cl_showfps 1\n") && text.contains("fps_max 144") && !text.contains("snd_gain"));
+        assert_eq!(read_autoexec(&game).unwrap(), "cl_showfps 1\n");
+        // Windows line endings are kept
+        std::fs::write(autoexec_path(&game), "a 1\r\nb 2\r\n").unwrap();
+        write_autoexec(&ctx, "a 1\nb 3\n").unwrap();
+        assert_eq!(std::fs::read_to_string(autoexec_path(&game)).unwrap(), "a 1\r\nb 3\r\n");
     }
 
     fn fake_game(dir: &Path) -> GameInstall {

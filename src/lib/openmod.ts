@@ -18,5 +18,6 @@ export const modOf = (id: string, name: string, version: string | null, c?: Cach
   likes: 0,
   views: 0,
   updated_at: c?.updated_at ?? 0,
+  nsfw: c?.nsfw,
   page_url: c?.page_url ?? pageOf(id),
 });

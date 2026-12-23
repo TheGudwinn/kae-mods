@@ -52,6 +52,8 @@ pub struct GamePrefs {
     pub vsync: VSync,
     pub show_fps: bool,
     pub no_focus_sleep: bool,
+    /// Ask the game to run `autoexec.cfg` at start (`+exec autoexec`).
+    pub exec_autoexec: bool,
 }
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -109,6 +111,10 @@ impl GamePrefs {
             WindowMode::Default => {}
             WindowMode::Windowed => a.push("-windowed".into()),
             WindowMode::Fullscreen => a.push("-fullscreen".into()),
+        }
+        if self.exec_autoexec && !self.extra.contains("+exec") {
+            a.push("+exec".into());
+            a.push("autoexec".into());
         }
         for t in self.extra_tokens()? {
             if !a.contains(&t) {
