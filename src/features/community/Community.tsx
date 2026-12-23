@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { call, type Profile } from "../../lib/api";
 import { catName } from "../../lib/format";
 import { openExternal } from "../../lib/open";
+import { isSound } from "../../lib/openmod";
 import Select from "../../components/Select";
 import { forgetPublished, rememberPublished } from "./published";
 import { useSiteAccount } from "../account/account";
@@ -182,7 +183,9 @@ export default function Community({ builds, request, onRequestDone, onInstalled 
   const publish = () =>
     run(async () => {
       const f = form!;
-      const mods = f.build ? await call<PackMod[]>("pack_draft", { profileId: Number(f.build) }) : open!.mods;
+      const all = f.build ? await call<PackMod[]>("pack_draft", { profileId: Number(f.build) }) : open!.mods;
+      // the site's catalog holds mods only, one sound would make it refuse the whole build
+      const mods = all.filter((m) => !isSound(m.id));
       if (mods.length === 0) {
         setNote({ bad: true, text: t("community.emptyBuild") });
         return;
@@ -194,7 +197,7 @@ export default function Community({ builds, request, onRequestDone, onInstalled 
       setVersion((v) => v + 1);
       setPage(1);
       setOpen(await api<Detail>(`${made.id}/`));
-      setNote({ text: t("community.published") });
+      setNote({ text: [t("community.published"), mods.length < all.length ? t("community.soundsLeft", { count: all.length - mods.length }) : ""].join(" ").trim() });
     });
 
   const portrait = useHeroPortraits();

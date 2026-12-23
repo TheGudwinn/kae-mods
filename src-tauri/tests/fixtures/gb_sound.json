@@ -1,0 +1,257 @@
+{
+    "_idRow": 81950,
+    "_nStatus": "0",
+    "_bIsPrivate": false,
+    "_bAccessorIsSubmitter": false,
+    "_bIsTrashed": false,
+    "_bIsWithheld": false,
+    "_sName": "Minecraft XP Trooper\/Creep Killsound",
+    "_sCommentsMode": "open",
+    "_tsDateModified": 1757745594,
+    "_tsDateAdded": 1757712704,
+    "_sProfileUrl": "https:\/\/gamebanana.com\/sounds\/81950",
+    "_aPreviewMedia": {
+        "_aMetadata": {
+            "_sAudioUrl": "https:\/\/files.gamebanana.com\/preview\/sounds\/minecraft_exp.mp3"
+        }
+    },
+    "_nUpdatesCount": 0,
+    "_bHasUpdates": false,
+    "_nAllTodosCount": 0,
+    "_bHasTodos": false,
+    "_nPostCount": 7,
+    "_aTags": [],
+    "_bCreatedBySubmitter": false,
+    "_bIsPorted": true,
+    "_nThanksCount": 1,
+    "_sInitialVisibility": "show",
+    "_sDownloadUrl": "https:\/\/gamebanana.com\/sounds\/download\/81950",
+    "_nDownloadCount": 84820,
+    "_aFiles": [
+        {
+            "_idRow": 1516534,
+            "_sFile": "dlock_mc_xp_creep.zip",
+            "_nFilesize": 20110,
+            "_tsDateAdded": 1757712398,
+            "_nDownloadCount": 31024,
+            "_sDownloadUrl": "https:\/\/gamebanana.com\/dl\/1516534",
+            "_sMd5Checksum": "10e4a686d722d7d7ccd01dd7bab3e7a2",
+            "_sAnalysisState": "done",
+            "_sAnalysisResult": "ok",
+            "_sAnalysisResultVerbose": "File passed preliminary analysis",
+            "_sAvState": "done",
+            "_sAvResult": "clean",
+            "_bIsArchived": false,
+            "_bHasContents": true,
+            "_aModManagerIntegrations": [
+                {
+                    "_idToolRow": 20646,
+                    "_bSupportsRemoteInstall": true,
+                    "_aGameRowIds": [
+                        20948
+                    ],
+                    "_sModManagerAlias": "DeadlockModManager",
+                    "_sInstallerName": "Deadlock Mod Manager",
+                    "_idSubmitterRow": 4765184,
+                    "_sInstallerUrl": "https:\/\/gamebanana.com\/tools\/20646",
+                    "_sIconUrl": "https:\/\/images.gamebanana.com\/img\/ico\/tools\/68bc15e737261.png",
+                    "_sDownloadUrl": "deadlock-mod-manager:https:\/\/gamebanana.com\/mmdl\/1516534,Sound,81950"
+                }
+            ]
+        },
+        {
+            "_idRow": 1516821,
+            "_sFile": "dlock_mc_xp_creep_15x_ver_8b9db.zip",
+            "_nFilesize": 20285,
+            "_tsDateAdded": 1757745535,
+            "_nDownloadCount": 22719,
+            "_sDownloadUrl": "https:\/\/gamebanana.com\/dl\/1516821",
+            "_sMd5Checksum": "c2c6a5466138c9b8383498150e42d228",
+            "_sAnalysisState": "done",
+            "_sAnalysisResult": "ok",
+            "_sAnalysisResultVerbose": "File passed preliminary analysis",
+            "_sAvState": "done",
+            "_sAvResult": "clean",
+            "_bIsArchived": false,
+            "_bHasContents": true,
+            "_sDescription": "1.5x ver, not 15x",
+            "_aModManagerIntegrations": [
+                {
+                    "_idToolRow": 20646,
+                    "_bSupportsRemoteInstall": true,
+                    "_aGameRowIds": [
+                        20948
+                    ],
+                    "_sModManagerAlias": "DeadlockModManager",
+                    "_sInstallerName": "Deadlock Mod Manager",
+                    "_idSubmitterRow": 4765184,
+                    "_sInstallerUrl": "https:\/\/gamebanana.com\/tools\/20646",
+                    "_sIconUrl": "https:\/\/images.gamebanana.com\/img\/ico\/tools\/68bc15e737261.png",
+                    "_sDownloadUrl": "deadlock-mod-manager:https:\/\/gamebanana.com\/mmdl\/1516821,Sound,81950"
+                }
+            ]
+        },
+        {
+            "_idRow": 1516822,
+            "_sFile": "dlock_mc_xp_creep_2x_ver_9ec19.zip",
+            "_nFilesize": 20317,
+            "_tsDateAdded": 1757745528,
+            "_nDownloadCount": 31078,
+            "_sDownloadUrl": "https:\/\/gamebanana.com\/dl\/1516822",
+            "_sMd5Checksum": "fd6aed9b841a88cfd78141b8006490b6",
+            "_sAnalysisState": "done",
+            "_sAnalysisResult": "ok",
+            "_sAnalysisResultVerbose": "File passed preliminary analysis",
+            "_sAvState": "done",
+            "_sAvResult": "clean",
+            "_bIsArchived": false,
+            "_bHasContents": true,
+            "_aModManagerIntegrations": [
+                {
+                    "_idToolRow": 20646,
+                    "_bSupportsRemoteInstall": true,
+                    "_aGameRowIds": [
+                        20948
+                    ],
+                    "_sModManagerAlias": "DeadlockModManager",
+                    "_sInstallerName": "Deadlock Mod Manager",
+                    "_idSubmitterRow": 4765184,
+                    "_sInstallerUrl": "https:\/\/gamebanana.com\/tools\/20646",
+                    "_sIconUrl": "https:\/\/images.gamebanana.com\/img\/ico\/tools\/68bc15e737261.png",
+                    "_sDownloadUrl": "deadlock-mod-manager:https:\/\/gamebanana.com\/mmdl\/1516822,Sound,81950"
+                }
+            ]
+        }
+    ],
+    "_nSubscriberCount": 2,
+    "_aContributingStudios": [],
+    "_sLicense": "<a rel=\"license\" href=\"http:\/\/creativecommons.org\/licenses\/by-nc-nd\/4.0\/\"><img alt=\"Creative Commons License\" style=\"border-width:0\" src=\"https:\/\/i.creativecommons.org\/l\/by-nc-nd\/4.0\/88x31.png\" \/><\/a><br \/>This work is licensed under a <a rel=\"license\" href=\"http:\/\/creativecommons.org\/licenses\/by-nc-nd\/4.0\/\">Creative Commons Attribution-NonCommercial-NoDerivs 4.0 Unported License<\/a>.",
+    "_aLicenseChecklist": {
+        "yes": [
+            "Download and install this Sound"
+        ],
+        "ask": [
+            "Redistribute this Sound on other sites",
+            "Modify this Sound and distribute the modified Sound on GameBanana",
+            "Modify this Sound and distribute the modified Sound on another site",
+            "Use parts of this Sound in another Sound and distribute the Sound on GameBanana",
+            "Use parts of this Sound in another Sound and distribute the Sound on another site",
+            "Use this Sound or components of this Sound in adult\/NSFW content"
+        ],
+        "no": [
+            "Use this Sound or components of this Sound commercially"
+        ]
+    },
+    "_sDescription": "play ffxiv",
+    "_bGenerateTableOfContents": false,
+    "_sText": "Replaces the sound when you kill a trooper (creep\/minion) \/ denizen (jungle monster) with the XP gain sound from Minecraft<br><br>includes 1.5x and 2x sound variants that are louder respectively",
+    "_bIsObsolete": false,
+    "_nLikeCount": 7,
+    "_nViewCount": 9082,
+    "_bAcceptsDonations": false,
+    "_bShowRipePromo": true,
+    "_aEmbeddables": {
+        "_sEmbeddableImageBaseUrl": "https:\/\/gamebanana.com\/sounds\/embeddables\/81950",
+        "_aVariants": [
+            "small",
+            "small_square",
+            "medium",
+            "medium_square",
+            "medium_square_minimal",
+            "large",
+            "large_minimal",
+            "large_square",
+            "large_minimal_square",
+            "thumbnail"
+        ]
+    },
+    "_aSubmitter": {
+        "_idRow": 4073525,
+        "_sName": "tricksalot",
+        "_sUserTitle": "Bananite",
+        "_sHonoraryTitle": "",
+        "_tsJoinDate": 1735152610,
+        "_sAvatarUrl": "https:\/\/images.gamebanana.com\/img\/av\/68d28693c2d1d.jpg",
+        "_sSigUrl": "",
+        "_sProfileUrl": "https:\/\/gamebanana.com\/members\/4073525",
+        "_sPointsUrl": "https:\/\/gamebanana.com\/members\/logs\/pointslog\/4073525",
+        "_sMedalsUrl": "https:\/\/gamebanana.com\/members\/stats\/medals\/4073525",
+        "_bIsOnline": false,
+        "_sLocation": "<a href=\"https:\/\/gamebanana.com\">Home<\/a> > <a href=\"https:\/\/gamebanana.com\/games\/20948\"><img src=\"https:\/\/images.gamebanana.com\/img\/ico\/games\/66ca3c3384083.png\"\/><span>Deadlock<\/span><\/a> > <a href=\"https:\/\/gamebanana.com\/sounds\/games\/20948\">Sounds<\/a> > <a href=\"https:\/\/gamebanana.com\/sounds\/cats\/5843\">Killsounds<\/a> > <a href=\"https:\/\/gamebanana.com\/sounds\/81950\">Minecraft XP Trooper\/Creep Killsound<\/a>",
+        "_sOnlineTitle": "",
+        "_sOfflineTitle": "",
+        "_nPoints": 145,
+        "_nPointsRank": 382342,
+        "_aNormalMedals": [
+            [
+                "m_age_1.png",
+                "One month a member",
+                "normal",
+                3696359
+            ],
+            [
+                "m_age_2.png",
+                "6 months a member",
+                "normal",
+                3696360
+            ],
+            [
+                "m_age_3.png",
+                "1 year a member",
+                "normal",
+                4402608
+            ]
+        ],
+        "_aRareMedals": [],
+        "_aLegendaryMedals": [],
+        "_bHasRipe": false,
+        "_nBuddyCount": 0,
+        "_nSubscriberCount": 1,
+        "_aDonationMethods": [],
+        "_bAccessorIsBuddy": false,
+        "_bBuddyRequestExistsWithAccessor": false,
+        "_bAccessorIsSubscribed": false,
+        "_aDefaultLicenseChecklist": [
+            "yes",
+            "ask",
+            "ask",
+            "ask",
+            "ask",
+            "ask",
+            "no",
+            "ask"
+        ],
+        "_sDefaultLicense": ""
+    },
+    "_bFollowLinks": true,
+    "_aGame": {
+        "_idRow": 20948,
+        "_sName": "Deadlock",
+        "_sAbbreviation": "DL",
+        "_sProfileUrl": "https:\/\/gamebanana.com\/games\/20948",
+        "_sIconUrl": "https:\/\/images.gamebanana.com\/img\/ico\/games\/6abe8b273abb4.png",
+        "_sBannerUrl": "https:\/\/images.gamebanana.com\/img\/ico\/games\/6abe8b273abb4.png",
+        "_nSubscriberCount": 20283,
+        "_bHasSubmissionQueue": false,
+        "_bAccessorIsSubscribed": false
+    },
+    "_aCategory": {
+        "_idRow": 5843,
+        "_sName": "Killsounds",
+        "_sModelName": "SoundCategory",
+        "_sProfileUrl": "https:\/\/gamebanana.com\/sounds\/cats\/5843",
+        "_sIconUrl": "",
+        "_bIsObsolete": false
+    },
+    "_aCredits": [
+        {
+            "_sGroupName": "Key Authors",
+            "_aAuthors": [
+                {
+                    "_sRole": "Minecraft composer",
+                    "_sName": "C418"
+                }
+            ]
+        }
+    ]
+}

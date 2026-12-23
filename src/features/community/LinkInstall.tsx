@@ -6,6 +6,7 @@ import { listen } from "@tauri-apps/api/event";
 import { useTranslation } from "react-i18next";
 import Dialog from "../../components/Dialog";
 import { call, isTauri, type Mod, type ModDetails, type ModFile } from "../../lib/api";
+import { isSound } from "../../lib/openmod";
 import { parseLink, type LinkRequest } from "./link";
 import "./community.css";
 
@@ -84,7 +85,7 @@ export default function LinkInstall({ onInstalled, onFile }: { onInstalled: () =
     setBusy(false);
   };
 
-  const title = t(request.fileId ? "link.titleFile" : "link.title");
+  const title = t(!request.fileId ? "link.title" : isSound(request.ids[0]) ? "link.titleSound" : "link.titleFile");
   return (
     <Leave>
       <div className="scrim scrim-top" />

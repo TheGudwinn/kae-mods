@@ -57,7 +57,7 @@ export function groupTitle(g: ForeignGroup, known: Record<string, CachedMod | nu
 export function useForeignMods(foreign: ForeignAddon[], extraIds: string[] = []) {
   const [known, setKnown] = useState<Record<string, CachedMod | null>>(() => loadCachedMods());
   const extraKey = extraIds.join(",");
-  const ids = useMemo(() => [...new Set([...foreign.map((f) => f.remote_id), ...extraKey.split(",")].filter((id): id is string => !!id && /^\d+$/.test(id)))], [foreign, extraKey]);
+  const ids = useMemo(() => [...new Set([...foreign.map((f) => f.remote_id), ...extraKey.split(",")].filter((id): id is string => !!id && /^s?\d+$/.test(id)))], [foreign, extraKey]);
 
   // Ids already asked about, so a refresh while lookups are running does not ask again.
   const asked = useRef(new Set<string>());

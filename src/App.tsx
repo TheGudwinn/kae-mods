@@ -63,6 +63,7 @@ import Dialog from "./components/Dialog";
 import { HAS_MINECRAFT } from "./lib/edition";
 import { PARTNER_URL } from "./lib/partner";
 import { openExternal } from "./lib/open";
+import { pageOf } from "./lib/openmod";
 import partnerLogo from "./assets/partner/sleepnews.png";
 import { crossfade } from "./lib/motion";
 import { over, useBisect } from "./lib/bisect";
@@ -612,7 +613,7 @@ export default function App() {
       }
       await loadQueue();
       const c = choose[0];
-      if (c) setOpen({ source: c.source, id: c.remote_id, name: c.name, author: null, category: null, thumbnail: null, version: c.version, likes: 0, views: 0, updated_at: 0, page_url: `https://gamebanana.com/mods/${c.remote_id}` });
+      if (c) setOpen({ source: c.source, id: c.remote_id, name: c.name, author: null, category: null, thumbnail: null, version: c.version, likes: 0, views: 0, updated_at: 0, page_url: pageOf(c.remote_id) });
       say(t("profiles.missingQueued", { count: added }), choose.length > 0 ? t("library.bulkUpdateChoice", { list: choose.map((m) => m.name).join(", ") }) : undefined);
     });
 

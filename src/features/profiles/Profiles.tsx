@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Profile } from "../../lib/api";
 import { launchLabels, type Launch, type LooseLaunch } from "../../lib/launch";
+import { pageOf } from "../../lib/openmod";
 import { useModInfo } from "../../lib/thumbs";
 import Icon from "../../components/Icons";
 import MoreMenu from "../../components/MoreMenu";
@@ -66,7 +67,7 @@ export default function Profiles({ profiles, startNew, onStarted, busy, changed,
   const shown = (profiles ?? []).filter((p) => !many || p.name.toLowerCase().includes(query.trim().toLowerCase()));
   // a tile opens the mod's card, built from what the catalog told us about it
   const open = (m: { source: string; remote_id: string; name: string; version: string | null }, c?: CachedMod) =>
-    onOpen({ source: m.source, id: m.remote_id, name: c?.name ?? m.name, author: c?.author ?? null, category: c?.category ?? null, thumbnail: c?.thumbnail ?? null, version: m.version, likes: 0, views: 0, updated_at: c?.updated_at ?? 0, page_url: c?.page_url ?? `https://gamebanana.com/mods/${m.remote_id}` });
+    onOpen({ source: m.source, id: m.remote_id, name: c?.name ?? m.name, author: c?.author ?? null, category: c?.category ?? null, thumbnail: c?.thumbnail ?? null, version: m.version, likes: 0, views: 0, updated_at: c?.updated_at ?? 0, page_url: c?.page_url ?? pageOf(m.remote_id) });
   const info = useModInfo((profiles ?? []).flatMap((p) => p.mods.map((m) => m.remote_id)));
 
   return (

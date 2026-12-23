@@ -132,6 +132,16 @@ fn image_url(i: &Img) -> Option<String> {
     (!i.base.is_empty() && !f.is_empty()).then(|| format!("{}/{}", i.base, f))
 }
 
+/// Sounds are numbered apart from mods on GameBanana, so a sound's id here carries an `s`: `s81950`.
+/// Returns the API model and the bare number.
+fn split_id(id: &str) -> Option<(&'static str, &str)> {
+    let (model, digits) = match id.strip_prefix('s') {
+        Some(rest) => ("Sound", rest),
+        None => ("Mod", id),
+    };
+    (!digits.is_empty() && digits.len() <= 12 && digits.bytes().all(|b| b.is_ascii_digit())).then_some((model, digits))
+}
+
 fn summary(r: &Rec) -> ModSummary {
     ModSummary {
         source: SOURCE_ID.into(),
@@ -286,10 +296,10 @@ impl ModSource for GameBanana {
     }
 
     async fn get_mod_details(&self, id: &str) -> Result<ModDetails, SourceError> {
-        if id.is_empty() || !id.bytes().all(|b| b.is_ascii_digit()) {
-            return Err(SourceError::NotFound);
-        }
-        parse_details(&self.get_now(&format!("apiv11/Mod/{id}/ProfilePage")).await?)
+        let (model, digits) = split_id(id).ok_or(SourceError::NotFound)?;
+        let mut details = parse_details(&self.get_now(&format!("apiv11/{model}/{digits}/ProfilePage")).await?)?;
+        details.summary.id = id.to_string();
+        Ok(details)
     }
 
     async fn categories(&self, parent: Option<i64>) -> Result<Vec<Category>, SourceError> {
@@ -370,6 +380,23 @@ mod tests {
         assert_eq!(f.md5.as_deref().map(str::len), Some(32));
         assert!(f.av_clean && f.size > 0);
         assert!(d.summary.updated_at > 0);
+    }
+
+    #[test]
+    fn parses_real_sound_without_pictures() {
+        let d = parse_details(include_bytes!("../../tests/fixtures/gb_sound.json")).unwrap();
+        assert!(d.summary.page_url.contains("/sounds/") && d.summary.thumbnail.is_none() && d.images.is_empty());
+        assert_eq!(d.summary.category.as_deref(), Some("Killsounds"));
+        assert!(d.files.iter().any(|f| f.id == "1516534" && f.av_clean));
+    }
+
+    #[test]
+    fn sounds_and_mods_with_one_number_stay_apart() {
+        assert_eq!(split_id("81950"), Some(("Mod", "81950")));
+        assert_eq!(split_id("s81950"), Some(("Sound", "81950")));
+        for bad in ["", "s", "ss1", "S1", "s1/../2", "1s", "s-1", "1234567890123"] {
+            assert_eq!(split_id(bad), None, "{bad}");
+        }
     }
 
     #[test]

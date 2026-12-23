@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { call, type ForeignAddon, type InstalledMod, type UpdateReport } from "../../lib/api";
+import { isSound } from "../../lib/openmod";
 
 export interface Author { id: number; name: string; avatar: string | null }
 
@@ -60,11 +61,11 @@ export function useSiteAccount(onError: (e: unknown) => void) {
   return { me, code, busy, signIn, signOut, forget };
 }
 
-/** Catalog numbers of what is installed, here and by other managers. */
+/** Catalog numbers of what is installed, here and by other managers. Sounds stay out: the site knows only mods. */
 export function syncList(installed: InstalledMod[], foreign: ForeignAddon[], report: UpdateReport | null) {
   const state = new Map<string, boolean>();
   const add = (id: string | null | undefined, on: boolean) => {
-    if (id) state.set(id, on || state.get(id) === true);
+    if (id && !isSound(id)) state.set(id, on || state.get(id) === true);
   };
   for (const m of installed) if (!m.source || m.source === "gamebanana") add(m.remote_id, m.enabled);
   for (const f of foreign) add(f.remote_id, f.enabled);
@@ -73,7 +74,7 @@ export function syncList(installed: InstalledMod[], foreign: ForeignAddon[], rep
   return {
     on: ids.filter((id) => state.get(id)),
     off: ids.filter((id) => !state.get(id)),
-    update: installed.filter((m) => outdated.has(m.id) && m.remote_id).map((m) => m.remote_id as string).sort(),
+    update: installed.filter((m) => outdated.has(m.id) && m.remote_id && !isSound(m.remote_id)).map((m) => m.remote_id as string).sort(),
   };
 }
 

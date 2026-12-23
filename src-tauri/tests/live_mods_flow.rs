@@ -128,3 +128,37 @@ async fn real_mods_through_the_whole_pipeline() {
     assert_eq!(scan_addons(&game.addons_dir).unwrap().len(), 0);
     assert_eq!(std::fs::read(&game.gameinfo).unwrap(), original);
 }
+
+/// Sounds, as a 1-click link asks for them. Their archives differ from mods, so real ones are installed.
+#[tokio::test]
+#[ignore]
+async fn real_sounds_install_and_come_off() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("Deadlock");
+    let citadel = root.join("game/citadel");
+    std::fs::create_dir_all(&citadel).unwrap();
+    std::fs::write(citadel.join("gameinfo.gi"), std::fs::read(REAL_GAMEINFO).expect("real gameinfo.gi (read-only copy)")).unwrap();
+    let game = validate_game_dir(&root).unwrap();
+    let gb = GameBanana::new(Arc::new(NetService::new(NetConfig::default()).unwrap()));
+    let journal = Journal::open(tmp.path().join("journal.jsonl"));
+    let (staging, backups) = (tmp.path().join("staging"), tmp.path().join("backups"));
+    let ctx = Ctx { game: &game, staging: &staging, backups: &backups, journal: &journal, limits: Limits::default() };
+
+    let mut installed = 0;
+    for (i, id) in ["s81950", "s83479", "s82957", "s81969", "s82608"].into_iter().enumerate() {
+        let d = gb.get_mod_details(id).await.unwrap();
+        assert_eq!(d.summary.id, id);
+        let f = d.files.iter().min_by_key(|f| f.size).expect("a sound has files");
+        let dest = tmp.path().join(format!("dl_{}_{}", f.id, f.name.replace(['/', '\\'], "_")));
+        gb.download(f, &dest, &AtomicBool::new(false), &|_| {}).await.unwrap();
+        match install_mod(&ctx, &dest, i as i64 + 1, i as u8 + 1) {
+            Ok(out) => {
+                assert!(out.files.iter().all(|x| x.path.is_file() && !x.entries.is_empty()));
+                println!("OK   {} | {} | {}", d.summary.name, f.name, d.summary.page_url);
+                installed += 1;
+            }
+            Err(e) => println!("SKIP {} | {} | {e}", d.summary.name, f.name),
+        }
+    }
+    assert!(installed >= 3, "only {installed} of 5 sounds installed");
+}

@@ -1553,6 +1553,7 @@
     "description": "Description: who it is for and what is inside",
     "publishHint": "The catalog gets the name, the description, your Steam name and the list of the build's enabled GameBanana mods. No files are uploaded. Everyone can see it.",
     "published": "The build is in the catalog and on kaemods.cc.",
+    "soundsLeft": "Sounds left out: {{count}}. The catalog holds only mods for now.",
     "noBuilds": "Save a build on the Builds tab first.",
     "emptyBuild": "This build has no enabled mods from the GameBanana catalog.",
     "errors": {
@@ -1576,6 +1577,7 @@
   "link": {
     "title": "Install mods from the site?",
     "titleFile": "Install this mod from GameBanana?",
+    "titleSound": "Install this sound from GameBanana?",
     "file": "File: {{name}}",
     "fileGone": "This file is no longer on the page of “{{name}}”. Pick another one in the catalog.",
     "defaultName": "Mods from the site",

@@ -43,6 +43,20 @@ async fn list_query_filters_by_deadlock_category_and_sort() {
 }
 
 #[tokio::test]
+async fn a_sound_id_opens_the_sound_page_and_keeps_its_prefix() {
+    let srv = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/apiv11/Sound/81950/ProfilePage"))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(include_bytes!("fixtures/gb_sound.json").to_vec()))
+        .expect(1)
+        .mount(&srv)
+        .await;
+    let d = source_for(&srv).get_mod_details("s81950").await.unwrap();
+    assert_eq!(d.summary.id, "s81950");
+    assert!(!d.files.is_empty());
+}
+
+#[tokio::test]
 async fn text_search_uses_search_endpoint_and_escapes_input() {
     let srv = MockServer::start().await;
     Mock::given(method("GET"))

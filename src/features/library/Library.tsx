@@ -14,7 +14,7 @@ import Icon from "../../components/Icons";
 import Attention, { type AttentionInfo } from "../../components/Attention";
 import EmptyState from "../../components/EmptyState";
 import Leave from "../../components/Leave";
-import { modOf } from "../../lib/openmod";
+import { modOf, pageOf } from "../../lib/openmod";
 import PositionDialog from "./PositionDialog";
 import { useRowDrag } from "./useRowDrag";
 import { openExternal } from "../../lib/open";
@@ -335,7 +335,7 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
             {it.update && <span className="flag flag-update">{t("library.updateAvailable", { version: it.update.latest_version ? ` ${it.update.latest_version}` : "" })}</span>}
             {it.newer && <span className="flag flag-update">{t("library.newerOnCatalog")}</span>}
             {it.update && m?.remote_id && (
-              <button className="flag flag-link" onClick={() => void openExternal(`https://gamebanana.com/mods/${m.remote_id}`)}>
+              <button className="flag flag-link" onClick={() => void openExternal(pageOf(m.remote_id!))}>
                 {t("library.whatsNew")}
                 <Icon name="external" size={12} />
               </button>
