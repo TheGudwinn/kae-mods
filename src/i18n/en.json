@@ -1568,6 +1568,9 @@
   },
   "link": {
     "title": "Install mods from the site?",
+    "titleFile": "Install this mod from GameBanana?",
+    "file": "File: {{name}}",
+    "fileGone": "This file is no longer on the page of “{{name}}”. Pick another one in the catalog.",
     "defaultName": "Mods from the site",
     "cancel": "Cancel",
     "done": "Done",

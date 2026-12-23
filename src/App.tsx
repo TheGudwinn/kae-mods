@@ -1472,7 +1472,7 @@ export default function App() {
       </Leave>
       <Activity state={installing && !update ? { kind: "progress", text: t("update.auto", { version: installing }), pct: updatePct != null && updatePct >= 0 ? updatePct : null } : activity} onDismiss={() => setActivity(null)} />
       {confirm && <Confirm state={confirm} onCancel={() => setConfirm(null)} />}
-      <LinkInstall onInstalled={() => void refresh()} />
+      <LinkInstall onInstalled={() => void refresh()} onFile={installFile} />
     </div>
   );
 }

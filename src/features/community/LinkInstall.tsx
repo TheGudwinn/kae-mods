@@ -1,18 +1,18 @@
 // "To the launcher" on kaemods.cc opens kaemods://install?ids=…&name=…: show what it asks for,
-// and install only after the player agrees.
+// and install only after the player agrees. A 1-click link of GameBanana asks for one file of one mod.
 import Leave from "../../components/Leave";
 import { useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { useTranslation } from "react-i18next";
 import Dialog from "../../components/Dialog";
-import { call, isTauri, type ModDetails } from "../../lib/api";
+import { call, isTauri, type Mod, type ModDetails, type ModFile } from "../../lib/api";
 import { parseLink, type LinkRequest } from "./link";
 import "./community.css";
 
 interface Installed { profile: string; queued: number; already: number; failed: string[] }
-type Item = { id: string; name: string; thumbnail: string | null };
+type Item = { id: string; name: string; thumbnail: string | null; mod: Mod; file: ModFile | null };
 
-export default function LinkInstall({ onInstalled }: { onInstalled: () => void }) {
+export default function LinkInstall({ onInstalled, onFile }: { onInstalled: () => void; onFile: (mod: Mod, fileId: string, flagged: boolean) => void }) {
   const { t } = useTranslation();
   const [request, setRequest] = useState<LinkRequest | null>(null);
   const [items, setItems] = useState<Item[] | null>(null);
@@ -43,13 +43,18 @@ export default function LinkInstall({ onInstalled }: { onInstalled: () => void }
     void Promise.all(
       request.ids.map((id) =>
         call<ModDetails>("mod_details", { id }).then(
-          (d): Item => ({ id, name: d.summary.name, thumbnail: d.images[0] ?? null }),
+          (d): Item => ({ id, name: d.summary.name, thumbnail: d.images[0] ?? null, mod: d.summary, file: d.files.find((f) => f.id === request.fileId) ?? null }),
           () => null,
         ),
       ),
     ).then((list) => {
       if (stale) return;
       const found = list.filter((x): x is Item => !!x);
+      if (request.fileId && found[0] && !found[0].file) {
+        setItems([]);
+        setNote({ bad: true, text: t("link.fileGone", { name: found[0].name }) });
+        return;
+      }
       setItems(found);
       if (found.length < request.ids.length) setNote({ bad: true, text: t("link.missing", { count: request.ids.length - found.length }) });
     });
@@ -61,6 +66,12 @@ export default function LinkInstall({ onInstalled }: { onInstalled: () => void }
   if (!request) return <Leave>{null}</Leave>;
 
   const install = async () => {
+    const one = items?.[0];
+    if (request.fileId && one?.file) {
+      setRequest(null);
+      onFile(one.mod, one.file.id, !one.file.av_clean);
+      return;
+    }
     setBusy(true);
     try {
       const r = await call<Installed>("pack_install", { name: request.name || t("link.defaultName"), mods: items!.map((m) => ({ id: m.id, fileId: null, name: m.name, version: null })) });
@@ -73,12 +84,13 @@ export default function LinkInstall({ onInstalled }: { onInstalled: () => void }
     setBusy(false);
   };
 
+  const title = t(request.fileId ? "link.titleFile" : "link.title");
   return (
     <Leave>
       <div className="scrim scrim-top" />
       <div className="modal-wrap modal-wrap-top">
-      <Dialog className="cm-link" label={t("link.title")} onClose={() => !busy && setRequest(null)}>
-        <h2>{t("link.title")}</h2>
+      <Dialog className="cm-link" label={title} onClose={() => !busy && setRequest(null)}>
+        <h2>{title}</h2>
         {items === null && <p className="note">{t("community.loading")}</p>}
         {!!items?.length && (
           <ul>
@@ -90,11 +102,13 @@ export default function LinkInstall({ onInstalled }: { onInstalled: () => void }
             ))}
           </ul>
         )}
+        {!!items?.[0]?.file && <p className="note">{t("link.file", { name: items[0].file.name })}</p>}
         {note && <p className={note.bad ? "note note-warn" : "note"}>{note.text}</p>}
         <div className="cm-actions">
           {!!items?.length && (
             <button className="btn btn-primary" disabled={busy} onClick={() => void install()}>
-              {t("community.install")} ({items.length})
+              {t("community.install")}
+              {!request.fileId && ` (${items.length})`}
             </button>
           )}
           <button className="btn" disabled={busy} onClick={() => setRequest(null)}>
