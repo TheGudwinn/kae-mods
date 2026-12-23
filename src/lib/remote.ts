@@ -48,8 +48,8 @@ export function codeModCount(code: string): number | null {
   }
 }
 
-/** Loads the site's news or the repository's list of collections; `items` is null until it arrives. */
-export function useRemote<T>(kind: "news" | "collections", parse: (raw: string) => T[], lang?: string) {
+/** Loads the site's news, the partner's posts or the repository's list of collections; `items` is null until it arrives. */
+export function useRemote<T>(kind: "news" | "partner" | "collections", parse: (raw: string) => T[], lang?: string) {
   const [items, setItems] = useState<T[] | null>(null);
   useEffect(() => {
     let stale = false;

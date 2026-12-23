@@ -53,13 +53,14 @@ fn parse_news(html: &str, lang: &str) -> Vec<serde_json::Value> {
         .collect()
 }
 
-/// Returns the JSON text of `news` or `collections`. The last good copy is kept on disk and used when
+/// Returns the JSON text of `news`, `partner` or `collections`. The last good copy is kept on disk and used when
 /// there is no connection, so the blocks do not go empty offline. The text is untrusted: the interface validates it.
 #[tauri::command]
 pub async fn fetch_content(state: State<'_, AppState>, kind: String, lang: Option<String>) -> Result<String, String> {
     let lang = if lang.as_deref() == Some("en") { "en" } else { "ru" };
     let (name, url) = match kind.as_str() {
         "news" => (format!("news-{lang}.json"), format!("{SITE}/{lang}/news/")),
+        "partner" => (format!("partner-{lang}.json"), format!("{SITE}/{lang}/partner.json")),
         "collections" => ("collections.json".to_string(), format!("{BASE}/collections.json")),
         _ => return Err("unknown_content".into()),
     };

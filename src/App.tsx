@@ -26,7 +26,7 @@ import {
 import { skipUpdate, withoutSkipped } from "./lib/skipped";
 import { formatBytes, humanizeError, isInstallable } from "./lib/format";
 import { camStateOf, isFixable, useCompat } from "./lib/compat";
-import { findSuspects, patchAcked } from "./lib/patch";
+import { findSuspects, patchAcked, readParked, readyToReturn, writeParked } from "./lib/patch";
 import type { AttentionInfo } from "./components/Attention";
 import Activity, { type ActivityState } from "./components/Activity";
 import ErrorBoundary from "./components/ErrorBoundary";
@@ -61,6 +61,9 @@ import { usePresence } from "./lib/presence";
 import Leave from "./components/Leave";
 import Dialog from "./components/Dialog";
 import { HAS_MINECRAFT } from "./lib/edition";
+import { PARTNER_URL } from "./lib/partner";
+import { openExternal } from "./lib/open";
+import partnerLogo from "./assets/partner/sleepnews.png";
 import { crossfade } from "./lib/motion";
 import { over, useBisect } from "./lib/bisect";
 import { drifted } from "./lib/drift";
@@ -130,6 +133,12 @@ export default function App() {
   );
   // the first start opens the panel with its labels; the player's own choice is never touched
   useEffect(() => {
+    // "shown once" also when the app is closed with the welcome screen still open
+    try {
+      if (welcome) localStorage.setItem("kae.welcome", "1");
+    } catch {
+      /* storage can be unavailable; it just shows again next time */
+    }
     if (welcome && !localStorage.getItem("kea.appearance")) setAppearance({ rail: "open" });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only at start
   }, []);
@@ -244,6 +253,14 @@ export default function App() {
   }, [activity]);
 
   const [loaded, setLoaded] = useState(false);
+  // the first-steps card is for a newcomer: a library that already has mods at start never sees it
+  const newcomerChecked = useRef(false);
+  useEffect(() => {
+    if (!loaded || installed === null || newcomerChecked.current) return;
+    newcomerChecked.current = true;
+    if (installed.length + foreign.length > 0) hideOnboarding();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the library is first read
+  }, [loaded, installed, foreign]);
   const refresh = useCallback(async () => {
     // Each list is shown as soon as it is read: the database behind some of them starts on first use,
     // and the folder scan must not wait for it.
@@ -814,6 +831,51 @@ export default function App() {
       if (done > 0) setActivity({ kind: "ok", text: t(enabled ? "library.bulkOn" : "library.bulkOff", { count: done }), sub, action });
       else if (sub) setActivity({ kind: "error", text: sub });
     });
+  // mods switched off because of a patch are remembered until they are switched on again or removed
+  const [parked, setParked] = useState(readParked);
+  const keepParked = (ids: number[]) => {
+    writeParked(ids);
+    setParked(ids);
+  };
+  const parkAndDisable = (ids: number[]) => {
+    keepParked([...new Set([...parked, ...ids])]);
+    bulkToggle(ids, [], false);
+  };
+  useEffect(() => {
+    if (!installed) return;
+    const still = readParked().filter((id) => installed.some((m) => m.id === id && !m.enabled));
+    if (still.length !== readParked().length) keepParked(still);
+  }, [installed]);
+  /** Takes the new file where there is one and switches the mod on. A mod that could not be updated stays off. */
+  async function returnParked(ids: number[]) {
+    const needChoice: string[] = [];
+    const failed: string[] = [];
+    let done = 0;
+    setBusy(true);
+    try {
+      for (const id of ids) {
+        const name = installed?.find((m) => m.id === id)?.name ?? "";
+        setActivity({ kind: "progress", text: t("library.bulkUpdating", { name, n: done + failed.length + needChoice.length + 1, total: ids.length }), pct: null });
+        try {
+          if (modReport?.updates.some((u) => u.mod_id === id)) {
+            await call("update_mod", { id });
+            setModReport((r) => (r ? { ...r, updates: r.updates.filter((u) => u.mod_id !== id) } : r));
+          }
+          await call("set_mod_enabled", { id, enabled: true });
+          done++;
+        } catch (e) {
+          (String(e).includes("choose_file") ? needChoice : failed).push(name);
+        }
+      }
+    } finally {
+      setBusy(false);
+      void refresh();
+    }
+    markChanged();
+    setHistoryKey((k) => k + 1);
+    const sub = [needChoice.length > 0 && t("library.bulkUpdateChoice", { list: needChoice.join(", ") }), failed.length > 0 && t("library.bulkUpdateFailed", { list: failed.join(", ") })].filter(Boolean).join(" ");
+    setActivity({ kind: done > 0 ? "ok" : "error", text: t("library.bulkOn", { count: done }), sub: sub || undefined });
+  }
   // Switches mods for the "find the broken mod" search. The lists are read again each time: switching renames files.
   const bisect = useBisect(async (on, off) => {
     const failed: string[] = [];
@@ -962,25 +1024,31 @@ export default function App() {
   }, [view, look.rail, !!update, maximized]);
   // mods built for an older game build that a patch may have broken (hidden once the user dismisses the notice)
   const patchBuild = game?.build_id ?? null;
-  const patchBadge = patchAcked(patchBuild) ? 0 : findSuspects(installed, contents, patchBuild, modReport).filter((x) => x.risk !== "low").length;
+  const riskyMods = findSuspects(installed, contents, patchBuild, modReport).filter((x) => x.risk !== "low");
+  const patchBadge = patchAcked(patchBuild) ? 0 : riskyMods.length;
 
   // ---- what the mods need, in one line on the home page and in the library
   const [hiddenReport, setHiddenReport] = useState<UpdateReport | null>(null);
   const [patchSeen, setPatchSeen] = useState(() => localStorage.getItem("kae.seenPatch"));
-  const ownUpdates = modReport && hiddenReport !== modReport ? (installed ?? []).filter((m) => modReport.updates.some((u) => u.mod_id === m.id)) : [];
+  const returning = readyToReturn(installed, patchBuild, modReport, parked);
+  const ownUpdates = modReport && hiddenReport !== modReport ? (installed ?? []).filter((m) => modReport.updates.some((u) => u.mod_id === m.id) && !returning.includes(m)) : [];
   // another manager's mods only have a hint of an update, so they never raise the line by themselves
   const foreignUpdates = ownUpdates.length > 0 ? groups.filter((g) => g.id && newerOnCatalog(g, known[g.id])) : [];
-  const staleMods = patchBuild && patchSeen !== patchBuild ? (installed ?? []).filter((m) => m.game_build && m.game_build !== patchBuild) : [];
+  const staleMods = patchBuild && patchSeen !== patchBuild ? (installed ?? []).filter((m) => m.enabled && m.game_build && m.game_build !== patchBuild) : [];
   const needsCamera = (files: { name: string }[]) => camStateOf(compat.report, files.map((f) => f.name))?.state === "needs";
   const camKeys = [...(installed ?? []).filter((m) => needsCamera(m.files)).map((m) => `mod-${m.id}`), ...groups.filter((g) => needsCamera(g.files)).map((g) => g.key)];
   const canRepair = compat.report?.findings.some(isFixable) ?? false;
   const attention: AttentionInfo | null =
-    ownUpdates.length + staleMods.length === 0 && !canRepair
+    ownUpdates.length + staleMods.length + returning.length === 0 && !canRepair
       ? null
       : {
-          count: new Set([...ownUpdates, ...staleMods].map((m) => `mod-${m.id}`).concat(foreignUpdates.map((g) => g.key), canRepair ? camKeys : [])).size,
+          count: new Set([...ownUpdates, ...staleMods, ...returning].map((m) => `mod-${m.id}`).concat(foreignUpdates.map((g) => g.key), canRepair ? camKeys : [])).size,
           updates: [...ownUpdates.map((m) => m.name), ...foreignUpdates.map((g) => groupTitle(g, known, t))],
           stale: staleMods.length,
+          risky: staleMods.length > 0 ? riskyMods.length : 0,
+          returning: returning.length,
+          returningNeedsUpdate: returning.some((m) => modReport?.updates.some((u) => u.mod_id === m.id)),
+          onReturn: () => void returnParked(returning.map((m) => m.id)),
           cameras: camKeys.length,
           canRepair,
           repairing: compat.scanning || compat.repairing,
@@ -989,7 +1057,9 @@ export default function App() {
           onUpdate: () => (ownUpdates.length === 1 && foreignUpdates.length === 0 ? void updateMod(ownUpdates[0].id) : void bulkUpdate(ownUpdates.map((m) => m.id), foreignUpdates.map((g) => ({ id: g.id!, name: groupTitle(g, known, t) })))),
           onRepair: () => void compat.repair(),
           onReview: () => setView("fixes"),
+          onDisableRisky: () => parkAndDisable(riskyMods.map((x) => x.mod.id)),
           onDismiss: () => {
+            keepParked(parked.filter((id) => !returning.some((m) => m.id === id)));
             setHiddenReport(modReport);
             if (patchBuild) {
               localStorage.setItem("kae.seenPatch", patchBuild);
@@ -1120,17 +1190,25 @@ export default function App() {
           <span className="rail-label">{t("nav.settings")}</span>
           {patchBadge > 0 && <span className="rail-badge">{patchBadge}</span>}
         </button>
-        {HAS_MINECRAFT && <div className="rail-games" role="group" aria-label={t("games.title")}>
+        <div className="rail-games" role="group" aria-label={t("games.title")}>
           <button className="game-btn" aria-current={gameId === "deadlock" ? "true" : undefined} data-tip="Deadlock" aria-label="Deadlock" onClick={() => (gameId === "deadlock" ? setView("home") : crossfade(() => (chooseGame("deadlock"), setViewRaw("home"))))}>
             <img src={gameMark} alt="" />
             <span className={`dot ${game === null ? "off" : ""}`} aria-hidden="true" />
             <span className="game-name">Deadlock</span>
           </button>
-          <button className="game-btn" aria-current={gameId === "minecraft" ? "true" : undefined} data-tip="Minecraft" aria-label="Minecraft" onClick={() => gameId !== "minecraft" && guardUnsaved(() => crossfade(() => chooseGame("minecraft")))}>
-            <span className="mc-mark" aria-hidden="true" />
-            <span className="game-name">Minecraft</span>
-          </button>
-        </div>}
+          {HAS_MINECRAFT ? (
+            <button className="game-btn" aria-current={gameId === "minecraft" ? "true" : undefined} data-tip="Minecraft" aria-label="Minecraft" onClick={() => gameId !== "minecraft" && guardUnsaved(() => crossfade(() => chooseGame("minecraft")))}>
+              <span className="mc-mark" aria-hidden="true" />
+              <span className="game-name">Minecraft</span>
+            </button>
+          ) : (
+            // the Deadlock edition has no second game: the partner channel takes its place
+            <button className="game-btn game-partner" data-tip="SleepNews" aria-label={`SleepNews: ${t("partner.open")}`} onClick={() => void openExternal(PARTNER_URL)}>
+              <img src={partnerLogo} alt="" />
+              <span className="game-name">SleepNews</span>
+            </button>
+          )}
+        </div>
         <button
           className="rail-item rail-fold"
           data-tip={look.rail === "open" ? t("nav.collapse") : t("nav.expand")}
@@ -1341,7 +1419,7 @@ export default function App() {
             onCheckUpdates={() => void checkMods(true)}
             onUpdate={(id) => void updateMod(id)}
             onUpdateMany={(ids) => void bulkUpdate(ids, [])}
-            onDisable={(ids) => bulkToggle(ids, [], false)}
+            onDisable={parkAndDisable}
             gameRunning={running}
             onPlay={() => void launchGame()}
             bisect={bisect}

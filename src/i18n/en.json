@@ -1104,6 +1104,13 @@
     "text": "The rest of the app works. Try opening the screen again; if that does not help, go to another tab.",
     "retry": "Open again"
   },
+  "partner": {
+    "title": "SleepNews × Kae Mods",
+    "text": "Deadlock news from our partners on Telegram, in Russian",
+    "open": "Open channel",
+    "feed": "Around Deadlock",
+    "about": "News partner"
+  },
   "news": {
     "title": "News",
     "loading": "Loading…",
@@ -1639,6 +1646,10 @@
     "waiting": "Confirm the sign-in in the browser. Code: {{code}}"
   },
   "attention": {
+    "returning": "switched off, now updated: {{count}}",
+    "updateReturn": "Update and switch on: {{count}}",
+    "return": "Switch back on: {{count}}",
+    "disableRisky": "Disable risky: {{count}}",
     "title": "Need attention: {{count}}",
     "titlePlain": "Needs attention",
     "update": "an update for “{{name}}”",

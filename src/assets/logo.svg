@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Kae Mods">
-  <rect width="128" height="128" rx="26" fill="#26241e"/>
-  <g fill="#f3eee4">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="512" height="512" role="img" aria-label="Kae Mods">
+  <rect width="128" height="128" rx="29" fill="#fff"/>
+  <g fill="#0b0b0c">
     <rect x="22" y="21" width="20" height="87"/>
     <path d="M41.9 62.8 99.1 107.9H72.8L41.9 76.3Z"/>
     <path d="M57.7 49.4 82.3 21.1H106.4L70.8 57Z"/>

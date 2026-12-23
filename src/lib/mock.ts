@@ -304,6 +304,8 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
     case "presence_available":
       return r(true);
     case "fetch_content":
+      if (args?.kind === "partner")
+        return r(JSON.stringify([1, 2, 3].map((i) => ({ id: `p${i}`, date: `2026-12-2${3 - i}`, title: `Пример поста SleepNews №${i}: что нового в Deadlock`, text: "", tag: "SleepNews" }))));
       return r(
         args?.kind === "news"
           ? JSON.stringify([

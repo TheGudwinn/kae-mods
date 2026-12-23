@@ -10,6 +10,7 @@ import McSettings from "./McSettings";
 import Appearance from "./Appearance";
 import SiteAccount from "../account/SiteAccount";
 import Select from "../../components/Select";
+import partnerLogo from "../../assets/partner/sleepnews.png";
 
 type Props = {
   game: GameInstall | null | undefined;
@@ -403,6 +404,10 @@ export default function Settings({ game, onSaved, onCheckUpdate, onDirty }: Prop
             </button>
           ))}
         </div>
+      </section>
+      <section className="block partner-about">
+        <img src={partnerLogo} alt="SleepNews" width={153} height={60} />
+        <p className="note">{t("partner.about")}. {t("partner.text")}</p>
       </section>
     </section>
   );

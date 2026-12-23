@@ -8,6 +8,12 @@ export type AttentionInfo = {
   updates: string[];
   /** Mods installed on an older build of the game. */
   stale: number;
+  /** Those of them a patch is likely to have broken. */
+  risky: number;
+  /** Mods switched off after a patch that now have a newer file. */
+  returning: number;
+  returningNeedsUpdate: boolean;
+  onReturn: () => void;
   /** Mods whose hero cameras need the repair. */
   cameras: number;
   /** The camera repair can be started (also when only its package was put out of play). */
@@ -18,6 +24,7 @@ export type AttentionInfo = {
   onUpdate: () => void;
   onRepair: () => void;
   onReview: () => void;
+  onDisableRisky: () => void;
   onDismiss: () => void;
 };
 
@@ -29,6 +36,7 @@ export default function Attention({ info, calm = false }: { info: AttentionInfo 
   const parts = [
     updates.length === 1 ? t("attention.update", { name: updates[0] }) : updates.length > 1 ? t("attention.updates", { count: updates.length }) : null,
     stale > 0 ? t("attention.stale", { count: stale }) : null,
+    info.returning > 0 ? t("attention.returning", { count: info.returning }) : null,
     canRepair ? (cameras > 0 ? t("attention.cameras", { count: cameras }) : t("fixes.compat.package_inactive")) : null,
   ].filter(Boolean);
   return (
@@ -48,13 +56,23 @@ export default function Attention({ info, calm = false }: { info: AttentionInfo 
             {info.repairing ? "…" : t("fixes.compat.repair")}
           </button>
         )}
+        {info.returning > 0 && (
+          <button className="btn" disabled={info.busy || info.gameRunning} title={info.gameRunning ? t("library.runningTitle") : undefined} onClick={info.onReturn}>
+            {t(info.returningNeedsUpdate ? "attention.updateReturn" : "attention.return", { count: info.returning })}
+          </button>
+        )}
+        {info.risky > 0 && (
+          <button className="btn" disabled={info.busy || info.gameRunning} title={info.gameRunning ? t("library.runningTitle") : undefined} onClick={info.onDisableRisky}>
+            {t("attention.disableRisky", { count: info.risky })}
+          </button>
+        )}
         {stale > 0 && (
           <button className="btn" onClick={info.onReview}>
             {t("library.patchOpen")}
           </button>
         )}
       </div>
-      {(updates.length > 0 || stale > 0) && (
+      {(updates.length > 0 || stale > 0 || info.returning > 0) && (
         <button type="button" className="notice-close" aria-label={t("library.dismiss")} title={t("library.dismiss")} onClick={info.onDismiss}>
           <Icon name="close" size={14} />
         </button>

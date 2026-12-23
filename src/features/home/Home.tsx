@@ -13,6 +13,8 @@ import { smallThumb, type CachedMod } from "../../lib/modcache";
 import { useAppearance } from "../../lib/appearance";
 import { openExternal } from "../../lib/open";
 import { parseNews, useRemote } from "../../lib/remote";
+import PartnerCard from "./PartnerCard";
+import { PARTNER_URL } from "../../lib/partner";
 
 type Props = {
   installed: InstalledMod[] | null;
@@ -49,6 +51,9 @@ export default function Home({ installed, groups, known, report, busy, loaded, a
   const { t, i18n } = useTranslation();
   const lang = i18n.language.startsWith("en") ? "en" : "ru";
   const news = useRemote("news", parseNews, lang);
+  // the partner writes in Russian only
+  const posts = useRemote("partner", parseNews, "ru");
+  const partnerFeed = lang === "ru" ? (posts ?? []).slice(0, 4) : [];
   const { home: show } = useAppearance();
   const [popular, setPopular] = useState<Mod[] | null>(null);
   const [offline, setOffline] = useState(false);
@@ -243,6 +248,7 @@ export default function Home({ installed, groups, known, report, busy, loaded, a
         )}
 
         <aside className="side">
+          <PartnerCard url={PARTNER_URL} />
           <div className="panel panel-news">
             <div className="news-head">
               <h3 className="panel-title">{t("news.title")}</h3>
@@ -265,6 +271,27 @@ export default function Home({ installed, groups, known, report, busy, loaded, a
               ))}
             </ul>
           </div>
+          {partnerFeed.length > 0 && (
+            <div className="panel panel-news panel-partner-news">
+              <div className="news-head">
+                <h3 className="panel-title">{t("partner.feed")}</h3>
+                <button className="btn btn-sm" onClick={() => void openExternal(PARTNER_URL)}>
+                  {t("partner.open")} <Icon name="external" size={12} />
+                </button>
+              </div>
+              <ul className="news-cards">
+                {partnerFeed.map((n) => (
+                  <li key={n.id}>
+                    <button disabled={!n.url} onClick={() => n.url && void openExternal(n.url)}>
+                      <span className="news-pic">{n.image && <img src={n.image} alt="" loading="lazy" referrerPolicy="no-referrer" />}</span>
+                      <small>{[n.tag, n.date && new Date(`${n.date}T12:00:00`).toLocaleDateString("ru-RU", { day: "numeric", month: "long" })].filter(Boolean).join(" · ")}</small>
+                      <b>{n.title}</b>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {show.mine && (
           <div className="panel panel-mine">
             <h3 className="panel-title">{t("home.mine")}</h3>

@@ -36,6 +36,32 @@ export function ackPatch(build: string | null) {
   }
 }
 
+const parkedKey = "kae.parked";
+
+/** Mods switched off because of a patch: they are offered back once their author has published a new file. */
+export function readParked(): number[] {
+  try {
+    const list: unknown = JSON.parse(localStorage.getItem(parkedKey) ?? "[]");
+    return Array.isArray(list) ? list.filter((x): x is number => typeof x === "number") : [];
+  } catch {
+    return [];
+  }
+}
+
+export function writeParked(ids: number[]) {
+  try {
+    localStorage.setItem(parkedKey, JSON.stringify(ids));
+  } catch {
+    /* storage can be unavailable; the reminder then lasts until the app closes */
+  }
+}
+
+/** Parked mods that are still off and either have a newer file or already got one for this game build. */
+export function readyToReturn(mods: InstalledMod[] | null, build: string | null, report: UpdateReport | null, parked: number[]): InstalledMod[] {
+  const updates = new Set((report?.updates ?? []).map((u) => u.mod_id));
+  return (mods ?? []).filter((m) => !m.enabled && parked.includes(m.id) && (updates.has(m.id) || (!!build && m.game_build === build)));
+}
+
 /**
  * Enabled mods this app installed on an older game build than the current one, riskiest first.
  * The risk comes from what the mod contains: replaced hero models and effects break after a patch
