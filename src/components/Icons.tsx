@@ -3,6 +3,20 @@ import type { ReactNode } from "react";
 const base = { width: 22, height: 22, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.7, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
 
 const paths: Record<string, ReactNode> = {
+  crosshair: (
+    <>
+      <circle cx="12" cy="12" r="6.5" />
+      <path d="M12 3v5M12 16v5M3 12h5M16 12h5" />
+    </>
+  ),
+  star: <path d="m12 3.6 2.5 5.3 5.8.8-4.2 4.1 1 5.8-5.1-2.8-5.1 2.8 1-5.8-4.2-4.1 5.8-.8z" />,
+  dice: (
+    <>
+      <rect x="4" y="4" width="16" height="16" rx="4" />
+      <path d="M8.7 8.7h.01M15.3 8.7h.01M12 12h.01M8.7 15.3h.01M15.3 15.3h.01" strokeWidth="2.4" />
+    </>
+  ),
+  file: <path d="M13.5 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8.5zM13.5 3.5v5h5M12 17v-5M9.8 14l2.2-2.2 2.2 2.2" />,
   more: (
     <g fill="currentColor" stroke="none">
       <circle cx="5" cy="12" r="2" />

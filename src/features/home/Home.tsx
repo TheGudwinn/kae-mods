@@ -1,3 +1,4 @@
+import { cover } from "../../lib/nsfw";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { call, type Category, type GameInstall, type InstalledMod, type Mod, type Page, type UpdateReport } from "../../lib/api";
@@ -108,7 +109,7 @@ export default function Home({ installed, groups, known, report, busy, loaded, a
   const mods = installed ?? [];
   // the banner offers something new: a mod that is already here has nothing to say in the largest place of the page
   const have = new Set([...mods.map((m) => m.remote_id), ...groups.map((g) => g.id)]);
-  const hero = loaded ? popular?.find((m) => !have.has(m.id)) : undefined;
+  const hero = loaded ? popular?.find((m) => !have.has(m.id) && !m.nsfw) : undefined;
   // Everything in the game folder counts, not only what this manager installed.
   const total = mods.length + groups.length;
   const enabled = mods.filter((m) => m.enabled).length + groups.filter((g) => g.enabled > 0).length;
@@ -124,7 +125,7 @@ export default function Home({ installed, groups, known, report, busy, loaded, a
   const card = (m: Mod) => (
     <li key={m.id}>
       <button className="tcard" onClick={() => onOpen(m)}>
-        {m.thumbnail ? <img src={m.thumbnail} alt="" loading="lazy" decoding="async" /> : <span className="tcard-ph">{m.name.slice(0, 1)}</span>}
+        {m.thumbnail ? <img className={cover(m)} src={m.thumbnail} alt="" loading="lazy" decoding="async" /> : <span className="tcard-ph">{m.name.slice(0, 1)}</span>}
         <span className="tcard-go" aria-hidden="true">
           <Icon name="downloads" size={16} />
         </span>
@@ -164,7 +165,7 @@ export default function Home({ installed, groups, known, report, busy, loaded, a
             {(popular ?? []).slice(0, 4).map((m) => (
               <li key={m.id} className="tile">
                 <button className="tile-cover tile-cover-btn" onClick={() => onOpen(m)} aria-label={`${t("catalog.details")}: ${m.name}`}>
-                  {m.thumbnail ? <img className="tile-img" src={m.thumbnail} alt="" decoding="async" /> : <span className="tile-img tile-img-empty" aria-hidden="true">{m.category ? catName(t, m.category) : ""}</span>}
+                  {m.thumbnail ? <img className={cover(m, "tile-img")} src={m.thumbnail} alt="" decoding="async" /> : <span className="tile-img tile-img-empty" aria-hidden="true">{m.category ? catName(t, m.category) : ""}</span>}
                   <span className="tile-likes">
                     <Icon name="heart" size={13} /> {compact(m.likes)}
                   </span>

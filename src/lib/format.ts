@@ -36,6 +36,16 @@ export function humanizeError(t: TFunction, e: unknown): string {
     case "no_files":
     case "already_installed":
     case "no_free_slots":
+    case "game_running":
+    case "dmm_running":
+    case "dmm_not_found":
+    case "dmm_unreadable":
+    case "crosshair_unreadable":
+    case "moments_folder":
+    case "moments_old_mod":
+    case "autoexec_changed":
+    case "autoexec_too_big":
+    case "autoexec_not_utf8":
       return t(`errors.${code}`);
     case "unsupported_format":
       return t("errors.unsupported_format", { name: arg });

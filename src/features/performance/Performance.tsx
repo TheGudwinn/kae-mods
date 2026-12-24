@@ -1,6 +1,7 @@
 import { Fold } from "../../components/Leave";
 import Select from "../../components/Select";
 import { useState } from "react";
+import Autoexec from "./Autoexec";
 import { useTranslation } from "react-i18next";
 import { useGamePrefs } from "../../lib/prefs";
 import { humanizeError } from "../../lib/format";
@@ -298,7 +299,7 @@ function Configs() {
 
 export default function Performance() {
   const { t } = useTranslation();
-  const [tab, setTab] = useState<"configs" | "own">("configs");
+  const [tab, setTab] = useState<"configs" | "own" | "autoexec">("configs");
   return (
     <section className="view">
       <header className="view-head">
@@ -306,13 +307,13 @@ export default function Performance() {
         <p className="view-sub">{t("performance.subtitle")}</p>
       </header>
       <div className="tabs sub-tabs" role="tablist" aria-label={t("performance.title")}>
-        {(["configs", "own"] as const).map((x) => (
+        {(["configs", "own", "autoexec"] as const).map((x) => (
           <button key={x} type="button" role="tab" aria-selected={tab === x} className={`tab ${tab === x ? "tab-on" : ""}`} onClick={() => setTab(x)}>
             {t(`performance.tab_${x}`)}
           </button>
         ))}
       </div>
-      {tab === "configs" ? <Configs /> : <OwnSettings />}
+      {tab === "configs" ? <Configs /> : tab === "own" ? <OwnSettings /> : <Autoexec />}
     </section>
   );
 }

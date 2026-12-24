@@ -34,6 +34,7 @@ impl ModSource for Flaky {
             views: 2,
             updated_at: 3,
             page_url: String::new(),
+            nsfw: false,
         };
         Ok(SearchPage { items: vec![item], total: 1, page: 1, has_more: false, cached_at: None })
     }

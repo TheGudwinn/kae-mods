@@ -58,7 +58,7 @@ pub fn plan_toggle(existing: &HashSet<String>, id: Option<&str>, files: &[String
 
 /// A mod split over chunk files (`name_000.vpk`) cannot be renamed safely: the directory file refers to
 /// the chunks by name.
-fn has_chunks(existing: &HashSet<String>, file: &str) -> bool {
+pub(crate) fn has_chunks(existing: &HashSet<String>, file: &str) -> bool {
     let base = file.strip_suffix(DISABLED_SUFFIX).unwrap_or(file);
     let Some(stem) = base.strip_suffix("_dir.vpk") else { return false };
     let prefix = format!("{stem}_");

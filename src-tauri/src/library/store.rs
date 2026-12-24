@@ -90,6 +90,12 @@ pub async fn delete_mod(pool: &PgPool, id: i64) -> Result<(), sqlx::Error> {
     Ok(())
 }
 
+/// Forgets every mod recorded by one action (undoing an import).
+pub async fn delete_batch(pool: &PgPool, batch: &str) -> Result<(), sqlx::Error> {
+    sqlx::query("DELETE FROM mods WHERE install_batch = $1").bind(batch).execute(pool).await?;
+    Ok(())
+}
+
 /// (row id, addon file name) of a mod's files in install order.
 pub async fn file_rows(pool: &PgPool, mod_id: i64) -> Result<Vec<(i64, String)>, sqlx::Error> {
     sqlx::query_as("SELECT id, stored_path FROM mod_files WHERE mod_id = $1 ORDER BY id").bind(mod_id).fetch_all(pool).await

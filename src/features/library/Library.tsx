@@ -50,6 +50,10 @@ type Props = {
   /** Updates the selected mods that have an update: ours by id, other managers' by catalog id. */
   onBulkUpdate: (ids: number[], foreignMods: { id: string; name: string }[]) => void;
   onGoCatalog: () => void;
+  /** Takes over what Deadlock Mod Manager has. */
+  onImportDmm: () => void;
+  /** Installs a mod from a file on this computer. */
+  onInstallFile: () => void;
   /** Camera check of the hero models inside the mods. */
   compat: Compat;
   gameFound: boolean;
@@ -107,7 +111,7 @@ function Thumb({ url }: { url: string }) {
   );
 }
 
-export default function Library({ mods, groups, known, contents, last, busy, onToggle, onToggleForeign, onRemove, onUndo, attention, report, checking, onCheck, onUpdate, onUpdateForeign, onBulkUpdate, onGoCatalog, compat, gameFound, gameRunning, onReorder, onOpen, onBulkToggle, onBulkRemove }: Props) {
+export default function Library({ mods, groups, known, contents, last, busy, onToggle, onToggleForeign, onRemove, onUndo, attention, report, checking, onCheck, onUpdate, onUpdateForeign, onBulkUpdate, onGoCatalog, onImportDmm, onInstallFile, compat, gameFound, gameRunning, onReorder, onOpen, onBulkToggle, onBulkRemove }: Props) {
   const { t } = useTranslation();
   const [picked, setPicked] = useState<Set<string>>(new Set()); // tiles selected for a bulk action
   const [query, setQuery] = useState("");
@@ -246,7 +250,7 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
   const byHand = useRef(false);
   useFlip(rack, visible.map((i) => i.key).join(), byHand);
 
-  const kindOf = last && ["install", "uninstall", "toggle", "profile", "reorder", "update", "foreign"].includes(last.kind) ? last.kind : "generic";
+  const kindOf = last && ["install", "uninstall", "toggle", "profile", "reorder", "update", "foreign", "dmm", "crosshair", "autoexec"].includes(last.kind) ? last.kind : "generic";
   const undoLabel = last
     ? t("library.undo", {
         what: t(`action.${kindOf}`, { name: last.mod_name ?? "" }),
@@ -386,6 +390,14 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
         <div className="view-title-row">
           <h1 className="view-title">{t("library.title")}</h1>
           <div className="head-actions">
+            <button className="btn" disabled={busy || !gameFound} onClick={onImportDmm}>
+              <Icon name="downloads" size={16} />
+              {t("dmm.button")}
+            </button>
+            <button className="btn" disabled={busy || !gameFound} onClick={onInstallFile}>
+              <Icon name="file" size={16} />
+              {t("library.fromFile")}
+            </button>
             {total > 0 && (
               <button className="btn" disabled={busy || spinning} aria-busy={spinning} onClick={onCheck}>
                 <Icon name="refresh" size={16} />
@@ -431,6 +443,9 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
         <EmptyState art="library" title={t("library.emptyTitle")} text={t("library.empty")}>
           <button className="btn btn-primary" onClick={onGoCatalog}>
             {t("library.toCatalog")}
+          </button>
+          <button className="btn" disabled={busy || !gameFound} onClick={onImportDmm}>
+            {t("dmm.button")}
           </button>
         </EmptyState>
       )}

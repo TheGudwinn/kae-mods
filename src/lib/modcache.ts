@@ -1,7 +1,7 @@
 import type { Mod } from "./api";
 
 /** Catalog info about mods installed by other managers, kept between runs so icons and names appear at once. */
-export type CachedMod = Pick<Mod, "id" | "name" | "author" | "category" | "thumbnail" | "page_url" | "updated_at">;
+export type CachedMod = Pick<Mod, "id" | "name" | "author" | "category" | "thumbnail" | "page_url" | "updated_at" | "nsfw">;
 
 const KEY = "guddion.foreign-mods.v2";
 /** Catalog dates older than this are asked for again, so "the mod was updated" stays current. */
@@ -44,7 +44,7 @@ export function saveCachedMods(found: Record<string, CachedMod>) {
   }
 }
 
-export const toCached = (m: Mod): CachedMod => ({ id: m.id, name: m.name, author: m.author, category: m.category, thumbnail: m.thumbnail, page_url: m.page_url, updated_at: m.updated_at });
+export const toCached = (m: Mod): CachedMod => ({ id: m.id, name: m.name, author: m.author, category: m.category, thumbnail: m.thumbnail, page_url: m.page_url, updated_at: m.updated_at, nsfw: m.nsfw });
 
 /** GameBanana also serves a small version of a thumbnail; a 56 px icon does not need the 530 px one. */
 export const smallThumb = (url: string) => url.replace("/530-90_", "/100-90_");

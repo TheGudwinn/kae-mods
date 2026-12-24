@@ -941,6 +941,8 @@ dependencies = [
  "tokio",
  "unrar",
  "url",
+ "windows 0.62.2",
+ "windows-core 0.62.2",
  "winreg",
  "wiremock",
  "zip",

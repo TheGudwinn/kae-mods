@@ -8,7 +8,7 @@ export function useModInfo(ids: string[]): Record<string, CachedMod> {
   const key = ids.join(",");
   useEffect(() => {
     let stale = false;
-    const missing = ids.filter((id) => id && !info[id]);
+    const missing = ids.filter((id) => /^s?\d+$/.test(id) && !info[id]);
     if (missing.length === 0) return;
     (async () => {
       const found: Record<string, CachedMod> = {};

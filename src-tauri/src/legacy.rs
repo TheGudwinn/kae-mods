@@ -56,9 +56,45 @@ pub fn migrate() {
     }
 }
 
+/// The window's data may be a link to another disk. Its browser gets the real folder: on Windows 11 a program
+/// started from a packaged one leaks kernel memory every time it opens a file through a link in AppData.
+#[cfg(windows)]
+pub fn use_real_window_dir() {
+    const VAR: &str = "WEBVIEW2_USER_DATA_FOLDER";
+    let Some(dir) = std::env::var_os("LOCALAPPDATA").map(|l| PathBuf::from(l).join(NEW_ID)) else { return };
+    if let (None, Some(real)) = (std::env::var_os(VAR), link_target(&dir)) {
+        // SAFETY: called first thing in `run`, before any other thread exists
+        unsafe { std::env::set_var(VAR, real) };
+    }
+}
+
+/// Where the folder really is, when it is a link.
+#[cfg(windows)]
+fn link_target(dir: &Path) -> Option<PathBuf> {
+    // true for junctions as well
+    std::fs::read_link(dir).ok()?;
+    let real = std::fs::canonicalize(dir).ok()?;
+    let plain = real.to_str()?.strip_prefix(r"\\?\")?;
+    (plain.as_bytes().get(1) == Some(&b':')).then(|| plain.into())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn only_a_linked_folder_is_replaced() {
+        let t = tempfile::tempdir().unwrap();
+        let (real, link) = (t.path().join("real"), t.path().join("link"));
+        std::fs::create_dir(&real).unwrap();
+        assert_eq!(link_target(&real), None);
+        assert_eq!(link_target(&link), None);
+        let made = std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(&link).arg(&real).output().unwrap();
+        assert!(made.status.success());
+        let got = link_target(&link).unwrap();
+        assert!(got.ends_with("real") && !got.to_string_lossy().starts_with(r"\\"), "{got:?}");
+    }
 
     #[test]
     fn moves_into_an_empty_target_and_merges_into_a_used_one() {

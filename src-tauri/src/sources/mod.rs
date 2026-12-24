@@ -63,6 +63,9 @@ pub struct ModSummary {
     pub views: u64,
     pub updated_at: i64,
     pub page_url: String,
+    /// The source marks the mod as not for everyone (nudity, gore). Absent in older cached answers.
+    #[serde(default)]
+    pub nsfw: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

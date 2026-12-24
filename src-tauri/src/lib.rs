@@ -39,7 +39,10 @@ fn keep_link(app: &tauri::AppHandle, url: String) {
 pub fn run() {
     // data of the earlier builds moves to the new folder before anything opens a file there
     #[cfg(windows)]
-    legacy::migrate();
+    {
+        legacy::migrate();
+        legacy::use_real_window_dir();
+    }
     let net = Arc::new(net::NetService::new(net::config::NetConfig::default()).expect("default net config is valid"));
     let gb = Arc::new(sources::gamebanana::GameBanana::new(net.clone()));
 
@@ -83,6 +86,7 @@ pub fn run() {
                 loaded.net = net::config::NetConfig::default();
             }
             app.manage(commands::AppState::new(net.clone(), gb.clone(), app_dir, loaded));
+            commands::start_moments(app.handle());
             // Warm up the local database in the background so the first install is not delayed.
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
@@ -143,6 +147,20 @@ pub fn run() {
             commands::uninstall_mod,
             commands::last_action,
             commands::undo_last,
+            commands::dmm_preview,
+            commands::dmm_import,
+            commands::crosshair_state,
+            commands::crosshair_apply,
+            commands::autoexec_read,
+            commands::autoexec_write,
+            commands::moments_state,
+            commands::moments_save,
+            commands::moments_install_mod,
+            commands::moments_clips,
+            commands::moments_open,
+            commands::moments_delete,
+            commands::moments_open_folder,
+            commands::install_local,
             commands::journal_mark,
             commands::undo_range,
             commands::reveal_addon,

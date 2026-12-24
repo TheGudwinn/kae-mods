@@ -14,6 +14,8 @@ export type Mod = {
   views: number;
   updated_at: number;
   page_url: string;
+  /** The catalog marks the mod as 18+. */
+  nsfw?: boolean;
 };
 export type Page = { items: Mod[]; total: number; page: number; has_more: boolean; cached_at: number | null };
 export type Category = { id: number; name: string; item_count: number; has_children: boolean; icon: string | null };
@@ -117,6 +119,8 @@ export type GamePrefs = {
   vsync: "default" | "on" | "off";
   show_fps: boolean;
   no_focus_sleep: boolean;
+  /** Absent in launch settings saved by older versions. */
+  exec_autoexec?: boolean;
 };
 export type Finding = { kind: string; severity: "error" | "warn" | "info"; items: string[]; fix: "patch_gameinfo" | "disable" | "clean_temp" | "comment_autoexec" | null };
 

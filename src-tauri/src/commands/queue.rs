@@ -50,7 +50,7 @@ impl Host for TauriHost {
 
     async fn install(&self, item: &Item, archive: &Path) -> Result<(u8, u32), String> {
         let state = self.state();
-        let r = perform_install(&state, &item.remote_id, &item.mod_name, item.version.clone(), &item.file, archive).await?;
+        let r = perform_install(&state, state.source().id(), &item.remote_id, &item.mod_name, item.version.clone(), &item.file, archive).await?;
         let files: std::collections::HashSet<&String> = r.overlaps.iter().map(|o| &o.with_addon).collect();
         Ok((r.slot, files.len() as u32))
     }

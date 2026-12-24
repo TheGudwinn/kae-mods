@@ -48,7 +48,11 @@ pub fn launch_game(app: AppHandle, state: State<'_, AppState>) -> Result<String,
     if !g.root.exists() {
         return Err("game_not_found".into());
     }
-    let args = prefs::load(&prefs_path(&state)).launch_args().map_err(err)?;
+    let mut args = prefs::load(&prefs_path(&state)).launch_args().map_err(err)?;
+    // kills are read from the log, which the game writes only when asked
+    if super::moments::load(&state.app_dir).on && !args.iter().any(|a| a == "-condebug") {
+        args.push("-condebug".into());
+    }
     let url = prefs::steam_url(&args);
     app.opener().open_url(&url, None::<&str>).map_err(err)?;
     Ok(args.join(" "))
@@ -64,14 +68,19 @@ pub fn verify_game_files(app: AppHandle) -> Result<(), String> {
 /// Looks at the process list by image name (Deadlock's executable is `project8.exe`); never touches the process.
 #[tauri::command]
 pub async fn game_running() -> bool {
-    tokio::task::spawn_blocking(|| {
+    process_running(&["project8.exe", "deadlock.exe"]).await
+}
+
+/// True while a program with one of these file names (lower case) is running.
+pub(super) async fn process_running(names: &'static [&'static str]) -> bool {
+    tokio::task::spawn_blocking(move || {
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
             const CREATE_NO_WINDOW: u32 = 0x0800_0000;
             if let Ok(out) = std::process::Command::new("tasklist").args(["/FO", "CSV", "/NH"]).creation_flags(CREATE_NO_WINDOW).output() {
                 let text = String::from_utf8_lossy(&out.stdout).to_lowercase();
-                return text.contains("\"project8.exe\"") || text.contains("\"deadlock.exe\"");
+                return names.iter().any(|n| text.contains(&format!("\"{n}\"")));
             }
         }
         false

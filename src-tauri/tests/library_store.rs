@@ -66,3 +66,20 @@ async fn update_metadata_files_and_history_roundtrip() {
     assert_eq!(store::files_of(p, id).await.unwrap().len(), 2);
     db.stop().await.unwrap();
 }
+
+#[tokio::test]
+async fn undoing_an_import_forgets_only_its_mods() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::start(dir.path()).await.unwrap();
+    let p = &db.pool;
+    let old = store::insert_mod(p, "gamebanana", "1", "Old", None).await.unwrap();
+    store::set_batch(p, old, "install-1-5").await.unwrap();
+    for id in ["2", "local-ab"] {
+        let m = store::insert_mod(p, "dmm", id, "Imported", None).await.unwrap();
+        store::set_batch(p, m, "dmm-7").await.unwrap();
+        store::replace_files(p, m, &[(format!("pak0{}_dir.vpk", m), None, 3)]).await.unwrap();
+    }
+    store::delete_batch(p, "dmm-7").await.unwrap();
+    let left = store::list_mods(p).await.unwrap();
+    assert_eq!(left.iter().map(|m| m.id).collect::<Vec<_>>(), [old]);
+}

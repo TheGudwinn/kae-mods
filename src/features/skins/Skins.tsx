@@ -3,9 +3,11 @@ import { useHeroPortraits } from "../../lib/portraits";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { call, type AddonContent, type InstalledMod } from "../../lib/api";
-import { groupTitle, type ForeignGroup } from "../../lib/foreign";
+import type { ForeignGroup } from "../../lib/foreign";
+import { skinsByHero, type Skin } from "../../lib/heroSkins";
+import { defaultKey, randomSkins, togglePool } from "../../lib/randomskins";
 import type { CachedMod } from "../../lib/modcache";
-import { HEROES, heroOfCode } from "../../lib/heroes";
+import { HEROES } from "../../lib/heroes";
 import Icon from "../../components/Icons";
 import EmptyState from "../../components/EmptyState";
 import HeroViewer from "./HeroViewer";
@@ -49,26 +51,6 @@ function ArtImage({ url, className }: { url: string; className: string }) {
 type Poster = { name: string; tags: string[]; role: string; lore: string; color: string | null; background: string | null; cutout: string | null };
 const heroKey = (name: string) => name.toLowerCase().replace(/^the /, "").replace(/[^\p{L}\p{N}]/gu, "");
 
-type Skin = {
-  key: string;
-  title: string;
-  thumb: string | null;
-  /** File in the addons folder (without `.disabled`) that carries this hero's model. */
-  file: string;
-  slot: number;
-  enabled: boolean;
-  own: number | null;
-  foreign: ForeignGroup | null;
-  /** The folder name this mod uses for the hero (`archer`), needed to find its model. */
-  code: string;
-};
-
-const slotOf = (name: string) => {
-  const m = /pak(\d+)_dir/i.exec(name);
-  return m ? Number(m[1]) : 99;
-};
-const plain = (n: string) => n.replace(/\.disabled$/i, "");
-
 export default function Skins({ mods, groups, known, contents, gameFound, onToggle, onToggleForeign, onGoCatalog, onFind }: Props) {
   const { t, i18n } = useTranslation();
   const [posters, setPosters] = useState<Record<string, Poster>>({});
@@ -109,36 +91,8 @@ export default function Skins({ mods, groups, known, contents, gameFound, onTogg
   // undefined: what the hero wears now; null: the base game's model; a string: that mod's file
   const [preview, setPreview] = useState<string | null | undefined>(undefined);
 
-  // hero name -> one skin per mod (a mod that ships several VPKs still counts once)
-  const byHero = useMemo(() => {
-    const heroOf = new Map(contents.map((c) => [c.name, c.content.model_heroes ?? []] as const));
-    const out = new Map<string, Map<string, Skin & { weight: number }>>();
-    const add = (code: string, weight: number, modKey: string, s: Skin) => {
-      const hero = heroOfCode(code);
-      if (!hero) return;
-      const per = out.get(hero.name) ?? new Map();
-      const cur = per.get(modKey);
-      if (!cur || weight > cur.weight) per.set(modKey, { ...s, code, weight });
-      out.set(hero.name, per);
-    };
-    for (const m of mods ?? []) {
-      const cat = m.remote_id ? known[m.remote_id] : null;
-      for (const f of m.files) {
-        for (const h of heroOf.get(plain(f.name)) ?? []) {
-          add(h.code, h.files, `m${m.id}`, { key: `m${m.id}`, title: m.name, thumb: cat?.thumbnail ?? null, file: plain(f.name), slot: slotOf(f.name), enabled: m.enabled, own: m.id, foreign: null, code: h.code });
-        }
-      }
-    }
-    for (const g of groups) {
-      for (const f of g.files) {
-        const cat = g.id ? known[g.id] : null;
-        for (const h of f.content?.model_heroes ?? []) {
-          add(h.code, h.files, `f${g.key}`, { key: `f${g.key}`, title: groupTitle(g, known, t), thumb: cat?.thumbnail ?? null, file: plain(f.name), slot: slotOf(f.name), enabled: g.enabled > 0, own: null, foreign: g, code: h.code });
-        }
-      }
-    }
-    return new Map([...out].map(([name, per]) => [name, [...per.values()]] as const));
-  }, [mods, groups, known, contents, t]);
+  const byHero = useMemo(() => skinsByHero(mods ?? [], groups, known, contents, t), [mods, groups, known, contents, t]);
+  const random = randomSkins.use();
 
   const roster = HEROES;
 
@@ -156,6 +110,11 @@ export default function Skins({ mods, groups, known, contents, gameFound, onTogg
     if (s.own != null) onToggle(s.own, !s.enabled);
     else if (s.foreign) onToggleForeign(s.foreign, !s.enabled);
   };
+  const dice = (id: string, title: string) => (
+    <button type="button" className={`btn-icon skin-dice ${random.pool.includes(id) ? "is-fav" : ""}`} aria-pressed={random.pool.includes(id)} aria-label={`${t("skins.randomPick")}: ${title}`} title={t("skins.randomPick")} onClick={() => togglePool(id)}>
+      <Icon name="dice" size={16} />
+    </button>
+  );
   const pick = (name: string) => {
     setPicked(name);
     setPreview(undefined);
@@ -238,6 +197,13 @@ export default function Skins({ mods, groups, known, contents, gameFound, onTogg
                 <p className="note">
                   {t("skins.wearing")}: <b>{wearing ? wearing.title : t("skins.default")}</b> · {t("skins.count", { count: skins.length })}
                 </p>
+                {(skins.length > 0 || random.on) && (
+                  <label className="check skins-random" title={t("skins.randomText")}>
+                    <input type="checkbox" checked={random.on} onChange={(e) => randomSkins.set((s) => ({ ...s, on: e.target.checked }))} />
+                    <span>{t("skins.random")}</span>
+                  </label>
+                )}
+                {random.on && <p className="note">{t("skins.randomText")}</p>}
               </div>
               <div className="block skins-find">
                 <div>
@@ -256,6 +222,7 @@ export default function Skins({ mods, groups, known, contents, gameFound, onTogg
                   </button>
                   <div className="skin-foot">
                     <span className="skin-state">{t("skins.defaultText")}</span>
+                    {random.on && dice(defaultKey(hero.name), t("skins.default"))}
                   </div>
                 </div>
                 {skins.map((s) => (
@@ -266,6 +233,7 @@ export default function Skins({ mods, groups, known, contents, gameFound, onTogg
                     </button>
                     <div className="skin-foot">
                       <span className={`skin-state ${s.enabled ? "skin-state-on" : ""}`}>{s.enabled ? (s === wearing ? t("skins.worn") : t("skins.on")) : t("skins.off")}</span>
+                      {random.on && dice(s.rid, s.title)}
                       <button className="btn btn-sm" onClick={() => toggle(s)}>
                         {s.enabled ? t("skins.disable") : t("skins.enable")}
                       </button>
