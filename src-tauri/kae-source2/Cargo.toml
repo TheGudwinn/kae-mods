@@ -1,0 +1,17 @@
+[package]
+name = "kae-source2"
+version = "0.1.0"
+edition = "2024"
+license-file = "../../LICENSE"
+description = "Reads the Source 2 files of Deadlock: archives, resources, key-values, textures, models and animations"
+
+[lib]
+name = "source2_model"
+
+[dependencies]
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+lz4_flex = "0.11"
+meshopt = "0.6"
+serde_json = "1"
+texture2ddecoder = "0.1"
+zstd = "0.13"

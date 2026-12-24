@@ -46,6 +46,11 @@ export function humanizeError(t: TFunction, e: unknown): string {
     case "autoexec_changed":
     case "autoexec_too_big":
     case "autoexec_not_utf8":
+    case "config_empty":
+    case "config_too_big":
+    case "config_not_text":
+    case "config_gone":
+    case "config_unsafe":
       return t(`errors.${code}`);
     case "unsupported_format":
       return t("errors.unsupported_format", { name: arg });

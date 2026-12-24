@@ -1,57 +1,37 @@
 //! Performance configs: sets of `ConVars` values for `gameinfo.gi`.
 //!
-//! The presets in `data/perf_presets.json` come from the public Deadlock Mod Manager performance
-//! catalog (the community configs in it are GPL-3.0 and credited to their authors). Only top level
-//! `ConVars` entries are applied. Other sections of those configs (render, scene, particles) are left
-//! out on purpose: a wrong value there can stop the game from starting.
+//! The configs are the player's own, see `graphics_sets`. Only top level `ConVars` entries are applied:
+//! a wrong value in another section can stop the game from starting.
 //!
 //! What is written is easy to take back. New keys go into one marked block right after `ConVars {`;
 //! keys the file already has keep their line and get a `// guddion-perf was <old>` note. Removing the
 //! overlay restores the file byte for byte, line endings included.
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
-use std::sync::LazyLock;
 
 pub const BEGIN: &str = "// ==== Guddion · Performance BEGIN";
 pub const END: &str = "// ==== Guddion · Performance END ====";
+/// Ends the line of the block that names the config.
+const NOTE: &str = " [guddion-perf]";
 const WAS: &str = " // guddion-perf was ";
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Preset {
+    #[serde(default)]
     pub id: String,
     pub name: String,
-    pub author: String,
-    pub tier: String,
-    pub blurb: String,
-    pub recommended: bool,
-    pub url: Option<String>,
-    pub license: Option<String>,
-    /// Entries of other sections that are not applied.
+    /// Lines of the source that were not taken.
+    #[serde(default)]
     pub skipped: usize,
     pub entries: Vec<(String, String)>,
-}
-
-#[derive(Deserialize)]
-struct Bundle {
-    presets: Vec<Preset>,
-}
-
-static PRESETS: LazyLock<Vec<Preset>> = LazyLock::new(|| serde_json::from_str::<Bundle>(include_str!("../../data/perf_presets.json")).map(|b| b.presets).unwrap_or_default());
-
-pub fn presets() -> &'static [Preset] {
-    &PRESETS
-}
-
-pub fn preset(id: &str) -> Option<&'static Preset> {
-    PRESETS.iter().find(|p| p.id == id)
 }
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum PerfError {
     #[error("gameinfo.gi has no ConVars block; refusing to edit it")]
     NoConVars,
-    #[error("unknown config: {0}")]
-    Unknown(String),
+    #[error("config_unsafe")]
+    Unsafe,
     #[error("gameinfo.gi already carries a performance config from another manager; turn it off there first")]
     ForeignOverlay,
     #[error("could not take the other manager's config out cleanly ({0} lines left); gameinfo.gi was not changed")]
@@ -62,6 +42,8 @@ pub enum PerfError {
 pub struct PerfStatus {
     /// Config written into the file, when there is one.
     pub applied: Option<String>,
+    /// Its name as written in the file: the config itself may be gone.
+    pub name: Option<String>,
     /// Settings the overlay changes (new lines plus edited ones).
     pub settings: usize,
     /// A performance config written by another manager is in the file.
@@ -74,7 +56,7 @@ pub fn has_foreign(text: &str) -> bool {
 }
 
 /// `//` comment removed, ignoring `//` inside quotes. Returns the code part.
-fn code_part(line: &str) -> &str {
+pub(crate) fn code_part(line: &str) -> &str {
     let mut in_q = false;
     let b = line.as_bytes();
     let mut i = 0;
@@ -286,6 +268,7 @@ fn bare_kv(line: &str) -> Option<(String, std::ops::Range<usize>)> {
 pub fn status(text: &str) -> PerfStatus {
     let mut applied = None;
     let mut settings = text.lines().filter(|l| l.contains(WAS)).count();
+    let mut name = None;
     let mut in_block = false;
     for l in text.lines() {
         let t = l.trim_start();
@@ -294,6 +277,8 @@ pub fn status(text: &str) -> PerfStatus {
             applied = t.split("config=").nth(1).and_then(|s| s.split(')').next()).map(str::to_string);
         } else if t.starts_with(END) {
             in_block = false;
+        } else if let Some(n) = t.strip_prefix("// ").and_then(|n| n.trim_end().strip_suffix(NOTE)).filter(|_| in_block) {
+            name = Some(n.to_string());
         } else if in_block && !t.starts_with("//") && !t.is_empty() {
             settings += 1;
         }
@@ -301,7 +286,26 @@ pub fn status(text: &str) -> PerfStatus {
     if applied.is_none() && settings > 0 {
         applied = Some(String::new());
     }
-    PerfStatus { applied, settings, foreign: has_foreign(text) }
+    PerfStatus { applied, name, settings, foreign: has_foreign(text) }
+}
+
+/// The values the overlay in `text` sets, so a config that is applied can be kept as a file of its own.
+pub fn applied_entries(text: &str) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    let mut in_block = false;
+    for line in text.lines() {
+        let t = line.trim_start();
+        if t.starts_with(BEGIN) {
+            in_block = true;
+        } else if t.starts_with(END) {
+            in_block = false;
+        } else if in_block || line.contains(WAS) {
+            if let Some((key, range)) = parse_kv(line) {
+                out.push((key, line[range].trim_matches('"').to_string()));
+            }
+        }
+    }
+    out
 }
 
 /// The file with `preset` applied (any earlier overlay is removed first).
@@ -351,7 +355,7 @@ pub fn apply(text: &str, preset: &Preset) -> Result<String, PerfError> {
         if i == open && !added.is_empty() {
             // The line before might lack its own terminator only at the very end of the file; not here.
             out.push_str(&format!("{indent}{BEGIN} (config={}) ===={eol}", preset.id));
-            out.push_str(&format!("{indent}// {} by {} [guddion-perf]{eol}", preset.name, preset.author));
+            out.push_str(&format!("{indent}// {}{NOTE}{eol}", preset.name));
             for (k, v) in &added {
                 out.push_str(&format!("{indent}\"{k}\"\t\t\"{v}\"{eol}"));
             }
@@ -364,10 +368,14 @@ pub fn apply(text: &str, preset: &Preset) -> Result<String, PerfError> {
         for (i, line) in out.split_inclusive('\n').enumerate() {
             marked.push_str(line);
             if i == open {
-                marked.push_str(&format!("{indent}{BEGIN} (config={}) ===={eol}{indent}{END}{eol}", preset.id));
+                marked.push_str(&format!("{indent}{BEGIN} (config={}) ===={eol}{indent}// {}{NOTE}{eol}{indent}{END}{eol}", preset.id, preset.name));
             }
         }
         out = marked;
+    }
+    // whatever the config holds, taking it out must give the same file back
+    if has_foreign(&out) || remove(&out) != clean {
+        return Err(PerfError::Unsafe);
     }
     Ok(out)
 }
@@ -382,12 +390,6 @@ mod tests {
         Preset {
             id: "t".into(),
             name: "T".into(),
-            author: "A".into(),
-            tier: "balanced".into(),
-            blurb: String::new(),
-            recommended: false,
-            url: None,
-            license: None,
             skipped: 0,
             entries: entries.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect(),
         }
@@ -416,7 +418,7 @@ mod tests {
         let lines: Vec<&str> = clean.split_inclusive('\n').collect();
         assert!(convars_span(&lines).is_some());
         // our own overlay can now be applied on top
-        assert!(apply(&clean, &presets()[0]).is_ok());
+        assert!(apply(&clean, &p(&[("fps_max", "0"), ("new_key", "1")])).is_ok());
     }
 
     #[test]
@@ -435,6 +437,10 @@ mod tests {
         let st = status(&applied);
         assert_eq!(st.applied.as_deref(), Some("t"));
         assert_eq!(st.settings, 3);
+        assert_eq!(st.name.as_deref(), Some("T"));
+        let mut kept = applied_entries(&applied);
+        kept.sort();
+        assert_eq!(kept, [("fps_max", "0"), ("new_key", "true"), ("sv_minrate", "1")].map(|(a, b)| (a.to_string(), b.to_string())));
     }
 
     #[test]
@@ -452,6 +458,7 @@ mod tests {
         let applied = apply(GI, &p(&[("max", "5"), ("sv_minrate", "7")])).unwrap();
         assert!(applied.contains("\"max\"\t\"1000000\""), "a key inside `rate` stays: {applied}");
         assert!(applied.contains("config=t"));
+        assert_eq!(status(&applied).name.as_deref(), Some("T"));
         assert_eq!(remove(&applied), GI);
     }
 
@@ -461,13 +468,22 @@ mod tests {
     }
 
     #[test]
-    fn bundled_presets_load_and_apply_to_a_plain_file() {
-        assert!(presets().len() >= 5);
-        for pr in presets() {
-            assert!(!pr.entries.is_empty(), "{}", pr.id);
-            let out = apply(GI, pr).unwrap();
-            assert_eq!(remove(&out), GI, "{}", pr.id);
-        }
+    fn a_config_of_an_earlier_version_can_be_kept_and_taken_out() {
+        let old = GI.replace("\t{\t \r\n", &format!("\t{{\t \r\n\t\t{BEGIN} (config=sqooky-max-fps) ====\r\n\t\t// Max FPS by Sqooky [guddion-perf]\r\n\t\t\"a\"\t\t\"1\"\r\n\t\t{END}\r\n"));
+        let st = status(&old);
+        assert_eq!((st.applied.as_deref(), st.name.as_deref(), st.settings), (Some("sqooky-max-fps"), Some("Max FPS by Sqooky"), 1));
+        assert_eq!(applied_entries(&old), [("a".to_string(), "1".to_string())]);
+        assert_eq!(remove(&old), GI);
+    }
+
+    #[test]
+    fn a_config_that_cannot_be_taken_out_again_is_refused() {
+        let mut bad = p(&[("a", "1")]);
+        bad.name = format!("x\n{END}\n\"b\" \"2\"\n");
+        assert_eq!(apply(GI, &bad), Err(PerfError::Unsafe));
+        let mut foreign = p(&[("a", "1")]);
+        foreign.name = "dmm-perf".into();
+        assert_eq!(apply(GI, &foreign), Err(PerfError::Unsafe));
     }
 
     /// Runs on a copy of the real file when `GI_SAMPLE` points at one (skipped otherwise).
@@ -475,12 +491,19 @@ mod tests {
     fn real_game_file_round_trip() {
         let Ok(path) = std::env::var("GI_SAMPLE") else { return };
         let text = String::from_utf8(std::fs::read(path).unwrap()).unwrap();
+        // a config that is applied now can be kept whole
+        let kept = applied_entries(&text);
+        assert_eq!(kept.len(), status(&text).settings);
+        let lines: String = kept.iter().map(|(k, v)| format!("\"{k}\" \"{v}\"\n")).collect();
+        let again = crate::game::graphics_sets::parse(&lines);
+        println!("applied {:?}: {} settings, {} kept, {} left out", status(&text).name, kept.len(), again.entries.len(), again.skipped);
         let base = remove(&text);
+        let pr = &p(&[("fps_max", "0"), ("kae_new_key", "1")]);
         if has_foreign(&base) {
-            assert_eq!(apply(&base, &presets()[0]), Err(PerfError::ForeignOverlay));
+            assert_eq!(apply(&base, pr), Err(PerfError::ForeignOverlay));
             return;
         }
-        for pr in presets() {
+        {
             let out = apply(&base, pr).unwrap();
             assert_ne!(out, base, "{}", pr.id);
             assert_eq!(remove(&out), base, "{}", pr.id);

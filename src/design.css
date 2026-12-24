@@ -3203,14 +3203,6 @@ input.vw-switch[type="checkbox"]:checked::after {
 }
 .perf-card:hover { transform: translateY(-3px); }
 .perf-applied { box-shadow: 0 0 0 2px var(--text); }
-.tier { font-family: var(--font-body); }
-.tier,
-.tier-sweaty,
-.tier-potato,
-.tier-pretty { color: var(--muted); }
-.tier-sweaty { color: #ffc94d; }
-.tier-potato { color: #ff8a8a; }
-.tier-pretty { color: var(--ok); }
 
 /* downloads / history */
 .hist-mark {
@@ -3888,7 +3880,6 @@ form.settings > fieldset { grid-column: 1 / -1; }
 .cat-none p { margin: 0; color: var(--muted); font-size: 13px; }
 .chip-off { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; margin-top: 12px; padding: 0 14px; border: 0; cursor: pointer; }
 .chip-off:hover { background: var(--ink-3); }
-.perf-effect { margin: 8px 0 0; font-size: 14px; font-weight: 600; }
 
 /* nothing smaller than 11px to read or 24px to press */
 .rail-badge, .rail-closed .rail-badge, .flag-link, .rack-sub .flag, .tag-active { font-size: 11px; }
@@ -4001,6 +3992,7 @@ form.settings > fieldset { grid-column: 1 / -1; }
 
 .block > textarea.ax-text { height: 300px; padding: 14px 16px; resize: vertical; font: 13px/1.6 var(--font-mono); white-space: pre; }
 .ax-text + .row { margin-top: 14px; }
+.block > textarea.perf-paste { height: 160px; margin-top: 12px; }
 .ax-group { margin: 20px 0 8px; font-size: 14px; font-weight: 600; color: var(--muted); }
 .ax-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
 .ax-list button { display: grid; gap: 2px; width: 100%; height: 100%; padding: 12px 14px; border: 0; border-radius: 16px; background: var(--ink-2); color: var(--text); text-align: left; cursor: pointer; }

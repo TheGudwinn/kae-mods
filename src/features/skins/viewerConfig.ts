@@ -22,7 +22,7 @@ export type ViewerCfg = {
   fov: number;
 };
 
-export const DEFAULT_CFG: ViewerCfg = { wire: false, floor: true, gizmo: true, spin: false, bg: "dark", smaa: true, glow: true, outlines: true, light: "studio", exposure: 1, fov: 35 };
+export const DEFAULT_CFG: ViewerCfg = { wire: false, floor: true, gizmo: true, spin: false, bg: "dark", smaa: true, glow: false, outlines: true, light: "studio", exposure: 0.5, fov: 35 };
 
 export const BG_COLOR: Record<Bg, number> = { dark: 0x09090b, slate: 0x1b1b1e, light: 0xd9dce2 };
 
@@ -34,11 +34,18 @@ export const LIGHTS: Record<LightPreset, [number, number, number, number]> = {
 };
 
 const KEY = "kea.viewer";
+/** Raised when the defaults change. Settings are stored even when nobody touched them, so the old defaults have to be told from a choice. */
+const VERSION = 2;
 
 export function loadCfg(): ViewerCfg {
   try {
     const raw: unknown = JSON.parse(localStorage.getItem(KEY) ?? "{}");
-    const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    const o = { ...(raw && typeof raw === "object" ? raw : {}) } as Record<string, unknown>;
+    // the first defaults, left as they were: take the new ones
+    if (o.v === undefined && o.exposure === 1 && o.glow === true) {
+      delete o.exposure;
+      delete o.glow;
+    }
     const pick = <T extends string>(v: unknown, all: readonly T[], d: T): T => (all.includes(v as T) ? (v as T) : d);
     const num = (v: unknown, lo: number, hi: number, d: number) => (typeof v === "number" && v >= lo && v <= hi ? v : d);
     const bool = (v: unknown, d: boolean) => (typeof v === "boolean" ? v : d);
@@ -62,7 +69,7 @@ export function loadCfg(): ViewerCfg {
 
 export function storeCfg(c: ViewerCfg) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(c));
+    localStorage.setItem(KEY, JSON.stringify({ ...c, v: VERSION }));
   } catch {
     /* storage can be unavailable */
   }

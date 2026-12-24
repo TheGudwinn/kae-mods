@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { addMaterialShaderHook } from "./shaderHooks";
+import { addMaterialShaderHook } from "../scene/shaderHooks";
 
 /** How the colours of one texture change: hue in degrees, the others as a factor (1 = as it was). */
 export type Tint = { hue: number; saturation: number; brightness: number };

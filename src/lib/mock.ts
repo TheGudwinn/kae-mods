@@ -222,19 +222,14 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
       ]);
     case "perf_fix_foreign":
       mockForeign = false;
-      return r({ applied: null, settings: 0, foreign: false });
+      return r({ applied: null, name: null, settings: 0, foreign: false });
     case "perf_state": {
-      const P = (id: string, name: string, author: string, tier: string, blurb: string, settings: number, recommended = false) => ({ id, name, author, tier, blurb, recommended, url: null, license: "MIT", settings, skipped: 61 });
       return r({
         presets: [
-          P("eskay", "Eskay's Config", "Eskay", "pretty", "A fork of Sqooky's config with moderate changes to suit Eskay's preferences.", 351),
-          P("dmm-clean", "DMM Clean", "Deadlock Mod Manager", "balanced", "The settings most community configs agree on, without anything that hides objects, changes the camera or what you can see, or overrides the in-game video menu.", 96, true),
-          P("optimizationlock", "OptimizationLock", "Sqooky", "balanced", "Sqooky's main config. Upstream describes it as performance-oriented without making the game ugly and recommends it for most players.", 353),
-          P("sqooky-max-fps", "Sqooky's Max FPS", "Sqooky", "sweaty", "Sqooky's frame-rate-first config. Upstream marks it as under development and not fully documented.", 356),
-          P("optilock-potato", "OptiLock Potato", "dacooderr", "potato", "Lowest settings for weak machines.", 340),
-          P("kaizu-min-spec", "Kaizuchaneru's Minimum Spec", "Kaizuchaneru", "potato", "Strips everything that is not needed to keep the game playable.", 310),
+          { id: "own-1", name: "More frames", settings: 96, skipped: 0 },
+          { id: "own-2", name: "Nice picture", settings: 41, skipped: 3 },
         ],
-        status: { applied: null, settings: 0, foreign: mockForeign },
+        status: { applied: null, name: null, settings: 0, foreign: mockForeign },
       });
     }
     case "search_mods":

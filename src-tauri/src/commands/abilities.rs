@@ -1,5 +1,6 @@
 //! The four signature abilities of a hero for the 3D preview: name and icon from the public asset API,
 //! and the game's animation that plays when the ability is cast.
+use source2_model::kv3::KvValue;
 use super::library::game;
 use super::AppState;
 use serde::Serialize;
@@ -88,11 +89,11 @@ fn norm(s: &str) -> String {
     s.chars().filter(|c| c.is_ascii_alphanumeric()).map(|c| c.to_ascii_lowercase()).collect()
 }
 
-fn collect_strings(v: &serde_json::Value, out: &mut Vec<String>) {
+fn collect_strings(v: &KvValue, out: &mut Vec<String>) {
     match v {
-        serde_json::Value::String(s) => out.push(norm(s)),
-        serde_json::Value::Array(a) => a.iter().for_each(|x| collect_strings(x, out)),
-        serde_json::Value::Object(o) => {
+        KvValue::String(s) => out.push(norm(s)),
+        KvValue::Array(a) => a.iter().for_each(|x| collect_strings(x, out)),
+        KvValue::Object(o) => {
             for (k, x) in o {
                 out.push(norm(k));
                 collect_strings(x, out);
@@ -207,7 +208,7 @@ pub async fn hero_abilities(state: State<'_, AppState>, hero: String, lang: Stri
             .map(|m| {
                 let mut strings = Vec::new();
                 if let Some(v) = data.as_ref().and_then(|d| d.get(&m.class)) {
-                    collect_strings(&v.to_json(), &mut strings);
+                    collect_strings(v, &mut strings);
                 }
                 (m.class.clone(), strings)
             })
@@ -243,7 +244,7 @@ mod tests {
                 .map(|c| {
                     let mut s = Vec::new();
                     if let Some(v) = data.get(c) {
-                        super::collect_strings(&v.to_json(), &mut s);
+                        super::collect_strings(v, &mut s);
                     }
                     (c.to_string(), s)
                 })
