@@ -52,6 +52,15 @@ fn plain_first_paragraph(html: &str) -> String {
     }
 }
 
+/// Valve left Yamato's story in Japanese in every language of the game, so its opening is translated here.
+fn own_lore(key: &str, lang: &str) -> Option<&'static str> {
+    match (key, lang) {
+        ("yamato", "russian") => Some("Каори и её старший брат Ямато родились в семье главы преступного синдиката. Никто не сомневался, что после смерти отца «Седьмую луну» возглавят они."),
+        ("yamato", _) => Some("Kaori and her older brother Yamato were born into the family of a crime syndicate boss. It was a given that they would take over the 7th Moon after their father died."),
+        _ => None,
+    }
+}
+
 fn s(v: &serde_json::Value, ptr: &str) -> Option<String> {
     v.pointer(ptr).and_then(|x| x.as_str()).map(str::to_string)
 }
@@ -90,13 +99,15 @@ pub async fn hero_posters(state: State<'_, AppState>, lang: String) -> Result<Po
         let (Some(id), Some(en_name)) = (h.get("id").and_then(|v| v.as_i64()), s(h, "/name")) else { continue };
         let l = by_id.get(&id).copied().unwrap_or(h);
         let tags = l.get("tags").and_then(|t| t.as_array()).map(|a| a.iter().filter_map(|x| x.as_str()).take(4).map(str::to_string).collect()).unwrap_or_default();
+        let key = super::hero_key(&en_name);
+        let lore = own_lore(&key, lang).map(str::to_string);
         out.insert(
-            super::hero_key(&en_name),
+            key,
             HeroPoster {
                 name: s(l, "/name").unwrap_or(en_name),
                 tags,
                 role: s(l, "/description/role").unwrap_or_default(),
-                lore: plain_first_paragraph(&s(l, "/description/lore").unwrap_or_default()),
+                lore: lore.unwrap_or_else(|| plain_first_paragraph(&s(l, "/description/lore").unwrap_or_default())),
                 color: s(h, "/colors/style_hex"),
                 background: s(h, "/images/background_image_webp"),
                 cutout: s(h, "/images/hero_card_gloat_webp").or_else(|| s(h, "/images/icon_hero_card_webp")),
@@ -106,4 +117,17 @@ pub async fn hero_posters(state: State<'_, AppState>, lang: String) -> Result<Po
     let out = Arc::new(out);
     guard.insert(lang.to_string(), out.clone());
     Ok((*out).clone())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn yamato_has_a_readable_story_in_both_languages() {
+        let key = crate::commands::hero_key("Yamato");
+        assert!(own_lore(&key, "russian").unwrap().starts_with("Каори"));
+        assert!(own_lore(&key, "english").unwrap().starts_with("Kaori"));
+        assert_eq!(own_lore(&crate::commands::hero_key("Haze"), "russian"), None);
+    }
 }
