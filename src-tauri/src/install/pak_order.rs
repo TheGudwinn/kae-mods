@@ -56,8 +56,31 @@ pub fn is_ours(file_name: &str) -> bool {
     is_legacy(file_name) || owned_id(file_name).is_some()
 }
 
+/// Name (without `.disabled`) of a switched-off file of ours that gave its slot away. It remembers the slot it had.
+pub fn parked_name(mod_id: i64, name: &str) -> String {
+    format!("kae{mod_id}_{name}")
+}
+
+fn unparked(name: &str) -> Option<&str> {
+    let (id, rest) = base_of(name).strip_prefix("kae")?.split_once('_')?;
+    (!id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()) && rest.starts_with("pak")).then_some(rest)
+}
+
+pub fn is_parked(name: &str) -> bool {
+    unparked(name).is_some()
+}
+
+/// The slot a file has, or had before it was parked: its place in the list.
+pub fn home_slot(name: &str) -> Option<u8> {
+    slot_of(unparked(name).unwrap_or(name))
+}
+
 /// Load slot in a file name: `pak07_dir.vpk`, `ddmm42_pak07_dir.vpk`, `123_pak07_dir.vpk.disabled`.
+/// A parked file has none.
 pub fn slot_of(file_name: &str) -> Option<u8> {
+    if is_parked(file_name) {
+        return None;
+    }
     let base = base_of(file_name).strip_suffix("_dir.vpk")?;
     let digits = base.rsplit_once("_pak").map(|(_, d)| d).or_else(|| base.strip_prefix("pak"))?;
     if digits.len() == 2 { digits.parse().ok() } else { None }
@@ -117,6 +140,15 @@ mod tests {
         assert_eq!(mod_id_of("659083_pak67_dir.vpk"), None);
         assert_eq!(first_free_slot(&[1, 2, 4]), Some(3));
         assert_eq!(first_free_slot(&[]), Some(1));
+    }
+
+    #[test]
+    fn parked_files_hold_no_slot_but_remember_it() {
+        let p = parked_name(42, "pak07_dir.vpk");
+        assert!(is_parked(&p) && is_parked(&disabled_name(&p)));
+        assert_eq!((slot_of(&p), home_slot(&p)), (None, Some(7)));
+        assert!(!is_parked("pak07_dir.vpk") && !is_parked("42_pak07_dir.vpk") && !is_parked("kaeX_pak07_dir.vpk"));
+        assert_eq!(home_slot("pak07_dir.vpk"), Some(7));
     }
 
     #[test]

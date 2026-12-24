@@ -159,14 +159,50 @@ pub fn mods_blocked(state: State<'_, AppState>) -> Result<Option<Finding>, Strin
     Ok(checks::mods_blocked(&game(&state)?))
 }
 
+fn keep_path(state: &AppState) -> std::path::PathBuf {
+    state.app_dir.join("keep_original.json")
+}
+
+fn load_keep(state: &AppState) -> crate::game::compat::Keep {
+    std::fs::read(keep_path(state)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+/// Keeps the hero models of these addon files as the author made them (`on`), or lets them be repaired again.
+/// Only the choice is written; `repair_models` brings the package in line with it.
+#[tauri::command]
+pub async fn keep_original(state: State<'_, AppState>, files: Vec<String>, on: bool) -> Result<(), String> {
+    let _guard = state.busy.lock().await;
+    if game_running().await {
+        return Err("game_running".into());
+    }
+    let g = game(&state)?;
+    let (path, mut keep) = (keep_path(&state), load_keep(&state));
+    tokio::task::spawn_blocking(move || {
+        let plain = |n: &str| n.strip_suffix(crate::install::pak_order::DISABLED_SUFFIX).unwrap_or(n).to_string();
+        let names: std::collections::HashSet<String> = files.iter().map(|f| plain(f)).collect();
+        let addons: Vec<_> = crate::library::scan::scan_addons(&g.addons_dir).map_err(err)?.into_iter().filter(|a| names.contains(&plain(&a.file_name))).collect();
+        for m in crate::game::compat::model_marks(&addons) {
+            if on {
+                keep.insert(m);
+            } else {
+                keep.remove(&m);
+            }
+        }
+        crate::install::gameinfo::write_atomic(&path, &serde_json::to_vec(&keep).map_err(err)?).map_err(err)
+    })
+    .await
+    .map_err(err)?
+}
+
 /// Looks into the enabled mods for models that may break on the current game version. Changes nothing.
 #[tauri::command]
 pub async fn scan_compat(state: State<'_, AppState>) -> Result<crate::game::compat::CompatReport, String> {
     let g = game(&state)?;
+    let keep = load_keep(&state);
     tokio::task::spawn_blocking(move || -> Result<crate::game::compat::CompatReport, String> {
         let addons = crate::library::scan::scan_addons(&g.addons_dir).map_err(err)?;
         let pkg = g.citadel_dir.join(crate::game::compat::COMPAT_DIR).join(crate::game::compat::PACKAGE_FILE);
-        let mut rep = crate::game::compat::scan(&addons, Some(&pkg), Some(&g.citadel_dir.join("pak01_dir.vpk")));
+        let mut rep = crate::game::compat::scan(&addons, Some(&pkg), Some(&g.citadel_dir.join("pak01_dir.vpk")), &keep);
         let active = std::fs::read_to_string(&g.gameinfo)
             .map(|t| matches!(crate::install::gameinfo::ensure_path_before_addons(&t, crate::game::compat::SEARCH_PATH), crate::install::gameinfo::PatchResult::AlreadyPresent))
             .unwrap_or(true);
@@ -188,23 +224,33 @@ pub async fn scan_compat(state: State<'_, AppState>) -> Result<crate::game::comp
     .map_err(err)?
 }
 
-/// Gives models without camera data the camera data of the game's own model at the same path. The fixed
+/// Repairs the camera data and the movement sounds of hero models (see `compat`). The fixed
 /// models go into one separate package in `citadel/guddion_compat`, which `gameinfo.gi` lists before
 /// `citadel/addons` so it wins over every mod. The mods themselves are not touched. Journaled.
+/// `auto`: nobody asked, the package is only brought up to date: no model is added that is not in it yet.
 #[tauri::command]
-pub async fn repair_cameras(state: State<'_, AppState>) -> Result<crate::game::compat::RepairReport, String> {
+pub async fn repair_models(state: State<'_, AppState>, auto: bool) -> Result<crate::game::compat::RepairReport, String> {
     use crate::game::compat::{self, COMPAT_DIR, LEGACY_PACKAGE, PACKAGE_FILE, SEARCH_PATH};
     use crate::install::gameinfo::{ensure_compat_path, write_atomic, PatchResult};
     use crate::install::journal::Op;
     let _guard = state.busy.lock().await;
+    // the game has the package open and reads it as it goes
+    if game_running().await {
+        return Err("game_running".into());
+    }
     let g = game(&state)?;
     let d = dirs(&state);
+    let keep = load_keep(&state);
     tokio::task::spawn_blocking(move || -> Result<compat::RepairReport, String> {
         let addons = crate::library::scan::scan_addons(&g.addons_dir).map_err(err)?;
         let dir = g.citadel_dir.join(COMPAT_DIR);
         let package = dir.join(PACKAGE_FILE);
         let legacy = g.addons_dir.join(LEGACY_PACKAGE);
-        let (files, rep) = compat::repair_cameras(&g.citadel_dir.join("pak01_dir.vpk"), &addons)?;
+        let (files, rep) = {
+            let known = |p: &std::path::Path| crate::install::vpk::read_vpk_entries(p).map(|d| d.entries.into_iter().map(|e| e.path).collect::<Vec<_>>()).unwrap_or_default();
+            let only = auto.then(|| [&package, &legacy].into_iter().flat_map(|p| known(p)).collect());
+            compat::repair_models(&g.citadel_dir.join("pak01_dir.vpk"), &addons, only.as_ref(), &keep)?
+        };
         let journal = Journal::open(&d.journal);
         let ctx = Ctx { game: &g, staging: &d.staging, backups: &d.backups, journal: &journal, limits: Limits::default() };
         let batch = format!("repair-camera-{}", checks::stamp());

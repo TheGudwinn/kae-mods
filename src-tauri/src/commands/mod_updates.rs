@@ -123,8 +123,9 @@ async fn update_mod_impl(app: AppHandle, state: &AppState, id: i64, chosen: Opti
     let installed = installed_mods(&state).await?;
     let m = installed.iter().find(|m| m.id == id).ok_or("mod_not_found")?;
     let remote = m.remote_id.clone().ok_or("update_no_source")?;
-    let slot = m.slot.ok_or("update_no_source")?;
-    let old_names: Vec<String> = m.files.iter().map(|f| f.name.clone()).collect();
+    if m.slot.is_none() {
+        return Err("update_no_source".into());
+    }
     let old_meta = store::install_meta(&db.pool, id).await.map_err(err)?;
     let file_id = old_meta.file_id.clone().ok_or("update_no_source")?;
 
@@ -155,6 +156,8 @@ async fn update_mod_impl(app: AppHandle, state: &AppState, id: i64, chosen: Opti
     source.download(&file, &dest, &AtomicBool::new(false), &on_progress).await.map_err(err)?;
     let _ = app.emit("install-progress", ProgressEvent { stage: "install", downloaded: 0, total: None });
 
+    let old_names = if m.enabled { m.files.iter().map(|f| f.name.clone()).collect() } else { super::library::seat_mod(state, id).await? };
+    let slot = old_names.first().and_then(|n| slot_of(n)).ok_or("update_no_source")?;
     let g = game.clone();
     let archive = dest.clone();
     let outcome = tokio::task::spawn_blocking(move || {
@@ -197,7 +200,7 @@ fn foreign_slot(name: &str) -> Option<u8> {
 
 /// Where to try to put the new files of a mod, best first: its old place, after every used slot, the longest free
 /// gap (if they do not fit there, they fit nowhere). How many files there are is only known once it is unpacked.
-fn places(first: Option<u8>, used: &[u8]) -> Vec<u8> {
+pub(super) fn places(first: Option<u8>, used: &[u8]) -> Vec<u8> {
     let max = crate::install::pak_order::MAX_SLOTS as u8;
     let run = |s: u8| (s..=max).take_while(|n| !used.contains(n)).count();
     let after = used.iter().copied().max().unwrap_or(0).saturating_add(1);
@@ -212,7 +215,7 @@ fn places(first: Option<u8>, used: &[u8]) -> Vec<u8> {
 }
 
 /// Load slots used by files in the addons folder, those of `leaving` aside.
-fn used_slots(dir: &std::path::Path, leaving: &[String]) -> Result<Vec<u8>, String> {
+pub(super) fn used_slots(dir: &std::path::Path, leaving: &[String]) -> Result<Vec<u8>, String> {
     Ok(crate::library::scan::scan_addons(dir).map_err(err)?.iter().filter(|a| !leaving.contains(&a.file_name)).filter_map(|a| slot_of(&a.file_name).or_else(|| foreign_slot(&a.file_name))).collect())
 }
 
@@ -279,25 +282,18 @@ async fn update_foreign_impl(app: AppHandle, state: &AppState, remote_id: String
     let name = details.summary.name.clone();
     let db_id = store::insert_mod(&db.pool, source.id(), &remote_id, &name, details.summary.version.as_deref()).await.map_err(err)?;
     // The new files take the old files' place; when they do not fit there, another free one.
-    let tries = places(old_slots.first().copied(), &used_slots(&game.addons_dir, &old_names)?);
-
+    let own: Vec<_> = super::library::own_mods(state).await?.into_iter().filter(|(id, _)| *id != db_id).collect();
+    let first = old_slots.first().copied();
     let (g, archive, names, d1) = (game.clone(), dest.clone(), old_names.clone(), dirs(&state));
     let outcome = tokio::task::spawn_blocking(move || {
         let journal = Journal::open(&d1.journal);
         let ctx = Ctx { game: &g, staging: &d1.staging, backups: &d1.backups, journal: &journal, limits: Limits::default() };
-        let mut last_err = None;
-        for slot in tries {
-            match update_files(&ctx, &archive, db_id, &names, slot) {
-                Ok(o) => return Ok((o, slot)),
-                // a failed attempt puts the old files back; try the next place
-                Err(e @ (crate::install::error::InstallError::AlreadyExists(_) | crate::install::error::InstallError::TooManySlots(_))) => last_err = Some(e),
-                Err(e) => return Err(e),
-            }
-        }
-        Err(last_err.unwrap_or(crate::install::error::InstallError::TooManySlots(crate::install::pak_order::MAX_SLOTS)))
+        super::library::in_free_place(&ctx, &own, first, &names, |slot| update_files(&ctx, &archive, db_id, &names, slot))
     })
     .await
     .map_err(err)?;
+    let (outcome, moves) = outcome;
+    super::library::apply_moves(state, &moves).await?;
     let (outcome, slot) = match outcome {
         Ok(v) => v,
         Err(e) => {

@@ -511,3 +511,80 @@ fn foreign_mods_can_be_switched_off_and_on_and_undone() {
     assert!(matches!(toggle_foreign(&c, None, &["pak09_dir.vpk".into()], false), Err(InstallError::ExternalChunks(_))));
     assert!(dir.join("pak09_dir.vpk").exists(), "nothing was renamed");
 }
+
+#[test]
+fn switched_off_mods_give_their_slots_away_and_get_one_back() {
+    use deadlock_mm_lib::install::installer::{park_idle, place_moves, seat, switch_build, OwnMod};
+    let e = env();
+    let game = validate_game_dir(&e.root).unwrap();
+    let c = ctx(&e, &game);
+    std::fs::create_dir_all(&game.addons_dir).unwrap();
+    let has = |n: &str| game.addons_dir.join(n).is_file();
+    let list = || {
+        let mut v: Vec<String> = std::fs::read_dir(&game.addons_dir).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+        v.sort();
+        v
+    };
+    // 99 slots: mods 1..=69 on, 70..=99 off
+    let mut own: Vec<OwnMod> = Vec::new();
+    for n in 1..=99i64 {
+        let name = format!("pak{n:02}_dir.vpk");
+        put(&game, &if n < 70 { name.clone() } else { format!("{name}.disabled") }, format!("mod {n}").as_bytes());
+        own.push((n, vec![name]));
+    }
+    let start = list();
+
+    let room = park_idle(&c, "room-0-1", &own, &[]).unwrap();
+    assert_eq!(room.len(), 30);
+    assert!(has("kae70_pak70_dir.vpk.disabled") && !has("pak70_dir.vpk.disabled") && has("pak69_dir.vpk"));
+    let rename = |own: &mut Vec<OwnMod>, moves: &[(String, String)]| {
+        for f in own.iter_mut().flat_map(|m| m.1.iter_mut()) {
+            if let Some((_, n)) = moves.iter().find(|(o, _)| o == f) {
+                *f = n.clone();
+            }
+        }
+    };
+    rename(&mut own, &room);
+    assert!(park_idle(&c, "room-0-2", &own, &[]).unwrap().is_empty(), "nothing left to give");
+
+    // a new mod took slot 70: mod 70 gets the lowest free one, mod 71 its own
+    put(&game, "pak70_dir.vpk", b"new");
+    let seated = seat(&c, "room-0-3", &own, &[70, 71]).unwrap();
+    assert_eq!(seated, vec![("kae70_pak70_dir.vpk".to_string(), "pak71_dir.vpk".to_string()), ("kae71_pak71_dir.vpk".to_string(), "pak72_dir.vpk".to_string())]);
+    assert_eq!(std::fs::read(game.addons_dir.join("pak71_dir.vpk.disabled")).unwrap(), b"mod 70");
+    assert_eq!(place_moves(&e.journal.entries().unwrap(), "room-0-3"), seated);
+    e.journal.rollback_batch("room-0-3").unwrap();
+    std::fs::remove_file(game.addons_dir.join("pak70_dir.vpk")).unwrap();
+
+    // all 99 on, then a switch of build that swaps 30 of them for the parked ones
+    for n in 70..=99 {
+        put(&game, &format!("pak{n}_dir.vpk"), b"filler");
+        own.push((n + 100, vec![format!("pak{n}_dir.vpk")]));
+    }
+    let full = list();
+    assert!(matches!(seat(&c, "room-0-4", &own, &[70]), Err(InstallError::TooManySlots(_))));
+    let (off, on): (Vec<i64>, Vec<i64>) = ((170..=199).collect(), (70..=99).collect());
+    let moves = switch_build(&c, "5", &own, &off, &on).unwrap();
+    assert_eq!(moves.len(), 60);
+    assert_eq!(std::fs::read(game.addons_dir.join("pak70_dir.vpk")).unwrap(), b"mod 70");
+    assert!(has("kae170_pak70_dir.vpk.disabled"));
+    let batch = e.journal.entries().unwrap().last().unwrap().batch.clone();
+    assert_eq!(place_moves(&e.journal.entries().unwrap(), &batch).len(), 60);
+    e.journal.rollback_batch(&batch).unwrap();
+    assert_eq!(list(), full, "one undo takes the whole switch back");
+
+    // one mod too many: refused, and nothing has moved
+    put(&game, "kae300_pak01_dir.vpk.disabled", b"extra");
+    own.push((300, vec!["kae300_pak01_dir.vpk".into()]));
+    let before = list();
+    let too_many: Vec<i64> = on.iter().copied().chain([300]).collect();
+    assert!(switch_build(&c, "6", &own, &off, &too_many).is_err());
+    assert_eq!(list(), before);
+
+    std::fs::remove_file(game.addons_dir.join("kae300_pak01_dir.vpk.disabled")).unwrap();
+    for n in 70..=99 {
+        std::fs::remove_file(game.addons_dir.join(format!("pak{n}_dir.vpk"))).unwrap();
+    }
+    e.journal.rollback_batch("room-0-1").unwrap();
+    assert_eq!(list(), start);
+}

@@ -327,6 +327,13 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
     const pin = m ? (m.remote_id ? ownPin(m.id) : null) : g?.id ? foreignPin(g.id) : null;
     const pinned = !!pin && pins.has(pin);
     const pinItem = pin ? [{ label: t(pinned ? "library.unpin" : "library.pin"), onClick: () => setPinned(pin, !pinned) }] : [];
+    const names = (m?.files ?? g?.files ?? []).map((f) => f.name);
+    const keepItem =
+      it.cam?.state === "kept"
+        ? [{ label: t("library.allowRepair"), disabled: gameRunning || compat.repairing, onClick: () => void compat.keep(names, false) }]
+        : it.cam
+          ? [{ label: t("library.keepOriginal"), disabled: gameRunning || compat.repairing, onClick: () => void compat.keep(names, true) }]
+          : [];
     const file = it.error ? (m?.files[0]?.name ?? g?.files.find((f) => f.error)?.name) : undefined;
     return (
       <li key={it.key} data-flip={it.key} data-own={m ? "" : undefined} className={`rack-row ${dragging === it.key ? "rack-drag" : ""} ${it.state === "off" ? "rack-off" : ""} ${picked.has(it.key) ? "rack-picked" : ""}`}>
@@ -337,9 +344,9 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
           <button
             type="button"
             className="rack-grip"
-            disabled={!orderable || locked}
+            disabled={!orderable || locked || m.parked}
             aria-label={t("library.gripLabel", { name: it.title, place: it.order + 1 })}
-            title={orderable ? t("library.gripHint") : t("library.slotHint")}
+            title={m.parked ? t("library.parkedHint") : orderable ? t("library.gripHint") : t("library.slotHint")}
             {...handle(it.key)}
             onKeyDown={(e) => {
               const to = e.key === "ArrowUp" ? it.order - 1 : e.key === "ArrowDown" ? it.order + 1 : -1;
@@ -349,7 +356,7 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
             }}
           >
             {it.order + 1}
-            {orderable && <Icon name="grip" size={12} />}
+            {orderable && !m.parked && <Icon name="grip" size={12} />}
           </button>
         ) : <span aria-hidden="true" />)}
         <div className="rack-thumb">
@@ -393,13 +400,14 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
                 <Icon name="external" size={12} />
               </button>
             )}
+            {m?.parked && <span className="flag" title={t("library.parkedHint")}>{t("library.parked")}</span>}
             {pinned && <span className="flag" title={t("library.pinnedHint")}>{t("library.pinned")}</span>}
             {clashes.has(it.key) && (
               <button className="flag flag-link flag-clash" onClick={() => setClashOf(it.key)}>
                 {t(clashes.get(it.key)!.some((c) => !c.wins) ? "conflict.flagLoses" : "conflict.flagWins")}
               </button>
             )}
-            {it.cam && <span className={`flag flag-cam-${it.cam.state}`}>{t(`library.cam_${it.cam.state}`)}</span>}
+            {it.cam && <span className={`flag flag-cam-${it.cam.state}`} title={t(`library.cam_${it.cam.state}_text`)}>{t(`library.cam_${it.cam.state}`)}</span>}
           </div>
         </div>
         <div className="rack-tags">{it.error ? null : it.content ? <Tags content={it.content} skipHero={!it.thumb && !!it.hero && !!g && !g.id} /> : <span className="rack-sub">{t("library.noContent")}</span>}</div>
@@ -422,20 +430,21 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
               items={[
                 ...(own.length > 1
                   ? [
-                      { label: t("library.moveUp"), disabled: gameRunning || it.order === 0, onClick: () => move(m.id, it.order - 1) },
-                      { label: t("library.moveDown"), disabled: gameRunning || it.order === own.length - 1, onClick: () => move(m.id, it.order + 1) },
-                      { label: t("library.place"), disabled: gameRunning, onClick: () => setPlacing(m.id) },
+                      { label: t("library.moveUp"), disabled: gameRunning || m.parked || it.order === 0, onClick: () => move(m.id, it.order - 1) },
+                      { label: t("library.moveDown"), disabled: gameRunning || m.parked || it.order === own.length - 1, onClick: () => move(m.id, it.order + 1) },
+                      { label: t("library.place"), disabled: gameRunning || m.parked, onClick: () => setPlacing(m.id) },
                     ]
                   : []),
                 ...pinItem,
+                ...keepItem,
                 { label: t("library.remove"), danger: true, onClick: () => onRemove(m.id) },
               ]}
             >
               <Icon name="more" size={16} />
             </MoreMenu>
           )}
-          {g && pinItem.length > 0 && (
-            <MoreMenu label={`${t("library.more")}: ${it.title}`} className="btn-icon" disabled={busy} items={pinItem}>
+          {g && pinItem.length + keepItem.length > 0 && (
+            <MoreMenu label={`${t("library.more")}: ${it.title}`} className="btn-icon" disabled={busy} items={[...pinItem, ...keepItem]}>
               <Icon name="more" size={16} />
             </MoreMenu>
           )}

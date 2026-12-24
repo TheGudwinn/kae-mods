@@ -10,12 +10,17 @@ export type CompatReport = {
   findings: CompatFinding[];
   /** Mods whose hero models were repaired and are covered by the compatibility package. */
   fixed: FixedMod[];
+  /** Mods whose models the player keeps as they are, though the repair could change them. */
+  kept: FixedMod[];
   details: { mods_scanned: number; mods_unreadable: string[]; hero_models: number; models_looked_into: number; skipped: [string, string, string][] };
 };
 export type RepairResult = { fixed: string[]; skipped: [string, string][]; /** Nothing was repaired, the package was only switched back on. */ reconnected?: boolean };
 
-/** What the camera check says about one mod: it still needs the repair, or it has been repaired. */
-export type CamState = { state: "needs" | "fixed"; models: string[] };
+/** Findings about a model itself: its camera or its movement sounds. */
+export const isModelFault = (kind: string) => kind.startsWith("camera_") || kind === "sound_tags_old";
+
+/** What the check says about one mod: it still needs the repair, or it has been repaired. */
+export type CamState = { state: "needs" | "fixed" | "kept"; models: string[] };
 
 export type Compat = {
   report: CompatReport | null;
@@ -25,22 +30,26 @@ export type Compat = {
   done: RepairResult | null;
   scan: () => Promise<void>;
   repair: () => Promise<void>;
+  /** Keeps the models of these files as the author made them, or allows the repair again. */
+  keep: (files: string[], on: boolean) => Promise<void>;
 };
 
 export const shortName = (n: string) => n.replace(/\.disabled$/i, "");
 
 /** Findings the repair can act on. */
-export const isFixable = (f: CompatFinding) => f.kind.startsWith("camera_") || f.kind === "package_inactive" || f.kind === "compat_stale";
+export const isFixable = (f: CompatFinding) => isModelFault(f.kind) || f.kind === "package_inactive" || f.kind === "compat_stale";
 
-/** The camera state of a mod made of these files (names as in the addons folder), or null when it is fine. */
+/** Whether the mod made of these files (names as in the addons folder) needs the repair or has had it; null when it is fine. */
 export function camStateOf(report: CompatReport | null, files: string[]): CamState | null {
   if (!report) return null;
   const names = new Set(files.map(shortName));
   const models = new Set<string>();
-  for (const f of report.findings) if (f.kind.startsWith("camera_") && f.mods.some((m) => names.has(shortName(m)))) models.add(f.model);
+  for (const f of report.findings) if (isModelFault(f.kind) && f.mods.some((m) => names.has(shortName(m)))) models.add(f.model);
   if (models.size > 0) return { state: "needs", models: [...models] };
   for (const x of report.fixed) if (names.has(shortName(x.file))) x.models.forEach((m) => models.add(m));
-  return models.size > 0 ? { state: "fixed", models: [...models] } : null;
+  if (models.size > 0) return { state: "fixed", models: [...models] };
+  for (const x of report.kept) if (names.has(shortName(x.file))) x.models.forEach((m) => models.add(m));
+  return models.size > 0 ? { state: "kept", models: [...models] } : null;
 }
 
 /** What to tell after a repair: the count when models were repaired, that the package is back on, or nothing at all. */
@@ -49,7 +58,7 @@ export function repairTitle(t: TFunction, done: RepairResult): string | null {
   return done.reconnected ? t("fixes.compat.reconnected") : null;
 }
 
-/** Scan and repair of hero cameras, shared by the library and the fixes page. */
+/** Scan and repair of hero models, shared by the library and the fixes page. */
 export function useCompat(): Compat {
   const { t } = useTranslation();
   const [report, setReport] = useState<CompatReport | null>(null);
@@ -80,8 +89,13 @@ export function useCompat(): Compat {
         if (r.findings.some((f) => f.kind === "compat_stale" || f.kind === "package_inactive")) {
           if (!cleaned.current) {
             cleaned.current = true;
-            await call("repair_cameras");
-            again.current = true;
+            try {
+              await call("repair_models", { auto: true });
+              again.current = true;
+            } catch (e) {
+              if (!String(e).includes("game_running")) throw e;
+              cleaned.current = false; // the game has the file open: the next scan tries again
+            }
           }
         } else cleaned.current = false;
       } while (again.current);
@@ -98,7 +112,7 @@ export function useCompat(): Compat {
     setError(null);
     try {
       const wasInactive = report?.findings.some((f) => f.kind === "package_inactive") ?? false;
-      const r = await call<RepairResult>("repair_cameras");
+      const r = await call<RepairResult>("repair_models", { auto: false });
       setDone({ ...r, reconnected: wasInactive && r.fixed.length === 0 });
       await scan();
     } catch (e) {
@@ -107,6 +121,22 @@ export function useCompat(): Compat {
       setRepairing(false);
     }
   }, [scan, report, t]);
+
+  const keep = useCallback(async (files: string[], on: boolean) => {
+    setRepairing(true);
+    setError(null);
+    setDone(null);
+    try {
+      await call("keep_original", { files, on });
+      // the repaired copy has to leave the package for the original to show
+      if (on) await call("repair_models", { auto: true });
+      await scan();
+    } catch (e) {
+      setError(humanizeError(t, e));
+    } finally {
+      setRepairing(false);
+    }
+  }, [scan, t]);
 
   // The game updates while the launcher is open or closed: scan at start and when the window is used again
   // (at most every ten minutes), so a package an update put out of play is rebuilt without a click.
@@ -122,5 +152,5 @@ export function useCompat(): Compat {
     return () => window.removeEventListener("focus", onFocus);
   }, [scan]);
 
-  return { report, scanning, repairing, error, done, scan, repair };
+  return { report, scanning, repairing, error, done, scan, repair, keep };
 }

@@ -2,7 +2,7 @@ use super::error::InstallError;
 use super::extract::{detect_kind, extract_vpks, ArchiveKind, Limits};
 use super::gameinfo::{copy_atomic, ensure_addons_path, write_atomic, PatchResult};
 use super::journal::{content_hash, ensure_within, Journal, Op};
-use super::pak_order::{addon_name, disabled_name, is_legacy, slot_of};
+use super::pak_order::{MAX_SLOTS, addon_name, disabled_name, home_slot, is_legacy, is_parked, parked_name, slot_of};
 use super::vpk::{read_vpk_index, VpkFile};
 use crate::library::scan::{find_duplicate, overlaps, scan_addons, Overlap};
 use crate::steam::locate::GameInstall;
@@ -230,29 +230,131 @@ pub fn toggle_mod(ctx: &Ctx, mod_id: i64, addons: &[String], enabled: bool) -> R
 /// profile switch can be undone with a single action. On failure everything done so far is undone.
 pub fn toggle_many(ctx: &Ctx, label: &str, items: &[(Vec<String>, bool)]) -> Result<String, InstallError> {
     let batch = format!("profile-{label}-{}", now());
-    let result = (|| {
-        for (addons, enabled) in items {
-            for addon in addons {
-                let on = ctx.game.addons_dir.join(addon);
-                let off = ctx.game.addons_dir.join(disabled_name(addon));
-                ensure_within(&ctx.game.addons_dir, &on)?;
-                let (from, to) = if *enabled { (off, on) } else { (on, off) };
-                if !from.exists() {
-                    continue;
-                }
-                if to.exists() {
-                    return Err(InstallError::AlreadyExists(to));
-                }
-                ctx.journal.record(&batch, Op::Rename { from: from.clone(), to: to.clone() })?;
-                std::fs::rename(&from, &to)?;
-            }
-        }
-        Ok(())
-    })();
+    let result = toggle_items(ctx, &batch, items);
     if result.is_err() {
         let _ = ctx.journal.rollback_batch(&batch);
     }
     result.map(|_| batch)
+}
+
+fn toggle_items(ctx: &Ctx, batch: &str, items: &[(Vec<String>, bool)]) -> Result<(), InstallError> {
+    for (addons, enabled) in items {
+        for addon in addons {
+            let on = ctx.game.addons_dir.join(addon);
+            let off = ctx.game.addons_dir.join(disabled_name(addon));
+            ensure_within(&ctx.game.addons_dir, &on)?;
+            let (from, to) = if *enabled { (off, on) } else { (on, off) };
+            if !from.exists() {
+                continue;
+            }
+            if to.exists() {
+                return Err(InstallError::AlreadyExists(to));
+            }
+            ctx.journal.record(batch, Op::Rename { from: from.clone(), to: to.clone() })?;
+            std::fs::rename(&from, &to)?;
+        }
+    }
+    Ok(())
+}
+
+/// A mod of this app: its database id and its addon names (without `.disabled`).
+pub type OwnMod = (i64, Vec<String>);
+/// Stored names that changed: (old, new), without `.disabled`.
+pub type Moves = Vec<(String, String)>;
+
+/// Id of a batch that only gives slots away or hands them out. It is never offered as an action to undo;
+/// undoing anything older takes it back first.
+pub fn room_batch() -> String {
+    format!("room-0-{}", now())
+}
+
+/// Switched-off mods give their slots away: the game does not read them, so they need none. Files of `except`
+/// stay. The caller rolls the batch back on failure and stores the new names.
+pub fn park_idle(ctx: &Ctx, batch: &str, own: &[OwnMod], except: &[i64]) -> Result<Moves, InstallError> {
+    let dir = &ctx.game.addons_dir;
+    let mut moves = Vec::new();
+    for (id, files) in own.iter().filter(|(id, _)| !except.contains(id)) {
+        for name in files.iter().filter(|n| slot_of(n).is_some()) {
+            let new = parked_name(*id, name);
+            let (from, to) = (dir.join(disabled_name(name)), dir.join(disabled_name(&new)));
+            if !from.is_file() || to.exists() {
+                continue;
+            }
+            ensure_within(dir, &to)?;
+            ctx.journal.record(batch, Op::Rename { from: from.clone(), to: to.clone() })?;
+            std::fs::rename(&from, &to)?;
+            moves.push((name.clone(), new));
+        }
+    }
+    Ok(moves)
+}
+
+/// Gives a slot to every switched-off file of `ids` that has none, or whose slot another file is loaded from: its
+/// old one when free, else the lowest free ones. Other switched-off mods make room when needed. The files stay off.
+pub fn seat(ctx: &Ctx, batch: &str, own: &[OwnMod], ids: &[i64]) -> Result<Moves, InstallError> {
+    let dir = &ctx.game.addons_dir;
+    let mut waiting: Vec<&String> = own
+        .iter()
+        .filter(|(id, _)| ids.contains(id))
+        .flat_map(|(_, files)| files)
+        .filter(|n| dir.join(disabled_name(n)).is_file() && (is_parked(n) || dir.join(n).exists()))
+        .collect();
+    if waiting.is_empty() {
+        return Ok(vec![]);
+    }
+    waiting.sort_by_key(|n| home_slot(n));
+    let used = || -> Result<Vec<u8>, InstallError> {
+        let names = std::fs::read_dir(dir)?.flatten().map(|e| e.file_name().to_string_lossy().into_owned());
+        Ok(names.filter_map(|n| slot_of(&n)).collect())
+    };
+    let free = |used: &[u8]| (1..=MAX_SLOTS as u8).filter(|s| !used.contains(s)).collect::<Vec<u8>>();
+    let mut moves = Vec::new();
+    let mut open = free(&used()?);
+    if open.len() < waiting.len() {
+        moves = park_idle(ctx, batch, own, ids)?;
+        open = free(&used()?);
+    }
+    if open.len() < waiting.len() {
+        return Err(InstallError::TooManySlots(MAX_SLOTS));
+    }
+    for old in waiting {
+        let slot = home_slot(old).filter(|s| open.contains(s)).unwrap_or(open[0]);
+        open.retain(|s| *s != slot);
+        let new = addon_name(0, slot);
+        let (from, to) = (dir.join(disabled_name(old)), dir.join(disabled_name(&new)));
+        ensure_within(dir, &to)?;
+        ctx.journal.record(batch, Op::Rename { from: from.clone(), to: to.clone() })?;
+        std::fs::rename(&from, &to)?;
+        moves.push((old.clone(), new));
+    }
+    Ok(moves)
+}
+
+/// Switches to a build as one action: `off` first, so the mods leaving can give their slots to the ones coming.
+pub fn switch_build(ctx: &Ctx, label: &str, own: &[OwnMod], off: &[i64], on: &[i64]) -> Result<Moves, InstallError> {
+    let batch = format!("profile-{label}-{}", now());
+    let files = |ids: &[i64]| -> Vec<String> { own.iter().filter(|(id, _)| ids.contains(id)).flat_map(|(_, f)| f.clone()).collect() };
+    let result = (|| {
+        toggle_items(ctx, &batch, &[(files(off), false)])?;
+        let moves = seat(ctx, &batch, own, on)?;
+        let names = files(on).into_iter().map(|n| moves.iter().find(|(o, _)| *o == n).map_or(n, |(_, new)| new.clone())).collect();
+        toggle_items(ctx, &batch, &[(names, true)])?;
+        Ok(moves)
+    })();
+    if result.is_err() {
+        let _ = ctx.journal.rollback_batch(&batch);
+    }
+    result
+}
+
+/// (old, new) stored names a batch of `park_idle`, `seat` or `switch_build` changed, read from the journal.
+pub fn place_moves(entries: &[super::journal::Entry], batch: &str) -> Moves {
+    let name = |p: &Path| {
+        let n = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        n.strip_suffix(super::pak_order::DISABLED_SUFFIX).map(str::to_string).unwrap_or(n)
+    };
+    let renames = entries.iter().filter(|e| e.batch == batch).filter_map(|e| if let Op::Rename { from, to } = &e.op { Some((name(from), name(to))) } else { None });
+    renames.filter(|(a, b)| a != b).collect()
 }
 
 /// Enable or disable one addon file by renaming it (the game only loads `*_dir.vpk`).

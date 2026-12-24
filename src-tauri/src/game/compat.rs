@@ -1,4 +1,4 @@
-//! Compatibility scan and camera repair for the installed hero mods.
+//! Compatibility scan and repair (camera, movement sounds) for the installed hero mods.
 //!
 //! The scan is read-only. For every enabled hero model it compares the mod with the game's own model at
 //! the same path and looks at two things the camera needs:
@@ -7,11 +7,16 @@
 //! - the axes the camera points on the root bone are written in (see `rig`): in the turned axes the
 //!   camera does not follow the hero.
 //!
+//! It also looks at the name under which the model lists its movement sounds (steps, landings, reloads): since the
+//! update of 16 October 2026 the game reads `TaggedSoundSettings_t` and ignores the earlier
+//! `CitadelTaggedSoundSettings_t`. What is inside did not change, so the repair only renames it.
+//!
 //! It also reports hero models several enabled mods replace, and models this reader cannot look into
 //! (scan details only). A finding is a hint, not proof of a defect; the page says so.
 use super::kv3::Kv3;
-use super::resource::{block_table, contains, data_block, key_values, kv3_strings, replace_block_at, with_key_values};
+use super::resource::{block, block_table, contains, data_block, key_values, kv3_strings, replace_block_at, with_key_values};
 use super::rig::{self, Basis};
+use crate::install::journal::content_hash;
 use crate::install::vpk::{read_entry, read_vpk_entries, VpkData};
 use crate::library::scan::ExistingAddon;
 use serde::Serialize;
@@ -22,7 +27,7 @@ const CAMERA_MARK: &[u8] = b"AttachmentCameraData";
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct CompatFinding {
-    /// `camera_interface_missing` | `camera_interface_outdated` | `camera_basis_rotated` | `camera_skeleton_ik` | `model_overlap` | `package_inactive`
+    /// `camera_interface_missing` | `camera_interface_outdated` | `camera_basis_rotated` | `camera_skeleton_ik` | `sound_tags_old` | `model_overlap` | `package_inactive`
     pub kind: String,
     pub severity: &'static str,
     pub model: String,
@@ -53,6 +58,8 @@ pub struct CompatReport {
     pub findings: Vec<CompatFinding>,
     /// Mods that were repaired; they are not findings any more.
     pub fixed: Vec<FixedMod>,
+    /// Mods with models the player keeps as the author made them, though the repair could change them.
+    pub kept: Vec<FixedMod>,
     pub details: ScanDetails,
 }
 
@@ -80,14 +87,59 @@ pub struct Analysis {
     pub basis: Basis,
     /// IK target bones hung differently from the game's skeleton.
     pub ik_bones: usize,
+    /// The movement sounds are listed under the name the game no longer reads.
+    pub sound: bool,
     /// Why the camera points could not be compared, when they could not.
     pub note: Option<String>,
 }
 
 impl Analysis {
     pub fn needs_repair(&self) -> bool {
-        self.cam != Cam::Ok || self.basis == Basis::Rotated || self.ik_bones > 0
+        self.cam != Cam::Ok || self.basis == Basis::Rotated || self.ik_bones > 0 || self.sound
     }
+}
+
+/// Findings the repair can act on.
+pub fn is_repairable(kind: &str) -> bool {
+    kind.starts_with("camera_") || kind == SOUND_KIND
+}
+
+const SOUND_KIND: &str = "sound_tags_old";
+const SOUND_OLD: &str = "\n\tCitadelTaggedSoundSettings_t =";
+const SOUND_NEW: &str = "\n\tTaggedSoundSettings_t =";
+
+/// The sound tables a model lists under the old name. `None` unless the text has that one block, no block of the
+/// new name, and nothing in it but table references: anything else is not understood well enough to touch.
+fn old_sound_tables(kv: &str) -> Option<Vec<String>> {
+    if kv.matches("TaggedSoundSettings_t").count() != 1 {
+        return None;
+    }
+    let body = &kv[kv.find(SOUND_OLD)? + SOUND_OLD.len()..];
+    let body = body[..body.find("\n\t}")?].trim().strip_prefix('{')?.trim().strip_prefix("m_taggedSounds")?;
+    let list = body.trim().strip_prefix('=')?.trim().strip_prefix('[')?.strip_suffix(']')?;
+    let mut out = Vec::new();
+    for item in list.split(',').map(str::trim).filter(|i| !i.is_empty()) {
+        let path = item.strip_prefix("resource:\"")?.strip_suffix('"')?;
+        if path.is_empty() {
+            continue; // an empty slot
+        }
+        let name = path.strip_prefix("scripts/tagged_sounds/")?.strip_suffix(".vdata")?;
+        if name.is_empty() || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-') {
+            return None;
+        }
+        out.push(path.to_string());
+    }
+    (!out.is_empty()).then_some(out)
+}
+
+/// The tables to rename the block for, when the game's own model already uses the new name and every table is among
+/// the resources the model loads.
+fn sound_fix(model: &[u8], kv: &str, game_kv: &str) -> Option<Vec<String>> {
+    if !game_kv.contains(SOUND_NEW) {
+        return None;
+    }
+    let loaded = block(model, *b"RERL")?;
+    old_sound_tables(kv).filter(|t| t.iter().all(|p| contains(loaded, p.as_bytes())))
 }
 
 /// Names listed by a camera block.
@@ -113,8 +165,10 @@ fn ik_fixes_of(model: &[u8], game: &[u8]) -> Result<Vec<rig::IkFix>, String> {
 
 /// Compares a model with the game's model at the same path.
 pub fn analyze(model: &[u8], game: &[u8]) -> Result<Analysis, String> {
-    let game_block = camera_block(&kv_of(game)?);
-    let cam = match (camera_block(&kv_of(model)?), &game_block) {
+    let (kv, game_kv) = (kv_of(model)?, kv_of(game)?);
+    let sound = sound_fix(model, &kv, &game_kv).is_some();
+    let game_block = camera_block(&game_kv);
+    let cam = match (camera_block(&kv), &game_block) {
         (_, None) => Cam::Ok,
         (None, Some(_)) => Cam::Missing,
         (Some(m), Some(g)) => {
@@ -131,7 +185,7 @@ pub fn analyze(model: &[u8], game: &[u8]) -> Result<Analysis, String> {
         (_, Err(e)) => (Basis::Unknown, Some(format!("game mesh data: {e}"))),
     };
     let ik_bones = ik_fixes_of(model, game).map(|f| f.len()).unwrap_or(0);
-    Ok(Analysis { cam, basis, ik_bones, note })
+    Ok(Analysis { cam, basis, ik_bones, sound, note })
 }
 
 /// Opens the game's `pak01_dir.vpk` for comparisons.
@@ -148,6 +202,18 @@ impl<'a> GameModels<'a> {
         let e = self.data.entries.iter().find(|e| e.path == p)?;
         read_entry(self.path, &self.data, e).ok()
     }
+
+    /// `analyze`, with the sound tables looked up as well: a name that leads nowhere is not worth renaming.
+    /// `own`: the mod the model is from.
+    fn analyze(&self, model: &[u8], game: &[u8], own: &VpkData) -> Result<Analysis, String> {
+        let mut an = analyze(model, game)?;
+        if an.sound {
+            let tables = old_sound_tables(&kv_of(model)?).unwrap_or_default();
+            let there = |p: &String| [own, &self.data].iter().any(|d| d.entries.iter().any(|e| e.path.strip_suffix("_c") == Some(p.as_str())));
+            an.sound = tables.iter().all(there);
+        }
+        Ok(an)
+    }
 }
 
 /// The game uses the copy of a model from the enabled mod with the lowest slot. When that copy needs no repair (or
@@ -160,7 +226,22 @@ fn drop_unused(by_model: &BTreeMap<String, Vec<String>>, found: &mut BTreeMap<(S
     by_model.keys().filter(|m| winner(m).is_some_and(|w| covered.contains(&(m.to_string(), w.clone())))).cloned().collect()
 }
 
-pub fn scan(addons: &[ExistingAddon], package: Option<&Path>, game_pak: Option<&Path>) -> CompatReport {
+/// Which models are not to be repaired: SHA-256 of the model as the mod has it. A new version of the mod is a new
+/// model, so it is offered the repair again.
+pub type Keep = BTreeSet<String>;
+
+/// Fingerprints of the hero models in these addons, for `Keep`.
+pub fn model_marks(addons: &[ExistingAddon]) -> Vec<String> {
+    let mut out = Vec::new();
+    for a in addons {
+        let Ok(d) = read_vpk_entries(&a.path) else { continue };
+        out.extend(d.entries.iter().filter(|e| is_hero_model(&e.path)).filter_map(|e| read_entry(&a.path, &d, e).ok()).map(|b| content_hash(&b)));
+    }
+    out
+}
+
+pub fn scan(addons: &[ExistingAddon], package: Option<&Path>, game_pak: Option<&Path>, keep: &Keep) -> CompatReport {
+    let mut kept: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     let mut rep = CompatReport::default();
     let game = game_pak.and_then(|p| GameModels::open(p).ok());
     // model path -> mods (in the order scanned) that contain it
@@ -215,8 +296,11 @@ pub fn scan(addons: &[ExistingAddon], package: Option<&Path>, game_pak: Option<&
             };
             rep.details.models_looked_into += 1;
             // against the game's own model when it is available
-            if let Some(g) = game.as_ref().and_then(|g| g.model(&e.path)) {
-                match analyze(&bytes, &g) {
+            if let Some((games, g)) = game.as_ref().and_then(|g| g.model(&e.path).map(|m| (g, m))) {
+                match games.analyze(&bytes, &g, &data) {
+                    Ok(an) if an.needs_repair() && !keep.is_empty() && keep.contains(&content_hash(&bytes)) => {
+                        kept.entry(a.file_name.clone()).or_default().insert(e.path.clone());
+                    }
                     Ok(an) => {
                         if an.needs_repair() {
                             if let Some(held) = pkg.get(&e.path) {
@@ -235,6 +319,9 @@ pub fn scan(addons: &[ExistingAddon], package: Option<&Path>, game_pak: Option<&
                         }
                         if an.basis == Basis::Rotated {
                             found.entry((e.path.clone(), "camera_basis_rotated")).or_default().push(a.file_name.clone());
+                        }
+                        if an.sound {
+                            found.entry((e.path.clone(), SOUND_KIND)).or_default().push(a.file_name.clone());
                         }
                         if an.ik_bones > 0 {
                             found.entry((e.path.clone(), "camera_skeleton_ik")).or_default().push(a.file_name.clone());
@@ -264,6 +351,7 @@ pub fn scan(addons: &[ExistingAddon], package: Option<&Path>, game_pak: Option<&
     for model in pkg.keys().filter(|m| !supported.contains(*m)) {
         rep.findings.push(CompatFinding { kind: "compat_stale".into(), severity: "warn", model: model.clone(), mods: vec![] });
     }
+    rep.kept = kept.into_iter().map(|(file, models)| FixedMod { file, models: models.into_iter().collect() }).collect();
     rep.fixed = fixed.into_iter().map(|(file, models)| FixedMod { file, models: models.into_iter().collect() }).collect();
     for (model, mods) in by_model {
         if mods.len() > 1 {
@@ -374,9 +462,15 @@ pub fn patch_model(model: &[u8], game: &[u8], an: &Analysis) -> Result<Vec<u8>, 
         let idx = block_table(&out).and_then(|t| t.iter().rposition(|b| b.0 == *b"DATA")).ok_or("no data block")?;
         out = replace_block_at(&out, idx, &new_blk)?;
     }
+    if an.sound {
+        let blk = data_block(&out).ok_or("no data block")?;
+        let new_blk = with_key_values(blk, &key_values(blk)?.replacen(SOUND_OLD, SOUND_NEW, 1))?;
+        let idx = block_table(&out).and_then(|t| t.iter().rposition(|b| b.0 == *b"DATA")).ok_or("no data block")?;
+        out = replace_block_at(&out, idx, &new_blk)?;
+    }
     // read it back the way the game will
     let again = analyze(&out, game)?;
-    if again.cam != Cam::Ok || again.basis == Basis::Rotated || again.ik_bones > 0 {
+    if again.cam != Cam::Ok || again.basis == Basis::Rotated || again.ik_bones > 0 || (an.sound && (again.sound || !kv_of(&out)?.contains(SOUND_NEW))) {
         return Err(format!("the result does not read back ({again:?})"));
     }
     Ok(out)
@@ -397,13 +491,14 @@ fn slot(file_name: &str) -> u32 {
 /// Builds the content of the compatibility package from the enabled mods as they are now: one repaired
 /// model for every one that needs it. Nothing from an earlier package is kept, because a copy made from a mod
 /// that was since updated, disabled or removed would override the real model. Nothing is written here.
-pub fn repair_cameras(game_pak: &Path, addons: &[ExistingAddon]) -> Result<(Vec<(String, Vec<u8>)>, RepairReport), String> {
-    let found = scan(addons, None, Some(game_pak));
+/// `only`: the models to look at, when not all (a package rebuilt without being asked takes on nothing new).
+pub fn repair_models(game_pak: &Path, addons: &[ExistingAddon], only: Option<&BTreeSet<String>>, keep: &Keep) -> Result<(Vec<(String, Vec<u8>)>, RepairReport), String> {
+    let found = scan(addons, None, Some(game_pak), keep);
     let mut rep = RepairReport::default();
     let mut files: Vec<(String, Vec<u8>)> = Vec::new();
     // one entry per model: the mods that need work
     let mut targets: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
-    for f in found.findings.iter().filter(|f| f.kind.starts_with("camera_")) {
+    for f in found.findings.iter().filter(|f| is_repairable(&f.kind) && only.is_none_or(|o| o.contains(&f.model))) {
         targets.entry(&f.model).or_default().extend(f.mods.iter().map(String::as_str));
     }
     let game = if targets.is_empty() { None } else { Some(GameModels::open(game_pak)?) };
@@ -412,7 +507,7 @@ pub fn repair_cameras(game_pak: &Path, addons: &[ExistingAddon]) -> Result<(Vec<
         // the mod that wins in the game is the one with the lowest slot
         let Some(winner) = mods.iter().min_by_key(|m| slot(m)) else { continue };
         let Some(addon) = addons.iter().find(|a| a.file_name == *winner) else { continue };
-        let Some(g_bytes) = game.as_ref().and_then(|g| g.model(model)) else {
+        let Some((games, g_bytes)) = game.as_ref().and_then(|g| g.model(model).map(|m| (g, m))) else {
             skip(&mut rep, "the game has no model at this path");
             continue;
         };
@@ -425,7 +520,7 @@ pub fn repair_cameras(game_pak: &Path, addons: &[ExistingAddon]) -> Result<(Vec<
                 continue;
             }
         };
-        let result = analyze(&m_bytes, &g_bytes).and_then(|an| if an.needs_repair() { patch_model(&m_bytes, &g_bytes, &an) } else { Err("nothing to repair".into()) });
+        let result = games.analyze(&m_bytes, &g_bytes, &data).and_then(|an| if an.needs_repair() { patch_model(&m_bytes, &g_bytes, &an) } else { Err("nothing to repair".into()) });
         match result {
             Ok(bytes) => {
                 files.push((model.to_string(), bytes));
@@ -505,6 +600,27 @@ mod tests {
         assert!(!is_hero_model("models/heroes_wip/wraith/wraith.vmat_c"));
     }
 
+    const SOUNDS: &str = "{\n\tA = 1\n\tCitadelTaggedSoundSettings_t = \n\t{\n\t\tm_taggedSounds = \n\t\t[\n\t\t\tresource:\"scripts/tagged_sounds/lash_anim_sounds.vdata\",\n\t\t\tresource:\"\",\n\t\t]\n\t}\n\tB = 2\n}\n";
+
+    #[test]
+    fn old_sound_names_are_recognised_only_when_plain() {
+        assert_eq!(old_sound_tables(SOUNDS).unwrap(), ["scripts/tagged_sounds/lash_anim_sounds.vdata"]);
+        let new = SOUNDS.replacen(SOUND_OLD, SOUND_NEW, 1);
+        assert!(new.contains("\tA = 1\n\tTaggedSoundSettings_t = \n\t{") && !new.contains("Citadel") && new.ends_with("\tB = 2\n}\n"));
+        assert_eq!(old_sound_tables(&new), None, "already the new name");
+        let both = SOUNDS.replace("\tB = 2\n", "\tTaggedSoundSettings_t = \n\t{\n\t}\n");
+        assert_eq!(old_sound_tables(&both), None, "the author has the new one too");
+        for (from, to) in [
+            ("lash_anim_sounds.vdata", "../x.vdata"),
+            ("scripts/tagged_sounds/lash_anim_sounds.vdata", ""),
+            ("m_taggedSounds", "m_other"),
+            ("\t\t]\n", "\t\t]\n\t\tm_more = 1\n"),
+        ] {
+            assert_eq!(old_sound_tables(&SOUNDS.replace(from, to)), None, "{to}");
+        }
+        assert_eq!(old_sound_tables("{\n\tA = 1\n}\n"), None);
+    }
+
     #[test]
     fn a_broken_copy_under_a_good_one_is_left_alone() {
         const K: &str = "camera_interface_missing";
@@ -528,7 +644,7 @@ mod tests {
         let p = d.path().join("pak01_dir.vpk");
         std::fs::write(&p, crate::install::vpk::build_vpk(&[("models/heroes_wip/wraith/wraith.vmdl_c", b"not a resource")])).unwrap();
         let addon = ExistingAddon { file_name: "pak01_dir.vpk".into(), path: p, ours: false, disabled: false, size: 0, installed_at: None, entries: Ok(vec![]) };
-        let r = scan(&[addon], None, None);
+        let r = scan(&[addon], None, None, &Keep::new());
         assert!(r.findings.is_empty());
         assert_eq!(r.details.hero_models, 1);
         assert_eq!(r.details.skipped.len(), 1);
@@ -555,7 +671,7 @@ mod tests {
         eprintln!("describe: {:?}", t.elapsed());
         let t = std::time::Instant::now();
         let pkg = addons_dir.parent().unwrap().join("guddion_compat/pak01_dir.vpk");
-        let rep = scan(&addons, Some(&pkg), Some(&game_pak));
+        let rep = scan(&addons, Some(&pkg), Some(&game_pak), &Keep::new());
         eprintln!("compat scan: {:?} findings={}", t.elapsed(), rep.findings.len()); for f in &rep.findings { eprintln!("FINDING {f:?}"); } eprintln!("FIXED {:?}", rep.fixed);
     }
 
@@ -567,11 +683,44 @@ mod tests {
         let game_pak = addons_dir.parent().unwrap().join("pak01_dir.vpk");
         let addons = crate::library::scan::scan_addons(&addons_dir).unwrap();
         let pkg = PathBuf::from(&out).join(PACKAGE_FILE);
-        let (files, rep) = repair_cameras(&game_pak, &addons).unwrap();
+        let (files, rep) = repair_models(&game_pak, &addons, None, &Keep::new()).unwrap();
         eprintln!("fixed {:?}\nskipped {:?}", rep.fixed, rep.skipped);
         assert!(!files.is_empty());
         let refs: Vec<(&str, &[u8])> = files.iter().map(|(p, b)| (p.as_str(), b.as_slice())).collect();
         std::fs::write(&pkg, crate::install::vpk::build_vpk(&refs)).unwrap();
+
+        // the package answers every finding, and a renamed sound block is the only change in the text beside the camera
+        let r = scan(&addons, Some(&pkg), Some(&game_pak), &Keep::new());
+        let left: Vec<_> = r.findings.iter().filter(|f| is_repairable(&f.kind) || f.kind == "compat_stale").collect();
+        eprintln!("left {left:?}");
+        assert_eq!(left.iter().filter(|f| f.kind == "compat_stale").count(), 0);
+        let no_camera = |kv: &str| camera_block(kv).map_or(kv.to_string(), |b| kv.replacen(&b, "", 1));
+        let mut renamed = 0;
+        for (model, bytes) in &files {
+            let new = kv_of(bytes).unwrap();
+            let same = addons.iter().filter(|a| !a.disabled).filter_map(|a| {
+                let d = read_vpk_entries(&a.path).ok()?;
+                kv_of(&read_entry(&a.path, &d, d.entries.iter().find(|e| e.path == *model)?).ok()?).ok()
+            });
+            let same: Vec<String> = same.collect();
+            assert!(same.iter().any(|old| no_camera(old) == no_camera(&new) || no_camera(&old.replacen(SOUND_OLD, SOUND_NEW, 1)) == no_camera(&new)), "{model}");
+            if new.contains(SOUND_NEW) && same.iter().any(|old| old.contains(SOUND_OLD)) {
+                renamed += 1;
+                eprintln!("sounds {model}");
+            }
+        }
+        eprintln!("renamed {renamed} of {} models", files.len());
+        // a model the player keeps is out of the package and out of the findings, the rest stays
+        let marks: Keep = addons.iter().filter(|a| !a.disabled && a.file_name == r.fixed[0].file).flat_map(|a| model_marks(std::slice::from_ref(a))).collect();
+        assert!(!marks.is_empty());
+        let (fewer, _) = repair_models(&game_pak, &addons, None, &marks).unwrap();
+        assert_eq!(fewer.len(), files.len() - r.fixed[0].models.len());
+        let k = scan(&addons, Some(&pkg), Some(&game_pak), &marks);
+        assert_eq!(k.kept, vec![r.fixed[0].clone()]);
+        assert!(k.findings.iter().any(|f| f.kind == "compat_stale"), "the package still holds it");
+        // brought up to date without being asked: nothing new is added
+        let one = BTreeSet::from([files[0].0.clone()]);
+        assert_eq!(repair_models(&game_pak, &addons, Some(&one), &Keep::new()).unwrap().0.len(), 1);
     }
 
     /// Models in zstd (archer) and in the older uncompressed v4 (astro): read, analysed, repaired.
@@ -622,7 +771,7 @@ mod tests {
         let Ok(dir) = std::env::var("DEADLOCK_ADDONS") else { return };
         let addons = crate::library::scan::scan_addons(&PathBuf::from(dir)).unwrap();
         let game_pak = PathBuf::from(std::env::var("DEADLOCK_ADDONS").unwrap()).parent().unwrap().join("pak01_dir.vpk");
-        let r = scan(&addons, None, Some(&game_pak));
+        let r = scan(&addons, None, Some(&game_pak), &Keep::new());
         eprintln!("{:?}", r.details.mods_scanned);
         eprintln!("hero models {} looked into {}", r.details.hero_models, r.details.models_looked_into);
         for f in &r.findings {

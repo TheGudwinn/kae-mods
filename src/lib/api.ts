@@ -45,6 +45,8 @@ export type InstalledMod = {
   version: string | null;
   remote_id: string | null;
   slot: number | null;
+  /** Switched off and without a slot of its own: it gets one when switched on. */
+  parked?: boolean;
   enabled: boolean;
   game_build: string | null;
   files: InstalledFile[];

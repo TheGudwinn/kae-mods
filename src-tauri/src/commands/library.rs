@@ -2,9 +2,10 @@
 use super::{err, AppState};
 use crate::install::extract::Limits;
 use crate::install::foreign::toggle_foreign;
-use crate::install::installer::{install_mod as run_install, reorder_files, toggle_mod, uninstall_files, Ctx, ReorderItem};
+use crate::install::error::InstallError;
+use crate::install::installer::{install_mod as run_install, park_idle, place_moves, reorder_files, room_batch, seat, toggle_mod, uninstall_files, Ctx, Moves, OwnMod, ReorderItem};
 use crate::install::journal::{Entry, Journal};
-use crate::install::pak_order::{first_free_slot, slot_of, DISABLED_SUFFIX};
+use crate::install::pak_order::{DISABLED_SUFFIX, first_free_slot, home_slot, is_parked, slot_of};
 use crate::library::describe::{describe, Content};
 use crate::library::foreign_id;
 use crate::library::identity_store::IdentityStore;
@@ -60,6 +61,8 @@ pub struct InstalledMod {
     pub version: Option<String>,
     pub remote_id: Option<String>,
     pub slot: Option<u8>,
+    /// Switched off and without a slot of its own: another mod needed it.
+    pub parked: bool,
     pub enabled: bool,
     /// Game build the mod was installed on (for the patch warning).
     pub game_build: Option<String>,
@@ -119,27 +122,21 @@ pub(super) async fn perform_install(state: &AppState, source_id: &str, remote_id
     }
 
     let db_id = store::insert_mod(&db.pool, source_id, remote_id, mod_name, version.as_deref()).await.map_err(err)?;
-    let used: Vec<u8> = scan_addons(&game.addons_dir).map_err(err)?.iter().filter_map(|a| slot_of(&a.file_name)).collect();
-    let slot = match first_free_slot(&used) {
-        Some(s) => s,
-        None => {
-            let _ = store::delete_mod(&db.pool, db_id).await;
-            return Err("no_free_slots".into());
-        }
-    };
-
+    let own = own_mods(state).await?;
     let g = game.clone();
     let archive = dest.to_path_buf();
     let outcome = tokio::task::spawn_blocking(move || {
         let journal = Journal::open(&d.journal);
         let ctx = Ctx { game: &g, staging: &d.staging, backups: &d.backups, journal: &journal, limits: Limits::default() };
-        run_install(&ctx, &archive, db_id, slot)
+        in_free_place(&ctx, &own, None, &[], |slot| run_install(&ctx, &archive, db_id, slot))
     })
     .await
     .map_err(err)?;
+    let (outcome, moves) = outcome;
+    apply_moves(state, &moves).await?;
 
     match outcome {
-        Ok(out) => {
+        Ok((out, slot)) => {
             let meta = store::Meta { version, file_id: Some(file.id.clone()).filter(|i| !i.is_empty()), file_md5: file.md5.clone(), game_build: game.build_id.clone() };
             let recorded = async {
                 for f in &out.files {
@@ -160,10 +157,78 @@ pub(super) async fn perform_install(state: &AppState, source_id: &str, remote_id
         Err(e) => {
             let _ = store::delete_mod(&db.pool, db_id).await;
             Err(match e {
-                crate::install::error::InstallError::AlreadyInstalled(n) => format!("duplicate:{n}"),
+                InstallError::AlreadyInstalled(n) => format!("duplicate:{n}"),
+                InstallError::AlreadyExists(_) | InstallError::TooManySlots(_) => "no_free_slots".into(),
                 other => other.to_string(),
             })
         }
+    }
+}
+
+/// Every installed mod with its stored file names.
+pub(super) async fn own_mods(state: &AppState) -> Result<Vec<OwnMod>, String> {
+    Ok(installed_mods(state).await?.into_iter().map(|m| (m.id, m.files.into_iter().map(|f| f.name).collect())).collect())
+}
+
+/// Runs `put` with one place after another until the files fit. When they fit nowhere, switched-off mods give
+/// their slots away and it is tried again. The second value: stored names to change, whatever the result.
+pub(super) fn in_free_place<T>(ctx: &Ctx, own: &[OwnMod], first: Option<u8>, leaving: &[String], put: impl Fn(u8) -> Result<T, InstallError>) -> (Result<(T, u8), InstallError>, Moves) {
+    use super::mod_updates::{places, used_slots};
+    let mut moves = Vec::new();
+    let mut last = InstallError::TooManySlots(crate::install::pak_order::MAX_SLOTS);
+    for round in 0..2 {
+        if round == 1 {
+            let batch = room_batch();
+            match park_idle(ctx, &batch, own, &[]) {
+                Ok(m) if m.is_empty() => break,
+                Ok(m) => moves = m,
+                Err(e) => {
+                    let _ = ctx.journal.rollback_batch(&batch);
+                    return (Err(e), moves);
+                }
+            }
+        }
+        let used = match used_slots(&ctx.game.addons_dir, leaving) {
+            Ok(u) => u,
+            Err(e) => return (Err(InstallError::Journal(e)), moves),
+        };
+        let first = first.or_else(|| first_free_slot(&used));
+        for slot in places(first, &used) {
+            match put(slot) {
+                Ok(v) => return (Ok((v, slot)), moves),
+                // a failed attempt leaves the folder as it was
+                Err(e @ (InstallError::AlreadyExists(_) | InstallError::TooManySlots(_))) => last = e,
+                Err(e) => return (Err(e), moves),
+            }
+        }
+    }
+    (Err(last), moves)
+}
+
+/// Makes sure a switched-off mod has slots of its own again. Returns its file names, which may be new.
+pub(super) async fn seat_mod(state: &AppState, id: i64) -> Result<Vec<String>, String> {
+    let game = game(state)?;
+    let d = dirs(state);
+    let own = own_mods(state).await?;
+    let moves = tokio::task::spawn_blocking(move || {
+        let journal = Journal::open(&d.journal);
+        let ctx = Ctx { game: &game, staging: &d.staging, backups: &d.backups, journal: &journal, limits: Limits::default() };
+        let batch = room_batch();
+        seat(&ctx, &batch, &own, &[id]).inspect_err(|_| {
+            let _ = journal.rollback_batch(&batch);
+        })
+    })
+    .await
+    .map_err(err)?
+    .map_err(slot_err)?;
+    apply_moves(state, &moves).await?;
+    store::files_of(&state.db().await?.pool, id).await.map_err(err)
+}
+
+pub(super) fn slot_err(e: InstallError) -> String {
+    match e {
+        InstallError::TooManySlots(_) => "no_free_slots".into(),
+        other => other.to_string(),
     }
 }
 
@@ -206,8 +271,11 @@ pub(super) async fn installed_mods(state: &AppState) -> Result<Vec<InstalledMod>
             files.push(InstalledFile { name: n, size, present, enabled });
         }
         // Rows whose files are gone (e.g. after an undo) are stale; drop them.
+        // While an action is under way they may only be between two names: then nothing is dropped.
         if addons.is_some() && !files.is_empty() && files.iter().all(|f| !f.present) {
-            store::delete_mod(&db.pool, m.id).await.map_err(err)?;
+            if state.busy.try_lock().is_ok() {
+                store::delete_mod(&db.pool, m.id).await.map_err(err)?;
+            }
             continue;
         }
         let game_build = store::install_meta(&db.pool, m.id).await.map_err(err)?.game_build;
@@ -215,7 +283,8 @@ pub(super) async fn installed_mods(state: &AppState) -> Result<Vec<InstalledMod>
             game_build,
             id: m.id,
             source: m.source,
-            slot: files.first().and_then(|f| slot_of(&f.name)),
+            slot: files.first().and_then(|f| home_slot(&f.name)),
+            parked: files.iter().any(|f| is_parked(&f.name)),
             enabled: files.iter().any(|f| f.enabled),
             name: m.name,
             version: m.version,
@@ -336,7 +405,7 @@ pub async fn set_mod_enabled(state: State<'_, AppState>, id: i64, enabled: bool)
     let _guard = state.busy.lock().await;
     let game = game(&state)?;
     let d = dirs(&state);
-    let names = store::files_of(&state.db().await?.pool, id).await.map_err(err)?;
+    let names = if enabled { seat_mod(&state, id).await? } else { store::files_of(&state.db().await?.pool, id).await.map_err(err)? };
     tokio::task::spawn_blocking(move || {
         let journal = Journal::open(&d.journal);
         let ctx = Ctx { game: &game, staging: &d.staging, backups: &d.backups, journal: &journal, limits: Limits::default() };
@@ -385,9 +454,14 @@ pub async fn uninstall_mod(state: State<'_, AppState>, id: i64) -> Result<(), St
     store::set_state(&db.pool, id, "removed").await.map_err(err)
 }
 
+/// A batch that only moved switched-off mods between slots: no action of the player.
+fn is_room(batch: &str) -> bool {
+    batch_parts(batch).0 == "room"
+}
+
 fn last_batch(path: &Path) -> Result<Option<String>, String> {
     let entries = Journal::open(path).entries().map_err(err)?;
-    Ok(entries.into_iter().rev().find(|e| !e.rolled_back).map(|e| e.batch))
+    Ok(entries.into_iter().rev().find(|e| !e.rolled_back && !is_room(&e.batch)).map(|e| e.batch))
 }
 
 /// Keeps the copies of removed and replaced mods within their limits. Runs once at start and not after every
@@ -444,7 +518,7 @@ pub async fn journal_mark(state: State<'_, AppState>) -> Result<u64, String> {
 /// them: undoing out of order could put a file back over one that has taken its slot since.
 fn batches_between(entries: &[Entry], from: u64, to: u64, kinds: &[String]) -> Result<Vec<String>, String> {
     let mut out: Vec<String> = Vec::new();
-    for e in entries.iter().rev().filter(|e| e.id > from && !e.rolled_back) {
+    for e in entries.iter().rev().filter(|e| e.id > from && !e.rolled_back && !is_room(&e.batch)) {
         if e.id > to || !kinds.iter().any(|k| k == batch_parts(&e.batch).0) {
             return Err("undo_newer".into());
         }
@@ -480,9 +554,24 @@ pub async fn reveal_addon(app: tauri::AppHandle, state: State<'_, AppState>, nam
 }
 
 async fn revert_batch(state: &AppState, journal: &Path, batch: &str) -> Result<(), String> {
-    let journal_path = journal.to_path_buf();
-    let b = batch.to_string();
-    tokio::task::spawn_blocking(move || Journal::open(journal_path).rollback_batch(&b)).await.map_err(err)?.map_err(err)?;
+    // slots handed out since then go back first, or the files would not be where this action left them
+    let entries = Journal::open(journal).entries().map_err(err)?;
+    let end = entries.iter().rev().find(|e| e.batch == batch).map_or(0, |e| e.id);
+    let mut steps: Vec<String> = Vec::new();
+    for e in entries.iter().rev().filter(|e| e.id > end && !e.rolled_back && is_room(&e.batch)) {
+        if !steps.contains(&e.batch) {
+            steps.push(e.batch.clone());
+        }
+    }
+    steps.push(batch.to_string());
+    for b in steps {
+        let (journal_path, one) = (journal.to_path_buf(), b.clone());
+        tokio::task::spawn_blocking(move || Journal::open(journal_path).rollback_batch(&one)).await.map_err(err)?.map_err(err)?;
+        if matches!(batch_parts(&b).0, "room" | "profile") {
+            let back: Moves = place_moves(&entries, &b).into_iter().map(|(old, new)| (new, old)).collect();
+            apply_moves(state, &back).await?;
+        }
+    }
 
     let db = state.db().await?;
     match batch_parts(batch) {
@@ -500,7 +589,10 @@ async fn revert_batch(state: &AppState, journal: &Path, batch: &str) -> Result<(
 
 /// Renames the stored file names the way a reorder moved the files. The files only differ by slot now, so the
 /// disk cannot tell which mod owns which file; the moves are what is known.
-async fn apply_moves(state: &AppState, moves: &[(String, String)]) -> Result<(), String> {
+pub(super) async fn apply_moves(state: &AppState, moves: &[(String, String)]) -> Result<(), String> {
+    if moves.is_empty() {
+        return Ok(());
+    }
     let db = state.db().await?;
     for m in store::list_mods(&db.pool).await.map_err(err)? {
         for (row, name) in store::file_rows(&db.pool, m.id).await.map_err(err)? {
@@ -538,7 +630,7 @@ pub async fn reorder_mods(state: State<'_, AppState>, order: Vec<i64>) -> Result
     let items: Vec<ReorderItem> = order
         .iter()
         .filter_map(|id| installed.iter().find(|m| m.id == *id))
-        .map(|m| ReorderItem { mod_id: m.id, files: m.files.iter().map(|f| f.name.clone()).collect() })
+        .map(|m| ReorderItem { mod_id: m.id, files: m.files.iter().map(|f| f.name.clone()).filter(|n| !is_parked(n)).collect() })
         .collect();
 
     let journal_path = d.journal.clone();

@@ -48,6 +48,18 @@ const INSTALLED: InstalledMod[] = [
     game_build: "26401200",
     files: [{ name: "ddmm7_pak02_dir.vpk", size: 2318004, present: true, enabled: true }],
   },
+  {
+    id: 8,
+    source: "gamebanana",
+    name: "Vindicta Minimal Scope Crosshair",
+    version: "1.0",
+    remote_id: "694343",
+    slot: 4,
+    parked: true,
+    enabled: false,
+    game_build: "26546669",
+    files: [{ name: "kae8_pak04_dir.vpk", size: 5_000_000, present: true, enabled: false }],
+  },
 ];
 
 let settings: SettingsView = {
@@ -325,7 +337,7 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
           : JSON.stringify([]),
       );
     case "scan_compat":
-      return r({ findings: [], fixed: [], details: { mods_scanned: 4, hero_models: 1, models_looked_into: 1, mods_unreadable: [], skipped: [] } });
+      return r({ findings: [{ kind: "sound_tags_old", severity: "warn", model: "models/heroes_wip/necro/necro.vmdl_c", mods: ["pak05_dir.vpk"] }], fixed: [], kept: [{ file: "pak02_dir.vpk", models: ["models/heroes_wip/ivy/ivy.vmdl_c"] }], details: { mods_scanned: 4, hero_models: 1, models_looked_into: 1, mods_unreadable: [], skipped: [] } });
     case "describe_installed":
       return r(CONTENTS);
     case "list_profiles":

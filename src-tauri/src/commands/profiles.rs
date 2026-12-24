@@ -2,7 +2,7 @@
 use super::library::{dirs, game, installed_mods, InstalledMod};
 use super::{err, AppState};
 use crate::install::extract::Limits;
-use crate::install::installer::{toggle_many, Ctx};
+use crate::install::installer::{switch_build, Ctx};
 use crate::install::journal::Journal;
 use crate::profiles::store;
 use crate::profiles::{self, InstalledRef, ProfileEntry};
@@ -134,20 +134,18 @@ pub async fn apply_profile(state: State<'_, AppState>, id: i64) -> Result<ApplyR
         .collect();
     let plan = profiles::plan_apply(&entries, &refs);
 
-    let files_of = |mod_id: i64| installed.iter().find(|m| m.id == mod_id).map(|m| m.files.iter().map(|f| f.name.clone()).collect::<Vec<_>>()).unwrap_or_default();
-    let mut items: Vec<(Vec<String>, bool)> = plan.disable.iter().map(|i| (files_of(*i), false)).collect();
-    items.extend(plan.enable.iter().map(|i| (files_of(*i), true)));
-
-    if !items.is_empty() {
-        let label = id.to_string();
-        tokio::task::spawn_blocking(move || {
+    if !plan.disable.is_empty() || !plan.enable.is_empty() {
+        let own: Vec<_> = installed.iter().map(|m| (m.id, m.files.iter().map(|f| f.name.clone()).collect::<Vec<_>>())).collect();
+        let (label, off, on) = (id.to_string(), plan.disable.clone(), plan.enable.clone());
+        let moves = tokio::task::spawn_blocking(move || {
             let journal = Journal::open(&d.journal);
             let ctx = Ctx { game: &game, staging: &d.staging, backups: &d.backups, journal: &journal, limits: Limits::default() };
-            toggle_many(&ctx, &label, &items).map(|_| ())
+            switch_build(&ctx, &label, &own, &off, &on)
         })
         .await
         .map_err(err)?
-        .map_err(err)?;
+        .map_err(super::library::slot_err)?;
+        super::library::apply_moves(&state, &moves).await?;
     }
     store::set_active(pool, Some(id)).await.map_err(err)?;
     Ok(ApplyResult { enabled: plan.enable.len(), disabled: plan.disable.len(), missing: plan.missing })

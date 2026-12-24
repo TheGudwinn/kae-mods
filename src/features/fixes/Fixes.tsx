@@ -3,11 +3,11 @@ import { useTranslation } from "react-i18next";
 import { call, type AddonContent, type Finding, type InstalledMod, type UpdateReport } from "../../lib/api";
 import Bisect from "./Bisect";
 import type { BisectApi } from "../../lib/bisect";
-import type { ForeignGroup } from "../../lib/foreign";
+import { groupTitle, type ForeignGroup } from "../../lib/foreign";
 import type { CachedMod } from "../../lib/modcache";
 import { ackPatch, findSuspects, usePatchAcked } from "../../lib/patch";
 import { humanizeError } from "../../lib/format";
-import { isFixable, repairTitle, type Compat } from "../../lib/compat";
+import { isFixable, isModelFault, repairTitle, type Compat } from "../../lib/compat";
 
 type Props = {
   game: unknown;
@@ -34,7 +34,7 @@ type Props = {
 
 const shortName = (n: string) => n.replace(/\.disabled$/i, "");
 
-function CompatPanel({ compat }: { compat: Compat }) {
+function CompatPanel({ compat, nameOf }: { compat: Compat; nameOf: (file: string) => string }) {
   const { t } = useTranslation();
   const { report: rep, scanning, repairing, error, done } = compat;
   const busy = scanning || repairing;
@@ -79,7 +79,7 @@ function CompatPanel({ compat }: { compat: Compat }) {
           {rep.fixed.length > 0 && (
             <div className="notice ok-notice" role="status">
               <b>{t("fixes.compat.fixedMods", { count: rep.fixed.length })}</b>
-              <span>{rep.fixed.map((x) => shortName(x.file)).join(" · ")}</span>
+              <span>{rep.fixed.map((x) => nameOf(x.file)).join(" · ")}</span>
             </div>
           )}
           <ul className="finds">
@@ -90,9 +90,28 @@ function CompatPanel({ compat }: { compat: Compat }) {
                   <p className="find-text">{t(`fixes.compat.${f.kind}_text`)}</p>
                   <ul className="find-items">
                     <li>{f.model}</li>
-                    {f.mods.length > 0 && <li>{f.mods.map(shortName).join(" · ")}</li>}
+                    {f.mods.length > 0 && <li>{f.mods.map(nameOf).join(" · ")}</li>}
                   </ul>
                 </div>
+                {f.mods.length > 0 && isModelFault(f.kind) && (
+                  <button className="btn btn-sm" disabled={busy} title={t("library.keepOriginalHint")} onClick={() => void compat.keep(f.mods, true)}>
+                    {t("library.keepOriginal")}
+                  </button>
+                )}
+              </li>
+            ))}
+            {rep.kept.map((k) => (
+              <li key={`kept-${k.file}`} className="find">
+                <div className="find-main">
+                  <div className="find-title">{t("library.cam_kept")}</div>
+                  <p className="find-text">{t("library.cam_kept_text")}</p>
+                  <ul className="find-items">
+                    <li>{nameOf(k.file)}</li>
+                  </ul>
+                </div>
+                <button className="btn btn-sm" disabled={busy} onClick={() => void compat.keep([k.file], false)}>
+                  {t("library.allowRepair")}
+                </button>
               </li>
             ))}
           </ul>
@@ -176,6 +195,11 @@ function PatchPanel({ game, mods, contents, report, checking, busy, onCheckUpdat
 
 export default function Fixes({ game, compat, onChanged, gameRunning, onPlay, bisect, groups, known, ...patch }: Props) {
   const { t } = useTranslation();
+  const nameOf = (file: string) => {
+    const f = shortName(file);
+    const g = groups.find((x) => x.files.some((y) => shortName(y.name) === f));
+    return patch.mods?.find((m) => m.files.some((y) => shortName(y.name) === f))?.name ?? (g ? groupTitle(g, known, t) : f);
+  };
   const [findings, setFindings] = useState<Finding[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [working, setWorking] = useState<string | null>(null);
@@ -267,7 +291,7 @@ export default function Fixes({ game, compat, onChanged, gameRunning, onPlay, bi
       </ul>
       <p className="note">{t("fixes.undoNote")}</p>
       <Bisect mods={patch.mods} groups={groups} known={known} busy={patch.busy} gameFound={!!game} gameRunning={gameRunning} bisect={bisect} onPlay={onPlay} />
-      <CompatPanel compat={compat} />
+      <CompatPanel compat={compat} nameOf={nameOf} />
     </section>
   );
 }

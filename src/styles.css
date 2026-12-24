@@ -1921,6 +1921,10 @@ select.field {
   border-radius: var(--r-card);
   background: var(--glass);
 }
+.find > .btn {
+  flex: none;
+  white-space: nowrap;
+}
 .find-error {
   border-left-color: var(--danger);
 }
