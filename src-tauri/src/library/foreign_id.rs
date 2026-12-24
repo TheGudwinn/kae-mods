@@ -43,6 +43,8 @@ struct Manifest {
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 struct Entry {
+    /// Which folder the switched-on files are in: 1 (or absent) = `addons`, 2 = `addons2`, ...
+    shard: Option<u32>,
     current_vpks: Vec<String>,
     disabled_vpks: Vec<String>,
 }
@@ -59,7 +61,9 @@ pub fn manifest_owners(addons_dir: &Path) -> HashMap<String, String> {
 fn owners_of(m: &Manifest) -> HashMap<String, String> {
     let mut owners: HashMap<String, Option<String>> = HashMap::new();
     for (id, entry) in &m.mods {
-        for file in entry.current_vpks.iter().chain(&entry.disabled_vpks) {
+        // `pak01_dir.vpk` of another folder is not the `pak01_dir.vpk` of this one
+        let here = entry.shard.unwrap_or(1) == 1;
+        for file in entry.current_vpks.iter().filter(|_| here).chain(&entry.disabled_vpks) {
             let file = file.rsplit(['/', '\\']).next().unwrap_or(file).to_string();
             owners.entry(file).and_modify(|o| *o = None).or_insert_with(|| is_catalog_id(id).then(|| id.clone()));
         }
@@ -112,6 +116,18 @@ pub fn identify(file_name: &str, owners: &HashMap<String, String>) -> Option<Str
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn files_of_another_dmm_folder_are_not_mistaken_for_ours() {
+        let m: Manifest = serde_json::from_str(
+            r#"{"version":2,"mods":{"11":{"shard":1,"currentVpks":["pak01_dir.vpk"]},"22":{"shard":2,"currentVpks":["pak01_dir.vpk","pak02_dir.vpk"]},"33":{"currentVpks":["pak03_dir.vpk"]}}}"#,
+        )
+        .unwrap();
+        let o = owners_of(&m);
+        assert_eq!(o.get("pak01_dir.vpk").map(String::as_str), Some("11"));
+        assert_eq!(o.get("pak02_dir.vpk"), None);
+        assert_eq!(o.get("pak03_dir.vpk").map(String::as_str), Some("33"), "manifests before folders have no shard");
+    }
 
     #[test]
     fn reads_the_id_from_the_file_name() {

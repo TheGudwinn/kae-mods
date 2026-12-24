@@ -5,7 +5,7 @@ import { call } from "../../lib/api";
 import type { Crosshair } from "../../lib/crosshair";
 import { humanizeError } from "../../lib/format";
 
-export type DmmFate = "on" | "off" | "already" | "no_files" | "variants" | "unusable" | "no_slot";
+export type DmmFate = "on" | "off" | "already" | "no_files" | "variants" | "unusable" | "no_slot" | "other_folder";
 export type DmmPreview = {
   mods: { id: string; name: string; fate: DmmFate }[];
   builds: { name: string; count: number }[];
@@ -17,7 +17,7 @@ export type DmmPreview = {
 };
 export type DmmChoice = { mods: boolean; builds: boolean; favorites: boolean; crosshairs: boolean; randomizer: boolean };
 
-const SKIPPED: DmmFate[] = ["no_slot", "variants", "unusable", "no_files"];
+const SKIPPED: DmmFate[] = ["no_slot", "variants", "unusable", "other_folder", "no_files"];
 
 /** Shows what Deadlock Mod Manager has and lets the player choose what to take over. Nothing changes before the button. */
 export default function DmmImport({ onClose, onImport }: { onClose: () => void; onImport: (p: DmmPreview, choice: DmmChoice) => void }) {

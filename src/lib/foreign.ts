@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { TFunction } from "i18next";
 import { call, type Content, type ForeignAddon, type ModDetails } from "./api";
+import { foreignPin, isPinned } from "./pins";
 import { mergeContent, prettyFileName } from "./content";
 import { loadCachedMods, saveCachedMods, staleIds, toCached, type CachedMod } from "./modcache";
 
@@ -37,6 +38,7 @@ export function groupForeign(foreign: ForeignAddon[]): ForeignGroup[] {
 
 /** The catalog page was changed more than a day after the file arrived. A description edit does this too, so it is only a hint. */
 export function newerOnCatalog(g: ForeignGroup, mod: CachedMod | null | undefined) {
+  if (g.id && isPinned(foreignPin(g.id))) return undefined;
   const at = Math.min(...g.files.map((f) => f.installed_at ?? Infinity));
   if (!mod?.updated_at || !Number.isFinite(at) || mod.updated_at <= at + 86400) return undefined;
   return { modified: mod.updated_at, installed: at, url: mod.page_url };

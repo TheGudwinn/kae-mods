@@ -8,7 +8,7 @@ use crate::install::pak_order::{first_free_slot, slot_of, DISABLED_SUFFIX};
 use crate::library::describe::{describe, Content};
 use crate::library::foreign_id;
 use crate::library::identity_store::IdentityStore;
-use crate::library::scan::{real_conflicts, scan_addons, Overlap};
+use crate::library::scan::{conflict_pairs, real_conflicts, scan_addons, Overlap};
 use crate::library::store;
 use crate::sources::ModFile;
 use crate::steam::locate::GameInstall;
@@ -361,7 +361,10 @@ pub async fn set_foreign_enabled(state: State<'_, AppState>, files: Vec<String>,
     })
     .await
     .map_err(err)?
-    .map_err(err)
+    .map_err(|e| match e {
+        crate::install::error::InstallError::TooManySlots(_) => "no_free_slots".to_string(),
+        other => other.to_string(),
+    })
 }
 
 #[tauri::command]
@@ -488,7 +491,7 @@ async fn revert_batch(state: &AppState, journal: &Path, batch: &str) -> Result<(
         ("uninstall", Some(id)) => store::set_state(&db.pool, id, "installed").await.map_err(err)?,
         // After undoing a profile switch the library no longer matches any profile.
         ("profile", _) => crate::profiles::store::set_active(&db.pool, None).await.map_err(err)?,
-        ("reorder", _) => undo_reorder_names(state).await?,
+        ("reorder", _) => undo_reorder_names(state, journal, batch).await?,
         ("update", Some(id)) => super::mod_updates::restore_after_undo(state, id, batch).await?,
         _ => {}
     }
@@ -509,18 +512,11 @@ async fn apply_moves(state: &AppState, moves: &[(String, String)]) -> Result<(),
     Ok(())
 }
 
-fn reorder_moves_file(state: &AppState) -> PathBuf {
-    state.app_dir.join("reorder_moves.json")
-}
-
 /// After the journal rolled a reorder back: the stored names go back as well.
-async fn undo_reorder_names(state: &AppState) -> Result<(), String> {
-    let path = reorder_moves_file(state);
-    let Some(moves) = std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str::<Vec<(String, String)>>(&t).ok()) else { return Ok(()) };
-    let back: Vec<(String, String)> = moves.into_iter().map(|(old, new)| (new, old)).collect();
-    apply_moves(state, &back).await?;
-    let _ = std::fs::remove_file(path);
-    Ok(())
+async fn undo_reorder_names(state: &AppState, journal: &Path, batch: &str) -> Result<(), String> {
+    let entries = Journal::open(journal).entries().map_err(err)?;
+    let back: Vec<(String, String)> = crate::install::installer::reorder_moves(&entries, batch).into_iter().map(|(old, new)| (new, old)).collect();
+    apply_moves(state, &back).await
 }
 
 /// Sets the load priority of all installed mods. `order` lists every installed mod id, highest
@@ -556,7 +552,6 @@ pub async fn reorder_mods(state: State<'_, AppState>, order: Vec<i64>) -> Result
     .map_err(err)?
     .map_err(err)?;
     if !moves.is_empty() {
-        let _ = std::fs::write(reorder_moves_file(&state), serde_json::to_string(&moves).unwrap_or_default());
         apply_moves(&state, &moves).await?;
     }
     Ok(())
@@ -588,6 +583,13 @@ pub async fn library_stats(state: State<'_, AppState>) -> Result<LibraryStats, S
     })
     .await
     .map_err(err)?
+}
+
+/// Which enabled mods override each other's files, and who wins.
+#[tauri::command]
+pub async fn mod_conflicts(state: State<'_, AppState>) -> Result<Vec<crate::library::scan::ConflictPair>, String> {
+    let Some(g) = state.game().ok().flatten() else { return Ok(vec![]) };
+    tokio::task::spawn_blocking(move || scan_addons(&g.addons_dir).map(|all| conflict_pairs(&all)).map_err(err)).await.map_err(err)?
 }
 
 /// Largest archive the preview will download just to look inside.

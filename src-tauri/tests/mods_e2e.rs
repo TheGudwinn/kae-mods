@@ -1,6 +1,6 @@
 use deadlock_mm_lib::install::error::InstallError;
 use deadlock_mm_lib::install::extract::Limits;
-use deadlock_mm_lib::install::installer::{install_mod, plan_reorder, reorder_files, set_enabled, update_files, Ctx, ReorderItem};
+use deadlock_mm_lib::install::installer::{install_mod, plan_reorder, reorder_files, reorder_moves, set_enabled, update_files, Ctx, ReorderItem};
 use deadlock_mm_lib::install::journal::Journal;
 use deadlock_mm_lib::install::vpk::build_vpk;
 use deadlock_mm_lib::steam::locate::validate_game_dir;
@@ -313,6 +313,48 @@ fn reorder_swaps_slots_keeps_disabled_state_foreign_files_and_undoes() {
     assert_eq!(read(&game, "pak02_dir.vpk").as_deref(), Some("a2"));
     assert_eq!(read(&game, "pak04_dir.vpk.disabled").as_deref(), Some("b"));
     assert!(read(&game, "pak01_dir.vpk.disabled").is_none());
+}
+
+#[test]
+fn two_reorders_undone_one_after_the_other_name_the_right_files() {
+    let e = env();
+    let game = validate_game_dir(&e.root).unwrap();
+    std::fs::create_dir_all(&game.addons_dir).unwrap();
+    for (f, who) in [("pak01_dir.vpk", "A"), ("pak02_dir.vpk.disabled", "B"), ("pak03_dir.vpk", "C")] {
+        std::fs::write(game.addons_dir.join(f), who).unwrap();
+    }
+    let c = ctx(&e, &game);
+    // what the library remembers: mod -> file name
+    let mut names = std::collections::BTreeMap::from([("A", "pak01_dir.vpk".to_string()), ("B", "pak02_dir.vpk".into()), ("C", "pak03_dir.vpk".into())]);
+    let start = names.clone();
+    let mut batches = vec![];
+    for order in [["C", "A", "B"], ["B", "C", "A"]] {
+        let items: Vec<ReorderItem> = order.iter().enumerate().map(|(i, m)| item(i as i64, &[names[m].as_str()])).collect();
+        let batch = reorder_files(&c, &items).unwrap().unwrap();
+        let moves = reorder_moves(&e.journal.entries().unwrap(), &batch);
+        assert_eq!(moves.iter().collect::<std::collections::BTreeSet<_>>(), plan_reorder(&items).unwrap().iter().collect());
+        for n in names.values_mut() {
+            if let Some((_, new)) = moves.iter().find(|(old, _)| old == n) {
+                *n = new.clone();
+            }
+        }
+        batches.push(batch);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    for batch in batches.iter().rev() {
+        e.journal.rollback_batch(batch).unwrap();
+        let moves = reorder_moves(&e.journal.entries().unwrap(), batch);
+        for n in names.values_mut() {
+            if let Some((old, _)) = moves.iter().find(|(_, new)| new == n) {
+                *n = old.clone();
+            }
+        }
+        for (who, n) in &names {
+            let p = [game.addons_dir.join(n), game.addons_dir.join(format!("{n}.disabled"))].into_iter().find(|p| p.is_file()).unwrap();
+            assert_eq!(std::fs::read_to_string(p).unwrap(), *who);
+        }
+    }
+    assert_eq!(names, start);
 }
 
 #[test]

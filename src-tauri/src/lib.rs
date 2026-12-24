@@ -85,6 +85,10 @@ pub fn run() {
                 eprintln!("saved network settings rejected ({e}); using defaults");
                 loaded.net = net::config::NetConfig::default();
             }
+            // the launcher was closed during a start without mods
+            if let Err(e) = game::vanilla::finish(&app_dir) {
+                eprintln!("gameinfo.gi was not put back after a start without mods: {e}");
+            }
             app.manage(commands::AppState::new(net.clone(), gb.clone(), app_dir, loaded));
             commands::start_moments(app.handle());
             let handle = app.handle().clone();
@@ -171,6 +175,7 @@ pub fn run() {
             commands::set_active_profile,
             commands::reorder_mods,
             commands::library_stats,
+            commands::mod_conflicts,
             commands::check_mod_updates,
             commands::update_mod,
             commands::list_profiles,
@@ -191,6 +196,7 @@ pub fn run() {
             commands::get_game_prefs,
             commands::save_game_prefs,
             commands::launch_game,
+            commands::launch_vanilla,
             commands::verify_game_files,
             commands::game_running,
             commands::run_checks,

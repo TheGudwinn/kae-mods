@@ -10,4 +10,5 @@ pub mod prefs;
 pub mod recorder;
 pub mod resource;
 pub mod rig;
+pub mod vanilla;
 pub mod zstd;

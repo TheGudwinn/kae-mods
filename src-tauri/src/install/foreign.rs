@@ -6,7 +6,7 @@
 use super::error::InstallError;
 use super::installer::Ctx;
 use super::journal::{ensure_within, Op};
-use super::pak_order::{is_ours, DISABLED_SUFFIX};
+use super::pak_order::{addon_name, is_ours, slot_of, DISABLED_SUFFIX, MAX_SLOTS};
 use crate::library::foreign_id::is_loaded_name;
 use std::collections::HashSet;
 
@@ -14,12 +14,8 @@ fn now() -> u128 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0)
 }
 
-fn pak_name(n: u32) -> String {
-    format!("pak{n:02}_dir.vpk")
-}
-
-fn next_free(taken: &HashSet<String>) -> String {
-    (1u32..).map(pak_name).find(|n| !taken.contains(n)).expect("an unused pak number exists")
+fn next_free(taken: &HashSet<String>) -> Result<String, InstallError> {
+    (1..=MAX_SLOTS as u8).map(|n| addon_name(0, n)).find(|n| !taken.contains(n)).ok_or(InstallError::TooManySlots(MAX_SLOTS))
 }
 
 /// Which renames switch `files` on or off. `existing` are all file names in the addons folder.
@@ -35,7 +31,7 @@ pub fn plan_toggle(existing: &HashSet<String>, id: Option<&str>, files: &[String
             let base = f.strip_suffix(DISABLED_SUFFIX).unwrap_or(f);
             let base = id.and_then(|i| base.strip_prefix(&format!("{i}_"))).unwrap_or(base);
             // Keep the original load slot when it is free, otherwise the lowest free one.
-            let target = if is_loaded_name(base) && !taken.contains(base) { base.to_string() } else { next_free(&taken) };
+            let target = if is_loaded_name(base) && slot_of(base).is_some() && !taken.contains(base) { base.to_string() } else { next_free(&taken)? };
             taken.insert(target.clone());
             moves.push((f.clone(), target));
         } else {
@@ -151,6 +147,18 @@ mod tests {
         assert_eq!(m, vec![("pak05_dir.vpk.disabled".to_string(), "pak05_dir.vpk".to_string())]);
         let err = plan_toggle(&set(&["pak05_dir.vpk", "5_pak05_dir.vpk"]), Some("5"), &files(&["pak05_dir.vpk"]), false).unwrap_err();
         assert!(matches!(err, InstallError::AlreadyExists(_)));
+    }
+
+    #[test]
+    fn enabling_with_every_slot_taken_is_refused() {
+        let mut ex: HashSet<String> = (1..=99).map(|n| format!("pak{n:02}_dir.vpk")).collect();
+        ex.insert("7_pak05_dir.vpk".into());
+        ex.insert("8_pak100_dir.vpk".into());
+        for (id, f) in [("7", "7_pak05_dir.vpk"), ("8", "8_pak100_dir.vpk")] {
+            assert!(matches!(plan_toggle(&ex, Some(id), &files(&[f]), true), Err(InstallError::TooManySlots(99))), "{f}");
+        }
+        ex.remove("pak40_dir.vpk");
+        assert_eq!(plan_toggle(&ex, Some("8"), &files(&["8_pak100_dir.vpk"]), true).unwrap()[0].1, "pak40_dir.vpk");
     }
 
     #[test]

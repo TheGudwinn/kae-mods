@@ -82,6 +82,8 @@ export type ForeignAddon = { name: string; size: number; entries: number | null;
 export type LastAction = { kind: string; mod_name: string | null };
 export type ProgressEvent = { stage: "download" | "install"; downloaded: number; total: number | null };
 
+/** Two enabled mods with different copies of the same files; names are file names in the addons folder. */
+export type ConflictPair = { winner: string; loser: string; count: number; files: string[] };
 export type LibraryStats = { foreign: number; disk_bytes: number; conflicts: number };
 export type QueueState = "queued" | "downloading" | "paused" | "installing" | "done" | "failed" | "cancelled";
 export type QueueRow = {

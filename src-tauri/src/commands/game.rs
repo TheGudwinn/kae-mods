@@ -8,7 +8,7 @@ use crate::install::extract::Limits;
 use crate::install::installer::Ctx;
 use crate::install::journal::Journal;
 use serde::Serialize;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 
 fn prefs_path(state: &AppState) -> std::path::PathBuf {
@@ -44,11 +44,73 @@ pub async fn save_game_prefs(state: State<'_, AppState>, prefs: GamePrefs) -> Re
 /// Starts Deadlock through Steam with the saved launch options.
 #[tauri::command(async)]
 pub fn launch_game(app: AppHandle, state: State<'_, AppState>) -> Result<String, String> {
+    crate::game::vanilla::finish(&state.app_dir)?; // an earlier start without mods must not affect this one
+    start_game(&app, &state)
+}
+
+/// How long the game may take to appear: Steam can stop to ask something or to download an update.
+const VANILLA_WAIT: std::time::Duration = std::time::Duration::from_secs(5 * 60);
+/// How long after that `gameinfo.gi` stays clean: the game reads it in the first moments of its start.
+const VANILLA_HOLD: std::time::Duration = std::time::Duration::from_secs(20);
+
+/// Starts Deadlock once without mods and puts `gameinfo.gi` back when the game is up (or did not come up).
+/// `vanilla-ended` then says whether the game was seen.
+#[tauri::command]
+pub async fn launch_vanilla(app: AppHandle, state: State<'_, AppState>) -> Result<String, String> {
+    use crate::game::vanilla;
+    if game_running().await {
+        return Err("game_running".into());
+    }
+    let _guard = state.busy.lock().await;
     let g = game(&state)?;
+    let changed = vanilla::begin(&state.app_dir, &g.gameinfo)?;
+    let args = match start_game(&app, &state) {
+        Ok(a) => a,
+        Err(e) => {
+            vanilla::finish(&state.app_dir)?;
+            return Err(e);
+        }
+    };
+    if changed {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            let since = std::time::Instant::now();
+            let mut seen = false;
+            while !seen && since.elapsed() < VANILLA_WAIT {
+                tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+                seen = game_running().await;
+            }
+            if seen {
+                tokio::time::sleep(VANILLA_HOLD).await;
+            }
+            let state = app.state::<AppState>();
+            if !vanilla::active(&state.app_dir) {
+                return; // the ordinary Play was pressed meanwhile and has put the file back
+            }
+            let mut done = Err(String::new());
+            // the file can be held for a moment by the game or an antivirus
+            for _ in 0..10 {
+                {
+                    let _guard = state.busy.lock().await;
+                    done = vanilla::finish(&state.app_dir);
+                }
+                if done.is_ok() {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+            }
+            let _ = app.emit("vanilla-ended", serde_json::json!({ "started": seen, "restored": done.is_ok() }));
+        });
+    }
+    Ok(args)
+}
+
+fn start_game(app: &AppHandle, state: &AppState) -> Result<String, String> {
+    let g = game(state)?;
     if !g.root.exists() {
         return Err("game_not_found".into());
     }
-    let mut args = prefs::load(&prefs_path(&state)).launch_args().map_err(err)?;
+    let mut args = prefs::load(&prefs_path(state)).launch_args().map_err(err)?;
     // kills are read from the log, which the game writes only when asked
     if super::moments::load(&state.app_dir).on && !args.iter().any(|a| a == "-condebug") {
         args.push("-condebug".into());
@@ -91,6 +153,9 @@ pub fn run_checks(state: State<'_, AppState>) -> Result<Vec<Finding>, String> {
 /// The reason the switched-on mods would not load, or nothing. Quick: asked at start and before every launch.
 #[tauri::command(async)]
 pub fn mods_blocked(state: State<'_, AppState>) -> Result<Option<Finding>, String> {
+    if crate::game::vanilla::active(&state.app_dir) {
+        return Ok(None); // the mods are out on purpose and come back by themselves
+    }
     Ok(checks::mods_blocked(&game(&state)?))
 }
 

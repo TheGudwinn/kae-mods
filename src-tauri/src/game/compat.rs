@@ -150,15 +150,24 @@ impl<'a> GameModels<'a> {
     }
 }
 
+/// The game uses the copy of a model from the enabled mod with the lowest slot. When that copy needs no repair (or
+/// cannot be checked), a broken copy below it is never used, and repairing it would put it over the good one: such
+/// findings are dropped. Returns the models of the package that the winning mod still needs.
+fn drop_unused(by_model: &BTreeMap<String, Vec<String>>, found: &mut BTreeMap<(String, &'static str), Vec<String>>, covered: &BTreeSet<(String, String)>) -> BTreeSet<String> {
+    let winner = |model: &str| by_model.get(model).and_then(|m| m.iter().min_by_key(|f| slot(f)));
+    let broken: BTreeSet<String> = found.iter().filter(|((model, _), mods)| winner(model).is_some_and(|w| mods.contains(w))).map(|((model, _), _)| model.clone()).collect();
+    found.retain(|(model, _), _| broken.contains(model));
+    by_model.keys().filter(|m| winner(m).is_some_and(|w| covered.contains(&(m.to_string(), w.clone())))).cloned().collect()
+}
+
 pub fn scan(addons: &[ExistingAddon], package: Option<&Path>, game_pak: Option<&Path>) -> CompatReport {
     let mut rep = CompatReport::default();
     let game = game_pak.and_then(|p| GameModels::open(p).ok());
     // model path -> mods (in the order scanned) that contain it
     let mut by_model: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut found: BTreeMap<(String, &'static str), Vec<String>> = BTreeMap::new();
-    // (model, mod file) pairs whose current model is exactly what our package holds, and the package models some mod still needs
+    // (model, mod file) pairs whose current model is exactly what our package holds
     let mut covered: BTreeSet<(String, String)> = Default::default();
-    let mut supported: BTreeSet<String> = Default::default();
 
     // our own repairs. The package is a copy made from a mod at some point; the mod may have been updated, disabled or removed
     // since, and then the copy would still win over the real model in the game. So it counts only for a mod whose
@@ -213,7 +222,6 @@ pub fn scan(addons: &[ExistingAddon], package: Option<&Path>, game_pak: Option<&
                             if let Some(held) = pkg.get(&e.path) {
                                 if patch_model(&bytes, &g, &an).map(|b| &b == held).unwrap_or(false) {
                                     covered.insert((e.path.clone(), a.file_name.clone()));
-                                    supported.insert(e.path.clone());
                                 }
                             }
                         }
@@ -240,18 +248,11 @@ pub fn scan(addons: &[ExistingAddon], package: Option<&Path>, game_pak: Option<&
         }
     }
 
-    // The package replaces the model whatever mod would have won. A mod that loses to a repaired mod of the
-    // same model (higher slot) is covered as well: its copy is never used, and it need not be repaired.
-    let mut winning_slot: BTreeMap<&str, u32> = BTreeMap::new();
-    for (model, file) in &covered {
-        let e = winning_slot.entry(model.as_str()).or_insert(u32::MAX);
-        *e = (*e).min(slot(file));
-    }
+    let supported = drop_unused(&by_model, &mut found, &covered);
     let mut fixed: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for ((model, kind), mods) in found {
-        let (done, open): (Vec<String>, Vec<String>) = mods
-            .into_iter()
-            .partition(|m| covered.contains(&(model.clone(), m.clone())) || winning_slot.get(model.as_str()).is_some_and(|w| slot(m) > *w));
+        // the package holds the winner's model: the mods below it are covered as well, their copies are never used
+        let (done, open) = if supported.contains(&model) { (mods, vec![]) } else { (vec![], mods) };
         for m in done {
             fixed.entry(m).or_default().insert(model.clone());
         }
@@ -502,6 +503,23 @@ mod tests {
         assert!(!is_hero_model("models/heroes_staging/haze/lucy/lucy_select.vmdl_c"));
         assert!(!is_hero_model("models/props/chest.vmdl_c"));
         assert!(!is_hero_model("models/heroes_wip/wraith/wraith.vmat_c"));
+    }
+
+    #[test]
+    fn a_broken_copy_under_a_good_one_is_left_alone() {
+        const K: &str = "camera_interface_missing";
+        let (good, bad) = ("pak03_dir.vpk".to_string(), "pak07_dir.vpk".to_string());
+        let by_model = BTreeMap::from([("a".to_string(), vec![bad.clone(), good.clone()])]);
+        // the good mod wins: nothing to repair, and a package made from the broken one is out of place
+        let mut found = BTreeMap::from([(("a".to_string(), K), vec![bad.clone()])]);
+        let covered = BTreeSet::from([("a".to_string(), bad.clone())]);
+        assert!(drop_unused(&by_model, &mut found, &covered).is_empty());
+        assert!(found.is_empty());
+        // the broken mod wins: it is repaired, and its package is the right one
+        let by_model = BTreeMap::from([("a".to_string(), vec![bad.clone(), "pak09_dir.vpk".to_string()])]);
+        let mut found = BTreeMap::from([(("a".to_string(), K), vec![bad.clone()])]);
+        assert_eq!(drop_unused(&by_model, &mut found, &covered), BTreeSet::from(["a".to_string()]));
+        assert_eq!(found.len(), 1);
     }
 
     #[test]

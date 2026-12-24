@@ -293,6 +293,30 @@ pub fn ensure_path_before_addons(text: &str, rel: &str) -> PatchResult {
     with_pin(&out, PatchResult::Patched(out.clone()))
 }
 
+/// The text without the folders that managers add to SearchPaths. The game itself lists only `citadel` and `core`,
+/// so every `Game citadel/<folder>` line is somebody's mods. `AlreadyPresent` = there are none.
+pub fn without_mod_folders(text: &str) -> PatchResult {
+    let Some(blocks) = lex(text).and_then(|t| parse_blocks(&t)) else { return PatchResult::Unrecognized };
+    if !blocks.iter().any(|b| b.anchor.is_some()) {
+        return PatchResult::Unrecognized; // without its own `Game citadel` line the game would not start
+    }
+    let added: Vec<usize> = blocks
+        .iter()
+        .flat_map(|b| &b.games)
+        .filter(|(_, p)| p.replace('\\', "/").to_ascii_lowercase().strip_prefix("citadel/").is_some_and(|rest| !rest.trim_matches('/').is_empty()))
+        .map(|(l, _)| *l)
+        .collect();
+    if added.is_empty() {
+        return PatchResult::AlreadyPresent;
+    }
+    let lines: Vec<&str> = text.split_inclusive('\n').collect();
+    // a bracket on the same line belongs to the block: cutting the line would break the file
+    if added.iter().any(|l| lines.get(*l).is_none_or(|t| t.split("//").next().unwrap_or("").contains(['{', '}']))) {
+        return PatchResult::Unrecognized;
+    }
+    PatchResult::Patched(lines.iter().enumerate().filter(|(i, _)| !added.contains(i)).map(|(_, l)| *l).collect())
+}
+
 /// `ensure_path_before_addons`, and when the file has no `citadel/addons` line at all (a game update
 /// restores the stock file) the addons line is put back first, so mods load again as well.
 pub fn ensure_compat_path(text: &str, rel: &str) -> PatchResult {

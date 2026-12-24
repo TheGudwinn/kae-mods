@@ -315,6 +315,23 @@ pub fn plan_reorder(items: &[ReorderItem]) -> Result<Vec<(String, String)>, Inst
         .collect())
 }
 
+/// Ending of the temporary names a reorder goes through.
+const REORDER_TMP: &str = ".ddmm-reorder";
+
+/// (old, new) names (without `.disabled`) of the files a reorder batch moved, read from the journal, so every
+/// reorder can be told apart however many followed it.
+pub fn reorder_moves(entries: &[super::journal::Entry], batch: &str) -> Vec<(String, String)> {
+    let name = |p: &Path| p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let plain = |n: String| n.strip_suffix(super::pak_order::DISABLED_SUFFIX).map(str::to_string).unwrap_or(n);
+    let renames: Vec<(&PathBuf, &PathBuf)> = entries.iter().filter(|e| e.batch == batch).filter_map(|e| if let Op::Rename { from, to } = &e.op { Some((from, to)) } else { None }).collect();
+    // every file moves twice: to a temporary name, then to its place
+    renames
+        .iter()
+        .filter(|(_, tmp)| tmp.to_string_lossy().ends_with(REORDER_TMP))
+        .filter_map(|(from, tmp)| renames.iter().find(|(f, _)| f == tmp).map(|(_, to)| (plain(name(from)), plain(name(to)))))
+        .collect()
+}
+
 /// Renames addon files so the slots follow `items` (index 0 = highest priority = lowest slot).
 /// Two phases through temporary names so swaps cannot collide; every rename is journaled in one
 /// batch (`reorder-0-<ts>`) and everything is undone if any step fails. `None` = already in order.
@@ -340,7 +357,7 @@ pub fn reorder_files(ctx: &Ctx, items: &[ReorderItem]) -> Result<Option<String>,
             ensure_within(dir, &from)?;
             ensure_within(dir, &target)?;
             let mut tmp = from.clone().into_os_string();
-            tmp.push(".ddmm-reorder");
+            tmp.push(REORDER_TMP);
             let tmp = PathBuf::from(tmp);
             if tmp.exists() {
                 return Err(InstallError::AlreadyExists(tmp));

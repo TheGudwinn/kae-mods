@@ -186,6 +186,8 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
       return r({ changed: 1 });
     case "mods_blocked": // design preview of a game patch: open the page with ?patched
       return r(mockPatched ? { kind: "gameinfo_unpatched", severity: "error", items: [], fix: "patch_gameinfo" } : null);
+    case "launch_vanilla":
+      return r("");
     case "game_running":
       return r(false);
     case "verify_game_files":
@@ -418,6 +420,11 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
     case "pause_all_downloads":
     case "resume_all_downloads":
       return r(1);
+    case "mod_conflicts":
+      return r([
+        { winner: "ddmm3_pak01_dir.vpk", loser: "ddmm7_pak02_dir.vpk", count: 3, files: ["panorama/images/hud/abilities/icon_a_psd.vtex_c", "panorama/images/hud/abilities/icon_b_psd.vtex_c", "panorama/styles/hud.vcss_c"] },
+        { winner: "ddmm3_pak01_dir.vpk", loser: "pak05_dir.vpk", count: 1, files: ["panorama/layout/hud.vxml_c"] },
+      ].filter((c) => [c.winner, c.loser].every((n) => INSTALLED.find((m) => m.files[0].name === n)?.enabled ?? mockForeignState[n] ?? true)));
     case "library_stats":
       return r({ foreign: 3, disk_bytes: 12_434_153, conflicts: 1 });
     case "app_version":

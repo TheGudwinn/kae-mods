@@ -121,6 +121,66 @@ pub fn overlaps(new: &[VpkFile], existing: &[ExistingAddon]) -> Vec<Overlap> {
     out
 }
 
+/// Two addons the game loads that ship different versions of the same files. `winner` and `loser` are file names.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct ConflictPair {
+    pub winner: String,
+    pub loser: String,
+    /// How many files the winner takes over.
+    pub count: usize,
+    /// The first of them by name, at most `CONFLICT_SAMPLE`.
+    pub files: Vec<String>,
+}
+
+pub const CONFLICT_SAMPLE: usize = 200;
+
+/// Files not worth a warning: notes and pictures authors pack along, which the game does not read, and what the
+/// mod tools leave in every build (placeholder textures, the image compiler's own list).
+fn is_leftover(path: &str) -> bool {
+    let p = path.to_ascii_lowercase();
+    p.starts_with("materials/default/default_")
+        || p == "panorama/image_compiler.vdata_c"
+        || matches!(p.rsplit('.').next().unwrap_or(""), "txt" | "md" | "url" | "png" | "jpg" | "jpeg")
+}
+
+/// Which addon overrides which. The game takes a file from the lowest slot that has it, so for every path the
+/// lowest slot wins over each addon with a different copy. Identical copies, switched-off addons, unreadable
+/// ones and files without a slot are left out.
+pub fn conflict_pairs(addons: &[ExistingAddon]) -> Vec<ConflictPair> {
+    use crate::install::pak_order::slot_of;
+    let mut loaded: Vec<(u8, &str, &Vec<VpkFile>)> = addons
+        .iter()
+        .filter(|a| !a.disabled)
+        .filter_map(|a| Some((slot_of(&a.file_name)?, a.file_name.as_str(), a.entries.as_ref().ok()?)))
+        .collect();
+    loaded.sort_by_key(|(slot, name, _)| (*slot, *name));
+    let mut first: HashMap<&str, (usize, u32)> = HashMap::new();
+    let mut pairs: std::collections::BTreeMap<(usize, usize), Vec<&str>> = Default::default();
+    for (i, (_, _, files)) in loaded.iter().enumerate() {
+        for f in files.iter().filter(|f| !is_leftover(&f.path)) {
+            match first.get(f.path.as_str()) {
+                None => {
+                    first.insert(&f.path, (i, f.crc));
+                }
+                Some(&(w, crc)) if w != i && crc != f.crc => pairs.entry((w, i)).or_default().push(&f.path),
+                Some(_) => {}
+            }
+        }
+    }
+    pairs
+        .into_iter()
+        .map(|((w, l), mut files)| {
+            files.sort_unstable();
+            ConflictPair {
+                winner: loaded[w].1.to_string(),
+                loser: loaded[l].1.to_string(),
+                count: files.len(),
+                files: files.into_iter().take(CONFLICT_SAMPLE).map(str::to_string).collect(),
+            }
+        })
+        .collect()
+}
+
 /// Files provided by two or more addons the game loads whose contents differ (same path, different CRC).
 /// Identical copies are harmless and disabled addons do not count. Unreadable addons are skipped.
 pub fn real_conflicts(addons: &[ExistingAddon]) -> usize {
@@ -133,4 +193,69 @@ pub fn real_conflicts(addons: &[ExistingAddon]) -> usize {
         .filter_map(|(i, a)| a.entries.as_ref().ok().map(|e| ModFiles { mod_id: i as i64, files: e.iter().map(|f| (f.path.clone(), f.crc)).collect() }))
         .collect();
     find_conflicts(&mods).iter().filter(|c| !c.identical).count()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn addon(name: &str, disabled: bool, files: &[(&str, u32)]) -> ExistingAddon {
+        ExistingAddon {
+            file_name: name.into(),
+            path: PathBuf::from(name),
+            ours: true,
+            disabled,
+            size: 0,
+            installed_at: None,
+            entries: Ok(files.iter().map(|(p, crc)| VpkFile { path: p.to_string(), crc: *crc, size: 0 }).collect()),
+        }
+    }
+
+    #[test]
+    fn the_lowest_slot_wins_every_shared_file() {
+        // given out of order on purpose: the slot decides, not the place in the list
+        let all = [
+            addon("pak07_dir.vpk", false, &[("a", 3), ("b", 1), ("readme.txt", 7), ("materials/default/default_ao_tga_1.vtex_c", 1)]),
+            addon("pak02_dir.vpk", false, &[("a", 1), ("b", 1), ("readme.txt", 8), ("materials/default/default_ao_tga_1.vtex_c", 2)]),
+            addon("pak05_dir.vpk", false, &[("a", 2), ("c", 1)]),
+            addon("pak01_dir.vpk.disabled", true, &[("a", 9), ("c", 9)]),
+        ];
+        let p = conflict_pairs(&all);
+        let short: Vec<_> = p.iter().map(|x| (x.winner.as_str(), x.loser.as_str(), x.count, x.files.join(","))).collect();
+        assert_eq!(short, [("pak02_dir.vpk", "pak05_dir.vpk", 1, "a".to_string()), ("pak02_dir.vpk", "pak07_dir.vpk", 1, "a".to_string())]);
+    }
+
+    #[test]
+    fn an_unreadable_addon_is_skipped_and_long_lists_are_cut() {
+        let many: Vec<(String, u32)> = (0..300).map(|i| (format!("f{i:03}"), 1)).collect();
+        let a: Vec<(&str, u32)> = many.iter().map(|(p, _)| (p.as_str(), 1)).collect();
+        let b: Vec<(&str, u32)> = many.iter().map(|(p, _)| (p.as_str(), 2)).collect();
+        let mut broken = addon("pak01_dir.vpk", false, &[]);
+        broken.entries = Err("bad".into());
+        let p = conflict_pairs(&[broken, addon("pak03_dir.vpk", false, &a), addon("pak04_dir.vpk", false, &b)]);
+        assert_eq!((p.len(), p[0].count, p[0].files.len()), (1, 300, CONFLICT_SAMPLE));
+    }
+
+    /// Reads a real addons folder and the `gameinfo.gi` two levels up; changes nothing.
+    /// DEADLOCK_ADDONS=<path> cargo test --lib real_addons_conflicts -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn real_addons_conflicts() {
+        let dir = PathBuf::from(std::env::var("DEADLOCK_ADDONS").unwrap());
+        let all = scan_addons(&dir).unwrap();
+        let at = std::time::Instant::now();
+        let p = conflict_pairs(&all);
+        println!("{} addons, {} pairs, {:?}", all.len(), p.len(), at.elapsed());
+        for x in &p {
+            println!("{} > {}: {} e.g. {:?}", x.winner, x.loser, x.count, &x.files[..x.files.len().min(3)]);
+        }
+        let text = std::fs::read_to_string(dir.parent().unwrap().join("gameinfo.gi")).unwrap();
+        let crate::install::gameinfo::PatchResult::Patched(clean) = crate::install::gameinfo::without_mod_folders(&text) else { panic!("nothing to take out") };
+        for l in text.lines().filter(|l| !clean.contains(*l)) {
+            println!("out: {}", l.trim());
+        }
+        for l in clean.lines().filter(|l| l.trim_start().starts_with("Game") || l.trim_start().starts_with("Mod") || l.trim_start().starts_with("Write")) {
+            println!("left: {}", l.trim());
+        }
+    }
 }

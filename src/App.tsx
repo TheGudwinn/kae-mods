@@ -32,6 +32,8 @@ import {
   type UpdateReport,
 } from "./lib/api";
 import { skipUpdate, withoutSkipped } from "./lib/skipped";
+import MoreMenu from "./components/MoreMenu";
+import { usePins, withoutPinned } from "./lib/pins";
 import { formatBytes, humanizeError, isInstallable } from "./lib/format";
 import { camStateOf, isFixable, useCompat } from "./lib/compat";
 import { baseName, isModFile, isPicture, useFileDrop } from "./lib/drop";
@@ -197,7 +199,9 @@ export default function App() {
   const [historyKey, setHistoryKey] = useState(0);
   const prevStates = useRef<Map<number, string>>(new Map());
   const compat = useCompat();
-  const [modReport, setModReport] = useState<UpdateReport | null>(null);
+  const [fullReport, setModReport] = useState<UpdateReport | null>(null);
+  const pins = usePins();
+  const modReport = useMemo(() => fullReport && withoutPinned(fullReport, pins), [fullReport, pins]);
   const [checkingMods, setCheckingMods] = useState(false);
   const autoChecked = useRef(false);
   const [updatePct, setUpdatePct] = useState<number | null>(null);
@@ -1024,6 +1028,26 @@ export default function App() {
     if (on.length + off.length > 0) await refresh();
     return failed;
   };
+  /** One start with every mod out; the launcher puts them back once the game is up. */
+  const launchVanilla = async () => {
+    setLaunching(true);
+    try {
+      await call<string>("launch_vanilla");
+      setLaunched(true);
+      setActivity({ kind: "ok", text: t("game.vanillaStarted"), sub: t("game.vanillaSub") });
+    } catch (e) {
+      setActivity({ kind: "error", text: humanizeError(t, e) });
+    } finally {
+      setTimeout(() => setLaunching(false), 4000);
+    }
+  };
+  useEffect(() => {
+    if (!isTauri) return;
+    const off = listen<{ started: boolean; restored: boolean }>("vanilla-ended", ({ payload: p }) =>
+      setActivity(p.restored ? { kind: "ok", text: t(p.started ? "game.vanillaBack" : "game.vanillaNoStart"), quiet: p.started } : { kind: "error", text: t("game.vanillaFailed") }),
+    );
+    return () => void off.then((f) => f());
+  }, [t]);
   const launchGame = async (anyway = false) => {
     const problem = anyway ? null : await checkBlocked();
     if (problem) {
@@ -1387,6 +1411,11 @@ export default function App() {
                     {!game ? t("game.notFound") : running ? t("game.running") : launching ? t("game.starting") : t("game.play")}
                     {pending && !running && game && <span className="play-dot" role="status" aria-label={t("game.pending")} />}
                   </button>
+                )}
+                {!filesMissing && game && (
+                  <MoreMenu label={t("game.moreStarts")} className="btn-icon play-more" disabled={launching || running} items={[{ label: t("game.playVanilla"), onClick: () => void launchVanilla() }]}>
+                    <Icon name="more" size={16} />
+                  </MoreMenu>
                 )}
               </div>
             )}

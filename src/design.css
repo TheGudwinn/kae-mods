@@ -4049,3 +4049,12 @@ input.range.range:not(:disabled)::-webkit-slider-thumb:hover { transform: scale(
 input.range.range:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 input.range.range:disabled { opacity: 0.4; cursor: default; }
 @media (prefers-reduced-motion: reduce) { input.range.range::-webkit-slider-thumb { transition: none; } }
+
+/* conflicts of a mod */
+.clash { max-height: min(720px, calc(100vh - 80px)); overflow: auto; }
+.clash-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.clash-list > li { display: grid; gap: 10px; padding: 16px 18px; border-radius: 22px; background: var(--ink-0); }
+.clash-list summary { cursor: pointer; color: var(--muted); }
+.clash-list summary:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; border-radius: 6px; }
+.clash-list .paths { margin: 8px 0 0; list-style: none; }
+.clash-list .row { flex-wrap: wrap; }

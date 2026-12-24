@@ -195,9 +195,25 @@ fn foreign_slot(name: &str) -> Option<u8> {
     digits.parse().ok()
 }
 
-/// Load slots used by files in the addons folder.
-fn used_slots(dir: &std::path::Path) -> Result<Vec<u8>, String> {
-    Ok(crate::library::scan::scan_addons(dir).map_err(err)?.iter().filter_map(|a| slot_of(&a.file_name).or_else(|| foreign_slot(&a.file_name))).collect())
+/// Where to try to put the new files of a mod, best first: its old place, after every used slot, the longest free
+/// gap (if they do not fit there, they fit nowhere). How many files there are is only known once it is unpacked.
+fn places(first: Option<u8>, used: &[u8]) -> Vec<u8> {
+    let max = crate::install::pak_order::MAX_SLOTS as u8;
+    let run = |s: u8| (s..=max).take_while(|n| !used.contains(n)).count();
+    let after = used.iter().copied().max().unwrap_or(0).saturating_add(1);
+    let gap = (1..=max).rev().filter(|s| run(*s) > 0).max_by_key(|s| run(*s));
+    let mut out: Vec<u8> = Vec::new();
+    for s in first.into_iter().chain((after <= max).then_some(after)).chain(gap) {
+        if !out.contains(&s) {
+            out.push(s);
+        }
+    }
+    out
+}
+
+/// Load slots used by files in the addons folder, those of `leaving` aside.
+fn used_slots(dir: &std::path::Path, leaving: &[String]) -> Result<Vec<u8>, String> {
+    Ok(crate::library::scan::scan_addons(dir).map_err(err)?.iter().filter(|a| !leaving.contains(&a.file_name)).filter_map(|a| slot_of(&a.file_name).or_else(|| foreign_slot(&a.file_name))).collect())
 }
 
 /// Updates a mod that another manager installed, without leaving the app: downloads the chosen file,
@@ -262,23 +278,19 @@ async fn update_foreign_impl(app: AppHandle, state: &AppState, remote_id: String
 
     let name = details.summary.name.clone();
     let db_id = store::insert_mod(&db.pool, source.id(), &remote_id, &name, details.summary.version.as_deref()).await.map_err(err)?;
-    // The new files take the old files' place; when that slot is used by another mod they go after every used slot.
-    let used = used_slots(&game.addons_dir)?;
-    let first = old_slots.first().copied().filter(|s| !used.contains(s) || old_slots.contains(s));
-    let fallback = used.iter().copied().max().map(|m| m.saturating_add(1)).unwrap_or(1);
+    // The new files take the old files' place; when they do not fit there, another free one.
+    let tries = places(old_slots.first().copied(), &used_slots(&game.addons_dir, &old_names)?);
 
     let (g, archive, names, d1) = (game.clone(), dest.clone(), old_names.clone(), dirs(&state));
     let outcome = tokio::task::spawn_blocking(move || {
         let journal = Journal::open(&d1.journal);
         let ctx = Ctx { game: &g, staging: &d1.staging, backups: &d1.backups, journal: &journal, limits: Limits::default() };
-        let mut tries: Vec<u8> = first.into_iter().collect();
-        tries.push(fallback);
         let mut last_err = None;
         for slot in tries {
             match update_files(&ctx, &archive, db_id, &names, slot) {
                 Ok(o) => return Ok((o, slot)),
                 // a failed attempt puts the old files back; try the next place
-                Err(e @ crate::install::error::InstallError::AlreadyExists(_)) => last_err = Some(e),
+                Err(e @ (crate::install::error::InstallError::AlreadyExists(_) | crate::install::error::InstallError::TooManySlots(_))) => last_err = Some(e),
                 Err(e) => return Err(e),
             }
         }
@@ -293,6 +305,7 @@ async fn update_foreign_impl(app: AppHandle, state: &AppState, remote_id: String
             let _ = std::fs::remove_file(&dest);
             return Err(match e {
                 crate::install::error::InstallError::AlreadyExists(_) => "update_slot_conflict".to_string(),
+                crate::install::error::InstallError::TooManySlots(_) => "no_free_slots".to_string(),
                 crate::install::error::InstallError::AlreadyInstalled(n) => format!("duplicate:{n}"),
                 other => other.to_string(),
             });
@@ -357,4 +370,19 @@ pub(super) async fn restore_after_undo(state: &AppState, mod_id: i64, batch: &st
         return store::delete_mod(&db.pool, mod_id).await.map_err(err);
     }
     store::replace_files(&db.pool, mod_id, &rows).await.map_err(err)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::places;
+
+    #[test]
+    fn new_files_find_a_free_place_even_when_the_last_slot_is_taken() {
+        assert_eq!(places(Some(5), &[1, 2, 9]), [5, 10], "its own place first");
+        // 99 is taken: there is nothing after it, but 40..=42 are free
+        let used: Vec<u8> = (1..=99).filter(|n| !(40..=42).contains(n) && *n != 7).collect();
+        assert_eq!(places(Some(7), &used), [7, 40]);
+        assert_eq!(places(None, &(1..=99).collect::<Vec<u8>>()), Vec::<u8>::new());
+        assert_eq!(places(None, &[]), [1]);
+    }
 }

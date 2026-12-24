@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { call, type AddonContent, type Content, type InstalledMod, type LastAction, type Mod, type ModUpdate, type UpdateReport } from "../../lib/api";
+import { call, type AddonContent, type ConflictPair, type Content, type InstalledMod, type LastAction, type Mod, type ModUpdate, type UpdateReport } from "../../lib/api";
 import { groupState, groupTitle, newerOnCatalog, type ForeignGroup, type GroupState } from "../../lib/foreign";
 import { smallThumb, type CachedMod } from "../../lib/modcache";
 import { contentForFiles, mainKinds } from "../../lib/content";
@@ -16,9 +16,11 @@ import EmptyState from "../../components/EmptyState";
 import Leave from "../../components/Leave";
 import { modOf, pageOf } from "../../lib/openmod";
 import PositionDialog from "./PositionDialog";
+import ConflictDialog, { type ConflictWith } from "./ConflictDialog";
 import { useRowDrag } from "./useRowDrag";
 import { openExternal } from "../../lib/open";
 import { Tags } from "./ContentView";
+import { foreignPin, ownPin, setPinned, usePins } from "../../lib/pins";
 import { useHeroPortraits } from "../../lib/portraits";
 import { realHeroes } from "../../lib/heroes";
 
@@ -89,7 +91,7 @@ type Item = {
   order: number;
 };
 
-type Status = "all" | "on" | "off" | "updates";
+type Status = "all" | "on" | "off" | "updates" | "conflicts";
 type Sort = "load" | "name" | "size" | "state";
 
 /** Catalog thumbnail at the size the catalog gives (a tile is wider than the 100 px preview). Defined here, not inside the page, so tiles keep their image when the list re-renders. */
@@ -142,6 +144,20 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
   useEffect(() => {
     if (gameFound && mods && filesKey) void scanCompat();
   }, [gameFound, mods, filesKey, scanCompat]);
+  // read again whenever the list is: switching, moving and installing all change who wins
+  const [pairs, setPairs] = useState<ConflictPair[]>([]);
+  useEffect(() => {
+    if (!gameFound || !mods) return;
+    let live = true;
+    call<ConflictPair[]>("mod_conflicts")
+      .then((p) => live && setPairs(p))
+      .catch(() => live && setPairs([]));
+    return () => {
+      live = false;
+    };
+  }, [gameFound, mods, groups]);
+  const pins = usePins();
+  const [clashOf, setClashOf] = useState<string | null>(null);
   const updateFor = (id: number): ModUpdate | undefined => report?.updates.find((u) => u.mod_id === id);
 
   const items: Item[] = useMemo(() => {
@@ -191,7 +207,35 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
     });
     return list;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- updateFor only reads `report`
-  }, [own, groups, known, contents, report, compat.report, t]);
+  }, [own, groups, known, contents, report, compat.report, pins, t]);
+
+  /** Conflicts by row. Files of one mod that overlap each other are its own business. */
+  const clashes = useMemo(() => {
+    const rowOf = new Map<string, Item>();
+    for (const i of items) for (const f of i.own?.files ?? i.group?.files ?? []) rowOf.set(f.name.replace(/\.disabled$/, ""), i);
+    const out = new Map<string, ConflictWith[]>();
+    const add = (it: Item, other: Item, wins: boolean, p: ConflictPair) => {
+      const list = out.get(it.key) ?? [];
+      const same = list.find((c) => c.key === other.key && c.wins === wins);
+      if (same) {
+        same.count += p.count;
+        same.files = [...new Set([...same.files, ...p.files])];
+      } else list.push({ key: other.key, title: other.title, wins, count: p.count, files: p.files });
+      out.set(it.key, list);
+    };
+    for (const p of pairs) {
+      const w = rowOf.get(p.winner);
+      const l = rowOf.get(p.loser);
+      if (!w || !l || w === l) continue;
+      add(w, l, true, p);
+      add(l, w, false, p);
+    }
+    return out;
+  }, [items, pairs]);
+  // the last conflict was settled while its filter was on: show the whole list again
+  useEffect(() => {
+    if (clashes.size === 0) setStatus((s) => (s === "conflicts" ? "all" : s));
+  }, [clashes]);
 
   const heroes = useMemo(() => [...new Set(items.map((i) => i.hero).filter((h): h is string => !!h))].sort((a, b) => a.localeCompare(b)), [items]);
   const kinds = useMemo(() => [...new Set(items.flatMap((i) => i.kinds))].sort(), [items]);
@@ -205,7 +249,7 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
     const out = items.filter(
       (i) =>
         (!q || hay(i).includes(q)) &&
-        (status === "all" || (status === "updates" ? !!i.update || !!i.newer : status === "on" ? i.state !== "off" : i.state === "off")) &&
+        (status === "all" || (status === "conflicts" ? clashes.has(i.key) : status === "updates" ? !!i.update || !!i.newer : status === "on" ? i.state !== "off" : i.state === "off")) &&
         (!kind || i.kinds.includes(kind)) &&
         (!hero || i.hero === hero),
     );
@@ -217,7 +261,7 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
     else if (sort === "state") out.sort((a, b) => Number(b.state !== "off") - Number(a.state !== "off") || byName(a, b));
     else out.sort((a, b) => a.order - b.order);
     return out;
-  }, [items, q, status, kind, hero, sort, t]);
+  }, [items, q, status, kind, hero, sort, clashes, t]);
 
   const filtered = !!q || status !== "all" || !!kind || !!hero;
   const total = items.length;
@@ -270,6 +314,7 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
     byHand.current = true;
     move(Number(key.slice(4)), to);
   });
+  const clash = clashOf ? items.find((i) => i.key === clashOf && clashes.has(i.key)) : undefined;
   const renderRow = (it: Item) => {
     const m = it.own;
     const g = it.group;
@@ -278,6 +323,10 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
     const open = page ? () => onOpen(modOf(page, it.title, m?.version ?? null, known[page])) : null;
     const pic = it.thumb ? <Thumb url={it.thumb} /> : <span className="no-pic" aria-hidden>KAE<br />MODS</span>;
     const locked = busy || gameRunning;
+    // only a mod with a page can get updates
+    const pin = m ? (m.remote_id ? ownPin(m.id) : null) : g?.id ? foreignPin(g.id) : null;
+    const pinned = !!pin && pins.has(pin);
+    const pinItem = pin ? [{ label: t(pinned ? "library.unpin" : "library.pin"), onClick: () => setPinned(pin, !pinned) }] : [];
     const file = it.error ? (m?.files[0]?.name ?? g?.files.find((f) => f.error)?.name) : undefined;
     return (
       <li key={it.key} data-flip={it.key} data-own={m ? "" : undefined} className={`rack-row ${dragging === it.key ? "rack-drag" : ""} ${it.state === "off" ? "rack-off" : ""} ${picked.has(it.key) ? "rack-picked" : ""}`}>
@@ -344,6 +393,12 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
                 <Icon name="external" size={12} />
               </button>
             )}
+            {pinned && <span className="flag" title={t("library.pinnedHint")}>{t("library.pinned")}</span>}
+            {clashes.has(it.key) && (
+              <button className="flag flag-link flag-clash" onClick={() => setClashOf(it.key)}>
+                {t(clashes.get(it.key)!.some((c) => !c.wins) ? "conflict.flagLoses" : "conflict.flagWins")}
+              </button>
+            )}
             {it.cam && <span className={`flag flag-cam-${it.cam.state}`}>{t(`library.cam_${it.cam.state}`)}</span>}
           </div>
         </div>
@@ -372,9 +427,15 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
                       { label: t("library.place"), disabled: gameRunning, onClick: () => setPlacing(m.id) },
                     ]
                   : []),
+                ...pinItem,
                 { label: t("library.remove"), danger: true, onClick: () => onRemove(m.id) },
               ]}
             >
+              <Icon name="more" size={16} />
+            </MoreMenu>
+          )}
+          {g && pinItem.length > 0 && (
+            <MoreMenu label={`${t("library.more")}: ${it.title}`} className="btn-icon" disabled={busy} items={pinItem}>
               <Icon name="more" size={16} />
             </MoreMenu>
           )}
@@ -457,7 +518,7 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
           </div>
           <div className="lib-filters" role="group" aria-label={t("library.filters")}>
             <div className="seg" role="radiogroup" aria-label={t("library.status")}>
-              {(["all", "on", "off", "updates"] as Status[]).map((s) => (
+              {(["all", "on", "off", "updates", ...(clashes.size > 0 ? ["conflicts"] : [])] as Status[]).map((s) => (
                 <button key={s} type="button" role="radio" aria-checked={status === s} className={`seg-btn ${status === s ? "seg-on" : ""}`} onClick={() => setStatus(s)}>
                   {t(`library.status_${s}`)}
                 </button>
@@ -513,6 +574,28 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
           </div>
         </div>
       )}
+      <Leave top>
+        {clash && (
+          <ConflictDialog
+            name={clash.title}
+            list={clashes.get(clash.key)!}
+            locked={busy || gameRunning}
+            lockedText={gameRunning ? t("library.runningTitle") : undefined}
+            canPlace={(other) => !!clash.own && !!items.find((i) => i.key === other)?.own}
+            onPrefer={(w, l) => {
+              const winner = items.find((i) => i.key === (w ?? clash.key))?.own;
+              const loser = items.find((i) => i.key === (l ?? clash.key));
+              if (winner && loser?.own) move(winner.id, loser.order);
+            }}
+            onDisable={(key) => {
+              const it = items.find((i) => i.key === (key ?? clash.key));
+              if (it?.own) onToggle(it.own.id, false);
+              else if (it?.group) onToggleForeign(it.group, false);
+            }}
+            onClose={() => setClashOf(null)}
+          />
+        )}
+      </Leave>
       <Leave top>
         {placing !== null && own.some((m) => m.id === placing) && (
           <PositionDialog name={own.find((m) => m.id === placing)!.name} now={own.findIndex((m) => m.id === placing) + 1} count={own.length} onClose={() => setPlacing(null)} onMove={(n) => move(placing, n - 1)} />

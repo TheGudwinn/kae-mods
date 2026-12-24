@@ -131,12 +131,14 @@ pub fn parse_state(raw: &str) -> Result<DmmData, String> {
 pub struct Files {
     current: Vec<String>,
     disabled: Vec<String>,
+    /// Switched on in another folder (`addons2`, ...), which is not taken over.
+    elsewhere: bool,
 }
 
 /// Mod id -> its files, from DMM's own manifest. Missing or unreadable: nothing.
 pub fn read_manifest(addons: &Path) -> HashMap<String, Files> {
     let Some(v) = std::fs::read_to_string(addons.join(MANIFEST)).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) else { return HashMap::new() };
-    v["mods"].as_object().into_iter().flatten().map(|(id, m)| (id.clone(), Files { current: names(&m["currentVpks"]), disabled: names(&m["disabledVpks"]) })).collect()
+    v["mods"].as_object().into_iter().flatten().map(|(id, m)| (id.clone(), Files { current: names(&m["currentVpks"]), disabled: names(&m["disabledVpks"]), elsewhere: m["shard"].as_u64().unwrap_or(1) != 1 })).collect()
 }
 
 pub fn source_of(id: &str) -> &'static str {
@@ -152,6 +154,8 @@ pub enum Fate {
     Off,
     /// Already in this app's library.
     Already,
+    /// Switched on in one of DMM's extra folders (`addons2`, ...), which this app does not manage.
+    OtherFolder,
     /// DMM lists it, but its files are not in the game folder.
     NoFiles,
     /// Several versions of the mod are there and nothing tells which one was chosen.
@@ -189,6 +193,12 @@ pub fn plan(data: &DmmData, manifest: &HashMap<String, Files>, existing: &HashSe
             continue;
         }
         let known = manifest.get(&m.id);
+        // its names say nothing about the files of this folder
+        if known.is_some_and(|k| k.elsewhere && !k.current.is_empty()) {
+            p.fate = Fate::OtherFolder;
+            out.push(p);
+            continue;
+        }
         let free = |f: &String| existing.contains(f) && !ours(f) && !claimed.contains(f);
 
         let on = known.map(|k| &k.current).filter(|v| !v.is_empty()).unwrap_or(&m.vpks);
@@ -327,7 +337,7 @@ mod tests {
     fn plans_every_kind() {
         let d = parse_state(&state()).unwrap();
         let mut manifest = HashMap::new();
-        manifest.insert("20".to_string(), Files { current: vec![], disabled: vec!["20_pak01_dir.vpk".into(), "20_pak09_dir.vpk".into()] });
+        manifest.insert("20".to_string(), Files { current: vec![], disabled: vec!["20_pak01_dir.vpk".into(), "20_pak09_dir.vpk".into()], elsewhere: false });
         // 20_pak09 is taken, 20_extra is not in the manifest and must stay out
         let ex = set(&["pak01_dir.vpk", "20_pak01_dir.vpk", "20_pak09_dir.vpk", "20_extra.vpk", "pak09_dir.vpk.disabled", "30_a.vpk", "30_b.vpk", "40_x.vpk", "40_y.vpk", "local-ab_my skin.vpk"]);
         let ours = |n: &str| n.starts_with("pak09");
@@ -348,12 +358,23 @@ mod tests {
     }
 
     #[test]
+    fn a_mod_of_another_folder_does_not_claim_a_file_here() {
+        let tmp = tempfile::tempdir().unwrap();
+        // mod 10 is in addons2; pak01 of this folder is mod 20's
+        std::fs::write(tmp.path().join(MANIFEST), r#"{"version":2,"mods":{"10":{"shard":2,"currentVpks":["pak01_dir.vpk"]},"20":{"shard":1,"currentVpks":["pak01_dir.vpk"]}}}"#).unwrap();
+        let p = plan(&parse_state(&state()).unwrap(), &read_manifest(tmp.path()), &set(&["pak01_dir.vpk"]), &|_| false, &HashSet::new(), &|_| true);
+        let by = |id: &str| p.iter().find(|x| x.id == id).unwrap();
+        assert_eq!((by("10").fate, by("10").files.len()), (Fate::OtherFolder, 0));
+        assert_eq!((by("20").fate, by("20").files[0].0.as_str()), (Fate::On, "pak01_dir.vpk"));
+    }
+
+    #[test]
     fn a_full_folder_leaves_the_mod_alone() {
         let d = parse_state(&state()).unwrap();
         let mut ex: HashSet<String> = (1..=98).map(|n| format!("pak{n:02}_dir.vpk")).collect();
         ex.extend(set(&["20_pak01_dir.vpk", "20_pak09_dir.vpk", "local-ab_s.vpk"]));
         let mut manifest = HashMap::new();
-        manifest.insert("20".to_string(), Files { current: vec![], disabled: vec!["20_pak01_dir.vpk".into(), "20_pak09_dir.vpk".into()] });
+        manifest.insert("20".to_string(), Files { current: vec![], disabled: vec!["20_pak01_dir.vpk".into(), "20_pak09_dir.vpk".into()], elsewhere: false });
         let p = plan(&d, &manifest, &ex, &|_| false, &HashSet::new(), &|_| true);
         assert_eq!(p.iter().find(|x| x.id == "20").unwrap().fate, Fate::NoSlot, "needs two slots, one is left");
         assert_eq!(p.iter().find(|x| x.id == "local-ab").unwrap().files[0].1, "pak99_dir.vpk", "the slot it did not get is still free");
