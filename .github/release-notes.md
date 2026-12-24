@@ -1,6 +1,7 @@
 Полная редакция: Deadlock и Minecraft.
 
 - Каталог звуков: разделы, поиск и прослушивание до установки.
+- Звуки в сборках: публикуются на kaemods.cc и ставятся вместе с модами.
 - Файлы модов можно перетащить в окно лаунчера, сразу несколько.
 - Импорт из Deadlock Mod Manager: моды, сборки, избранное и прицел.
 - Редактор прицела: 18 готовых вариантов, свои настройки и обмен кодом.
@@ -24,6 +25,7 @@ English
 The full edition: Deadlock and Minecraft.
 
 - Sound catalog: sections, search and a preview before installing.
+- Sounds in builds: published on kaemods.cc and installed together with the mods.
 - Mod files can be dropped on the launcher window, several at once.
 - Import from Deadlock Mod Manager: mods, builds, favourites and the crosshair.
 - Crosshair editor: 18 ready-made ones, your own settings and codes to share.

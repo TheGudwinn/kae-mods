@@ -4,11 +4,12 @@ import { useTranslation } from "react-i18next";
 import { call, type Profile } from "../../lib/api";
 import { catName } from "../../lib/format";
 import { openExternal } from "../../lib/open";
-import { isSound } from "../../lib/openmod";
+import { isSound, pageOf } from "../../lib/openmod";
 import Select from "../../components/Select";
 import { forgetPublished, rememberPublished } from "./published";
 import { useSiteAccount } from "../account/account";
 import Confirm from "../../components/Confirm";
+import CatIcon from "../../components/CatIcon";
 import Icon from "../../components/Icons";
 import HeroIcon from "../../components/HeroIcon";
 import { useHeroPortraits } from "../../lib/portraits";
@@ -183,9 +184,7 @@ export default function Community({ builds, request, onRequestDone, onInstalled 
   const publish = () =>
     run(async () => {
       const f = form!;
-      const all = f.build ? await call<PackMod[]>("pack_draft", { profileId: Number(f.build) }) : open!.mods;
-      // the site's catalog holds mods only, one sound would make it refuse the whole build
-      const mods = all.filter((m) => !isSound(m.id));
+      const mods = f.build ? await call<PackMod[]>("pack_draft", { profileId: Number(f.build) }) : open!.mods;
       if (mods.length === 0) {
         setNote({ bad: true, text: t("community.emptyBuild") });
         return;
@@ -197,7 +196,7 @@ export default function Community({ builds, request, onRequestDone, onInstalled 
       setVersion((v) => v + 1);
       setPage(1);
       setOpen(await api<Detail>(`${made.id}/`));
-      setNote({ text: [t("community.published"), mods.length < all.length ? t("community.soundsLeft", { count: all.length - mods.length }) : ""].join(" ").trim() });
+      setNote({ text: t("community.published") });
     });
 
   const portrait = useHeroPortraits();
@@ -326,8 +325,8 @@ export default function Community({ builds, request, onRequestDone, onInstalled 
           <ul className="cm-mods">
             {open.mods.map((m) => (
               <li key={m.id}>
-                <button onClick={() => void openExternal(`https://gamebanana.com/mods/${m.id}`)}>
-                  {m.thumbnail ? <img src={m.thumbnail} alt="" loading="lazy" /> : <span className="cm-ph">{m.name.slice(0, 1)}</span>}
+                <button onClick={() => void openExternal(pageOf(m.id))}>
+                  {m.thumbnail ? <img src={m.thumbnail} alt="" loading="lazy" /> : <span className="cm-ph">{isSound(m.id) ? <CatIcon name="Sounds" /> : m.name.slice(0, 1)}</span>}
                   <b>{m.name}</b>
                   <small>{m.hero ?? (m.category && catName(t, m.category))}</small>
                 </button>

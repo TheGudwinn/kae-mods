@@ -85,7 +85,7 @@ export default function LinkInstall({ onInstalled, onFile }: { onInstalled: () =
     setBusy(false);
   };
 
-  const title = t(!request.fileId ? "link.title" : isSound(request.ids[0]) ? "link.titleSound" : "link.titleFile");
+  const title = t(!request.fileId ? (request.ids.every(isSound) ? "link.titleSounds" : "link.title") : isSound(request.ids[0]) ? "link.titleSound" : "link.titleFile");
   return (
     <Leave>
       <div className="scrim scrim-top" />

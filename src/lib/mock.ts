@@ -155,9 +155,10 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
       return r([1, 2, 3].map((i) => ({ account_id: 453454900 + i, personaname: `${args?.query}${i > 1 ? ` ${i}` : ""}` })));
     case "pack_api": {
       const author = { id: 1, name: "Player", avatar: null };
-      const pack = { id: "p1", title: "Чистый HUD и скины", author, cover: null, heroes: ["Haze", "Bebop", "Mina"], modCount: 3, likes: 41, installs: 230, comments: 1 };
+      const pack = { id: "p1", title: "Чистый HUD и скины", author, cover: null, heroes: ["Haze", "Bebop", "Mina"], modCount: 4, likes: 41, installs: 230, comments: 1 };
       if (!String(args?.path).startsWith("/api/packs/p1")) return r({ items: [pack], heroes: pack.heroes, hasMore: false });
-      const mods = ["Enhanced QuickBuy", "Old Ability Icons Restored", "Cynthia as Silver HUD"].map((name, i) => ({ id: String(i + 1), fileId: null, name, version: "1.0", hero: null, category: "HUD", thumbnail: null }));
+      const mods = ["Enhanced QuickBuy", "Old Ability Icons Restored", "Cynthia as Silver HUD"].map((name, i) => ({ id: String(i + 1), fileId: null, name, version: "1.0", hero: null, category: "HUD", thumbnail: null as string | null }));
+      mods.push({ id: "s81950", fileId: null, name: "Minecraft XP Trooper/Creep Killsound", version: "1.0", hero: null, category: "Killsound", thumbnail: null });
       return r({ ...pack, description: "Мой набор для ранговых игр: читаемый интерфейс и несколько скинов", mods, liked: false, mine: false, commentList: [{ id: 1, author, body: "Отличная сборка", createdAt: 1797800000, canDelete: false }] });
     }
     case "mc_instances":

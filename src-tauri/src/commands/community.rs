@@ -123,7 +123,7 @@ pub async fn account_logout(state: State<'_, AppState>) -> Result<(), String> {
     Ok(())
 }
 
-/// Catalog numbers of the installed mods: the only thing about them the site is told.
+/// Catalog numbers of the installed mods and sounds (`s123`): the only thing about them the site is told.
 #[derive(Serialize, Deserialize)]
 pub struct SyncList {
     on: Vec<String>,
@@ -132,7 +132,10 @@ pub struct SyncList {
 }
 
 fn catalog_ids(mut ids: Vec<String>) -> Vec<String> {
-    ids.retain(|i| crate::library::foreign_id::is_catalog_id(i));
+    ids.retain(|i| {
+        let digits = i.strip_prefix('s').unwrap_or(i);
+        (1..=9).contains(&digits.len()) && digits.bytes().all(|b| b.is_ascii_digit())
+    });
     ids.truncate(1000);
     ids
 }
@@ -262,8 +265,8 @@ mod tests {
 
     #[test]
     fn only_catalog_numbers_are_synced() {
-        let ids = ["12345", "", "my mod.vpk", "C:\\x", "-1"].map(String::from).to_vec();
-        assert_eq!(catalog_ids(ids), vec!["12345".to_string()]);
+        let ids = ["12345", "s81950", "", "s", "ss1", "snd-12", "S12", "1234567890", "my mod.vpk", "C:\\x", "-1"].map(String::from).to_vec();
+        assert_eq!(catalog_ids(ids), vec!["12345".to_string(), "s81950".to_string()]);
     }
 
     #[test]
