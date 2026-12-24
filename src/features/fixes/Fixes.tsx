@@ -5,7 +5,7 @@ import Bisect from "./Bisect";
 import type { BisectApi } from "../../lib/bisect";
 import type { ForeignGroup } from "../../lib/foreign";
 import type { CachedMod } from "../../lib/modcache";
-import { ackPatch, findSuspects, patchAcked } from "../../lib/patch";
+import { ackPatch, findSuspects, usePatchAcked } from "../../lib/patch";
 import { humanizeError } from "../../lib/format";
 import { isFixable, repairTitle, type Compat } from "../../lib/compat";
 
@@ -120,9 +120,9 @@ function CompatPanel({ compat }: { compat: Compat }) {
 function PatchPanel({ game, mods, contents, report, checking, busy, onCheckUpdates, onUpdate, onUpdateMany, onDisable }: Omit<Props, "compat" | "onChanged" | "gameRunning" | "onPlay" | "bisect" | "groups" | "known">) {
   const { t } = useTranslation();
   const build = (game as { build_id?: string | null } | null | undefined)?.build_id ?? null;
-  const [acked, setAcked] = useState(() => patchAcked(build));
+  const acked = usePatchAcked(build);
   const suspects = findSuspects(mods, contents, build, report);
-  if (!build || suspects.length === 0) return null;
+  if (!build || acked || suspects.length === 0) return null;
   const risky = suspects.filter((s) => s.risk !== "low");
   const withUpdate = suspects.filter((s) => s.update);
 
@@ -146,17 +146,9 @@ function PatchPanel({ game, mods, contents, report, checking, busy, onCheckUpdat
             {t("fixes.patch.updateAll", { count: withUpdate.length })}
           </button>
         )}
-        {!acked && (
-          <button
-            className="btn btn-quiet"
-            onClick={() => {
-              ackPatch(build);
-              setAcked(true);
-            }}
-          >
-            {t("fixes.patch.dismiss")}
-          </button>
-        )}
+        <button className="btn btn-quiet" onClick={() => ackPatch(build)}>
+          {t("fixes.patch.dismiss")}
+        </button>
       </div>
       <ul className="finds">
         {suspects.map((s) => (

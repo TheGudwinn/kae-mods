@@ -4,6 +4,8 @@ import { call, type Category, type Mod, type ModDetails, type Page, type Sort } 
 import { catClass, catName, compact, humanizeError } from "../../lib/format";
 import Select from "../../components/Select";
 import CatTree from "./CatTree";
+import { SoundPic, SoundVolume } from "./SoundPic";
+import { isSound } from "../../lib/openmod";
 import HeroIcon from "../../components/HeroIcon";
 import Icon from "../../components/Icons";
 import { favMods, toggleFavMod } from "../../lib/favs";
@@ -111,6 +113,8 @@ export default function Catalog({ installedIds, queuedIds, busy, onOpen, onInsta
   const [sort, setSort] = useState<Sort>("newest");
   const [page, setPage] = useState(1);
   const [cats, setCats] = useState<Category[] | null>(null);
+  /** Sounds live apart from mods on GameBanana: another list with its own sections. */
+  const [sounds, setSounds] = useState(false);
   const [data, setData] = useState<Page | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -127,8 +131,13 @@ export default function Catalog({ installedIds, queuedIds, busy, onOpen, onInsta
   const root = useRef<HTMLElement>(null);
   const sentinel = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    call<Category[]>("list_categories", { parent: null }).then((r) => setCats(r.filter((c) => c.item_count > 0)), () => setCats([]));
-  }, []);
+    let stale = false;
+    const got = (list: Category[]) => !stale && setCats(list);
+    call<Category[]>("list_categories", { parent: null, sounds }).then((r) => got(r.filter((c) => c.item_count > 0)), () => got([]));
+    return () => {
+      stale = true;
+    };
+  }, [sounds]);
 
   /** Names of the sections by number, and of what lies inside the chosen one. */
   const [names, setNames] = useState<Record<number, string>>({});
@@ -139,6 +148,19 @@ export default function Catalog({ installedIds, queuedIds, busy, onOpen, onInsta
     if (parent !== null) setInside((x) => ({ ...x, [parent]: list.map((c) => c.name) }));
   }, []);
 
+  const switchKind = (next: boolean) => {
+    if (next === sounds) return;
+    setSounds(next);
+    setCats(null);
+    setCategory(null);
+    setSub(null);
+    setNames({});
+    setInside({});
+    setData(null);
+    setAcc([]);
+    setPage(1);
+    root.current?.closest(".main")?.scrollTo({ top: 0 });
+  };
   const choose = (c: number | null, s: number | null) => {
     setText("");
     setQuery("");
@@ -148,7 +170,9 @@ export default function Catalog({ installedIds, queuedIds, busy, onOpen, onInsta
     root.current?.closest(".main")?.scrollTo({ top: 0 });
   };
   useEffect(() => {
-    if (preset) choose(preset.category, preset.sub);
+    if (!preset) return;
+    switchKind(false); // the home page picks sections of mods
+    choose(preset.category, preset.sub);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preset?.n]);
 
@@ -170,7 +194,7 @@ export default function Catalog({ installedIds, queuedIds, busy, onOpen, onInsta
     let stale = false;
     setLoading(true);
     setError(null);
-    call<Page>("search_mods", { query: { text: query || null, category: sub ?? category, sort, page, per_page: 24 } }).then(
+    call<Page>("search_mods", { query: { text: query || null, category: sub ?? category, sort, page, per_page: 24, sounds } }).then(
       (res) => {
         if (stale) return;
         setData(res);
@@ -186,7 +210,7 @@ export default function Catalog({ installedIds, queuedIds, busy, onOpen, onInsta
     return () => {
       stale = true;
     };
-  }, [query, category, sub, sort, page, reload, t]);
+  }, [query, category, sub, sort, page, reload, sounds, t]);
 
   const searching = query.length > 0;
   // the site searches the whole catalog, so the chosen section is applied to the answer here
@@ -194,7 +218,7 @@ export default function Catalog({ installedIds, queuedIds, busy, onOpen, onInsta
   const within = searching && section && data ? acc.filter((m) => m.category === section || (sub === null && kinds.includes(m.category ?? ""))) : acc;
   const inSection = (m: Mod) => !section || m.category === section || (sub === null && kinds.includes(m.category ?? ""));
   // the favourites are kept on this computer: they are searched here and need no answer from the site
-  const base = onlyFavs ? favs.filter((m) => m.name.toLowerCase().includes(text.trim().toLowerCase()) && inSection(m)) : within;
+  const base = onlyFavs ? favs.filter((m) => isSound(m.id) === sounds && m.name.toLowerCase().includes(text.trim().toLowerCase()) && inSection(m)) : within;
   const items = base.filter((m) => !(hideInstalled && installedIds.has(m.id)) && !(nsfw === "hide" && m.nsfw));
   const dirty = !!text || category !== null || sub !== null || sort !== "newest" || hideInstalled || onlyFavs;
   const reset = () => {
@@ -231,6 +255,13 @@ export default function Catalog({ installedIds, queuedIds, busy, onOpen, onInsta
           {onlyFavs ? <span className="stat">{t("catalog.found", { count: items.length })}</span> : data && !(searching && section) && <span className="stat">{t("catalog.found", { count: data.total })}</span>}
         </div>
         <div className="toolbar bar-row">
+          <div className="seg" role="radiogroup" aria-label={t("catalog.title")}>
+            {[false, true].map((s) => (
+              <button key={String(s)} type="button" role="radio" aria-checked={sounds === s} className={`seg-btn ${sounds === s ? "seg-on" : ""}`} onClick={() => switchKind(s)}>
+                {t(s ? "catalog.sounds" : "catalog.mods")}
+              </button>
+            ))}
+          </div>
           <div className="search-box">
             <input className="field search" data-page-search type="search" value={text} placeholder={`${t("catalog.search")}  ·  Ctrl+K`} aria-label={t("catalog.search")} onChange={(e) => setText(e.target.value)} />
           </div>
@@ -258,6 +289,7 @@ export default function Catalog({ installedIds, queuedIds, busy, onOpen, onInsta
             <Icon name="undo" size={16} />
           </button>
         </div>
+        {sounds && <SoundVolume />}
         {searching && section && (
           <button className="chip chip-off" onClick={() => (setCategory(null), setSub(null), setPage(1))} title={t("catalog.sectionOff")}>
             {t("catalog.inSection", { name: catName(t, section) })}
@@ -269,7 +301,7 @@ export default function Catalog({ installedIds, queuedIds, busy, onOpen, onInsta
       </header>
 
       <div className="cat-layout">
-      <CatTree cats={cats} category={category} sub={sub} off={false} onChoose={choose} onNames={onNames} />
+      <CatTree key={String(sounds)} sounds={sounds} cats={cats} category={category} sub={sub} off={false} onChoose={choose} onNames={onNames} />
       <div className="cat-main">
       {error && !data && !onlyFavs && (
         <EmptyState tone="problem" title={t("catalog.errorTitle")} text={error}>
@@ -301,7 +333,7 @@ export default function Catalog({ installedIds, queuedIds, busy, onOpen, onInsta
       )}
 
       {onlyFavs && items.length === 0 && (
-        <EmptyState art="catalog" title={t("catalog.noFavs")} text={t(favs.length ? "catalog.noFavsHere" : "catalog.noFavsText")}>
+        <EmptyState art="catalog" title={t("catalog.noFavs")} text={t(favs.some((m) => isSound(m.id) === sounds) ? "catalog.noFavsHere" : "catalog.noFavsText")}>
           <button className="btn btn-primary" onClick={reset}>
             {t("catalog.reset")}
           </button>
@@ -325,7 +357,8 @@ export default function Catalog({ installedIds, queuedIds, busy, onOpen, onInsta
               const have = installedIds.has(m.id);
               return (
                 <li key={m.id} className={`tile ${have ? "tile-have" : ""}`}>
-                  <button className="tile-cover tile-cover-btn" onClick={() => onOpen(m)} aria-label={`${t("catalog.details")}: ${m.name}`}>
+                  {m.audio && <SoundPic mod={m} url={m.audio} className="tile-cover" />}
+                  {!m.audio && <button className="tile-cover tile-cover-btn" onClick={() => onOpen(m)} aria-label={`${t("catalog.details")}: ${m.name}`}>
                     {m.thumbnail ? (
                       <>
                         <img className={cover(m, "tile-img")} src={m.thumbnail} alt="" loading="lazy" decoding="async" />
@@ -344,13 +377,13 @@ export default function Catalog({ installedIds, queuedIds, busy, onOpen, onInsta
                         <Icon name="check" size={16} />
                       </span>
                     )}
-                  </button>
+                  </button>}
                   <button type="button" className={`fav-btn fav-tile ${favIds.has(m.id) ? "is-fav" : ""}`} aria-pressed={favIds.has(m.id)} aria-label={`${t(favIds.has(m.id) ? "catalog.unfav" : "catalog.fav")}: ${m.name}`} title={t(favIds.has(m.id) ? "catalog.unfav" : "catalog.fav")} onClick={() => toggleFavMod(m)}>
                     <Icon name="star" size={16} />
                   </button>
                   <div className="tile-body">
                     <div className="tile-title" title={m.name}>
-                      {m.name}
+                      {m.audio ? <button type="button" className="tile-name" onClick={() => onOpen(m)}>{m.name}</button> : m.name}
                     </div>
                     {m.category && (
                       <span className={`tile-cat ${catClass(m.category)}`}>

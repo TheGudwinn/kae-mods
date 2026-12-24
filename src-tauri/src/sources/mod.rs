@@ -45,6 +45,9 @@ pub struct SearchQuery {
     /// Category (or sub-category, e.g. a hero) id from `categories()`.
     pub category: Option<i64>,
     pub sort: Sort,
+    /// Sounds instead of mods: GameBanana keeps them apart, with their own sections.
+    #[serde(default)]
+    pub sounds: bool,
     /// 1-based.
     pub page: u32,
     pub per_page: u32,
@@ -66,6 +69,9 @@ pub struct ModSummary {
     /// The source marks the mod as not for everyone (nudity, gore). Absent in older cached answers.
     #[serde(default)]
     pub nsfw: bool,
+    /// A recording to listen to before installing (sounds only).
+    #[serde(default)]
+    pub audio: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -122,8 +128,8 @@ pub trait ModSource: Send + Sync {
     async fn get_files(&self, id: &str) -> Result<Vec<ModFile>, SourceError> {
         Ok(self.get_mod_details(id).await?.files)
     }
-    /// Top-level categories, or the children of `parent`.
-    async fn categories(&self, parent: Option<i64>) -> Result<Vec<Category>, SourceError>;
+    /// Top-level categories of mods or of sounds, or the children of `parent`.
+    async fn categories(&self, parent: Option<i64>, sounds: bool) -> Result<Vec<Category>, SourceError>;
     async fn download(
         &self,
         file: &ModFile,

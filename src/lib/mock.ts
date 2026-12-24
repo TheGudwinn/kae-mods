@@ -141,6 +141,11 @@ const JOURNALED: Record<string, string> = { set_mod_enabled: "toggle", set_forei
 let mockSigned = false;
 let mockForeign = true; // design preview: another manager's set is in gameinfo.gi until the user presses Fix
 
+const SOUNDS: Mod[] = ["Drifter Flow", "Silver Ult", "Headshot Bell"].map((name, i) => ({
+  source: "gamebanana", id: `s${83198 + i}`, name, author: "northwind", category: i ? "Abilities" : "Killsounds", thumbnail: null, version: null, likes: 65 - i, views: 900, updated_at: 1_770_000_000,
+  page_url: `https://gamebanana.com/sounds/${83198 + i}`, nsfw: i === 1, audio: "https://files.gamebanana.com/preview/sounds/drifter_flow_sample.mp3",
+}));
+
 export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   await wait(120);
   const r = (v: unknown) => v as T;
@@ -193,6 +198,7 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
         const heroes = ["Abrams", "Apollo", "Bebop", "Billy", "Calico", "Celeste", "Doorman", "Drifter", "Dynamo", "Grey Talon", "Haze", "Holliday", "Infernus", "Ivy", "Kelvin", "Lady Geist", "Lash", "McGinnis", "Mina", "Mirage", "Mo & Krill", "Paige", "Paradox", "Pocket", "Seven", "Shiv", "Sinclair", "Victor", "Vindicta", "Viscous", "Vyper", "Warden", "Wraith", "Yamato"];
         return r(heroes.map((name, i) => ({ id: 100 + i, name, item_count: 200 - i * 4, has_children: false, icon: null })));
       }
+      if (args?.sounds) return r([{ id: 6270, name: "Abilities", item_count: 3063, has_children: false, icon: null }, { id: 5843, name: "Killsounds", item_count: 88, has_children: false, icon: null }, { id: 5815, name: "Other/Misc", item_count: 888, has_children: false, icon: null }]);
       if (args?.parent === 1) return r([{ id: 201, name: "Crosshairs", item_count: 120, has_children: false, icon: null }, { id: 202, name: "Health bars", item_count: 90, has_children: false, icon: null }]);
       return r([
         { id: 1, name: "HUD", item_count: 865, has_children: true, icon: null },
@@ -217,9 +223,10 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
       });
     }
     case "search_mods":
+      if ((args?.query as { sounds?: boolean } | undefined)?.sounds) return r({ items: SOUNDS, total: SOUNDS.length, page: 1, has_more: false, cached_at: null });
       return r({ items: MODS, total: 6062, page: 1, has_more: true, cached_at: null });
     case "mod_details": {
-      const m = MODS.find((x) => x.id === args?.id) ?? MODS[0];
+      const m = [...MODS, ...SOUNDS].find((x) => x.id === args?.id) ?? MODS[0];
       const d: ModDetails = {
         summary: m,
         description_html: "<p>Sample description for the design preview.</p>",

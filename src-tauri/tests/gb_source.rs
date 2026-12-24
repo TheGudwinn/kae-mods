@@ -43,6 +43,26 @@ async fn list_query_filters_by_deadlock_category_and_sort() {
 }
 
 #[tokio::test]
+async fn sounds_have_their_own_list_search_and_sections() {
+    let srv = MockServer::start().await;
+    let list = || ResponseTemplate::new(200).set_body_bytes(include_bytes!("fixtures/gb_sounds_index.json").to_vec());
+    Mock::given(method("GET")).and(path("/apiv11/Sound/Index")).and(query_param("_aFilters[Generic_Category]", "5843")).respond_with(list()).expect(1).mount(&srv).await;
+    Mock::given(method("GET")).and(path("/apiv11/Util/Search/Results")).and(query_param("_sModelName", "Sound")).respond_with(list()).expect(1).mount(&srv).await;
+    Mock::given(method("GET"))
+        .and(path("/apiv11/Sound/Categories"))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(include_bytes!("fixtures/gb_categories.json").to_vec()))
+        .expect(1)
+        .mount(&srv)
+        .await;
+    let gb = source_for(&srv);
+    let q = SearchQuery { sounds: true, page: 1, per_page: 3, ..Default::default() };
+    let page = gb.search(&SearchQuery { category: Some(5843), ..q.clone() }).await.unwrap();
+    assert!(page.items.iter().all(|m| m.id.starts_with('s') && m.audio.is_some()));
+    gb.search(&SearchQuery { text: Some("kill".into()), ..q }).await.unwrap();
+    assert!(!gb.categories(None, true).await.unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn a_sound_id_opens_the_sound_page_and_keeps_its_prefix() {
     let srv = MockServer::start().await;
     Mock::given(method("GET"))
@@ -88,7 +108,7 @@ async fn html_block_page_instead_of_json_gives_parse_error() {
     let srv = MockServer::start().await;
     Mock::given(method("GET")).respond_with(ResponseTemplate::new(200).set_body_string("<html>blocked by provider</html>")).mount(&srv).await;
     let gb = source_for(&srv);
-    assert!(matches!(gb.categories(None).await, Err(SourceError::Parse(_))));
+    assert!(matches!(gb.categories(None, false).await, Err(SourceError::Parse(_))));
 }
 
 fn file_for(srv: &MockServer, body: &[u8], md5: &str) -> ModFile {
@@ -142,5 +162,5 @@ async fn live_smoke() {
     assert_eq!(page.items.len(), 5);
     let d = gb.get_mod_details(&page.items[0].id).await.unwrap();
     assert!(!d.files.is_empty());
-    assert!(gb.categories(None).await.unwrap().iter().any(|c| c.name == "HUD"));
+    assert!(gb.categories(None, false).await.unwrap().iter().any(|c| c.name == "HUD"));
 }

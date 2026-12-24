@@ -161,6 +161,7 @@ pub fn run() {
             commands::moments_delete,
             commands::moments_open_folder,
             commands::install_local,
+            commands::read_picture,
             commands::journal_mark,
             commands::undo_range,
             commands::reveal_addon,

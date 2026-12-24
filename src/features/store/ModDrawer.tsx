@@ -8,6 +8,7 @@ import { openExternal } from "../../lib/open";
 import StateMark from "../../components/StateMark";
 import type { GroupState } from "../../lib/foreign";
 import Icon from "../../components/Icons";
+import { SoundPic, SoundVolume } from "./SoundPic";
 import { cover } from "../../lib/nsfw";
 import { favMods, toggleFavMod } from "../../lib/favs";
 import { catName, fileExt, formatBytes, htmlToText, humanizeError, isInstallable } from "../../lib/format";
@@ -77,6 +78,7 @@ export default function ModDrawer({ mod, installed, queued, busy, onClose, onIns
 
   const rated = { nsfw: mod.nsfw || d?.summary.nsfw };
   const fav = favMods.use().some((m) => m.id === mod.id);
+  const audio = d?.summary.audio ?? mod.audio;
   const image = shots[Math.min(shot, Math.max(0, shots.length - 1))] ?? null;
   const desc = d?.description_html ? htmlToText(d.description_html) : "";
 
@@ -90,6 +92,11 @@ export default function ModDrawer({ mod, installed, queued, busy, onClose, onIns
               <button type="button" className="modal-shot" onClick={() => setZoom(true)} aria-label={t("drawer.openShot")} title={t("drawer.openShot")}>
                 <img className={cover(rated)} src={image} alt="" decoding="async" />
               </button>
+            ) : audio ? (
+              <>
+                <SoundPic mod={mod} url={audio} count={56} className="modal-shot" />
+                <SoundVolume />
+              </>
             ) : (
               <div className="modal-shot modal-shot-empty" aria-hidden="true">
                 {mod.name.slice(0, 1)}

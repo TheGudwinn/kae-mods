@@ -102,7 +102,7 @@ export function htmlToText(html: string): string {
 }
 
 /** Catalog categories that name a kind of mod; any other category is a hero. */
-const KINDS = new Set(["skins", "hud", "quality-of-life-fixes", "animations", "gameplay-modifications", "maps", "model-replacement", "other-misc", "sounds", "misc"]);
+const KINDS = new Set(["skins", "hud", "quality-of-life-fixes", "animations", "gameplay-modifications", "maps", "model-replacement", "other-misc", "sounds", "misc", "abilities", "gameplay-events", "in-game-music", "item-sounds", "killsounds", "killstreak-music", "movement", "sound-packs", "vos", "weapons"]);
 const catKey = (c: string) => c.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 export const isKindCategory = (c: string) => KINDS.has(catKey(c));
 /** What a catalog category is called on screen. Heroes and new categories keep the catalog's own name. */

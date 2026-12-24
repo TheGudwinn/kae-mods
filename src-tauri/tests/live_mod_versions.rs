@@ -10,7 +10,7 @@ use std::sync::Arc;
 async fn the_file_we_just_installed_is_never_reported_as_an_update() {
     let gb = GameBanana::new(Arc::new(NetService::new(NetConfig::default()).unwrap()));
     // Popular mods from the catalog, so the sample is real and varied.
-    let page = gb.search(&deadlock_mm_lib::sources::SearchQuery { text: None, category: None, sort: Default::default(), page: 1, per_page: 8 }).await.unwrap();
+    let page = gb.search(&deadlock_mm_lib::sources::SearchQuery { page: 1, per_page: 8, ..Default::default() }).await.unwrap();
     let mut checked = 0;
     for m in page.items {
         let d = gb.get_mod_details(&m.id).await.unwrap();

@@ -34,7 +34,8 @@ import {
 import { skipUpdate, withoutSkipped } from "./lib/skipped";
 import { formatBytes, humanizeError, isInstallable } from "./lib/format";
 import { camStateOf, isFixable, useCompat } from "./lib/compat";
-import { findSuspects, patchAcked, readParked, readyToReturn, writeParked } from "./lib/patch";
+import { baseName, isModFile, isPicture, useFileDrop } from "./lib/drop";
+import { findSuspects, readParked, readyToReturn, usePatchAcked, writeParked } from "./lib/patch";
 import type { AttentionInfo } from "./components/Attention";
 import Activity, { type ActivityState } from "./components/Activity";
 import ErrorBoundary from "./components/ErrorBoundary";
@@ -674,19 +675,45 @@ export default function App() {
     }));
   }
 
+  /** Installs files one after another: a bad one does not stop the rest, and the message says which failed and why. */
+  async function installPaths(paths: string[]) {
+    const done: string[] = [];
+    const failed: string[] = [];
+    for (const [i, path] of paths.entries()) {
+      if (paths.length > 1) setActivity({ kind: "progress", text: t("library.fileProgress", { n: i + 1, total: paths.length, name: baseName(path) }), pct: Math.round((i / paths.length) * 100) });
+      try {
+        done.push((await call<InstallResult>("install_local", { path })).name);
+        markChanged();
+      } catch (e) {
+        failed.push(`${baseName(path)}: ${humanizeError(t, e)}`);
+      }
+    }
+    if (failed.length) setActivity({ kind: "error", text: [done.length > 0 && t("library.filesDone", { count: done.length }), t("library.filesFailed", { list: failed.join(" ") })].filter(Boolean).join(" ") });
+    else say(done.length === 1 ? t("activity.done", { name: done[0] }) : t("library.filesDone", { count: done.length }));
+  }
   const installFromFile = () =>
     void run(async () => {
-      let path: string | null = "mock.vpk";
+      let paths = ["mock.vpk"];
       if (isTauri) {
         const { open } = await import("@tauri-apps/plugin-dialog");
-        const picked = await open({ multiple: false, filters: [{ name: "Mod", extensions: ["vpk", "zip", "7z", "rar"] }] });
-        path = typeof picked === "string" ? picked : null;
+        paths = (await open({ multiple: true, filters: [{ name: "Mod", extensions: ["vpk", "zip", "7z", "rar"] }] })) ?? [];
       }
-      if (!path) return;
-      const r = await call<InstallResult>("install_local", { path });
-      markChanged();
-      say(t("activity.done", { name: r.name }));
+      if (paths.length) await installPaths(paths);
     });
+  // mod files dropped anywhere on the window; Minecraft and the background picture take their own drops
+  const [dropping, setDropping] = useState(false);
+  useFileDrop((e) => {
+    if (e.type === "over") return;
+    if (e.type !== "drop") return setDropping(e.type === "enter" && gameId === "deadlock" && e.paths.some(isModFile));
+    setDropping(false);
+    if (gameId !== "deadlock") return;
+    const files = e.paths.filter(isModFile);
+    if (!files.length) {
+      if (!e.paths.some(isPicture)) setActivity({ kind: "error", text: t("library.dropWrong") });
+    } else if (!game) setActivity({ kind: "error", text: t("errors.game_not_found") });
+    else if (busy) setActivity({ kind: "error", text: t("library.dropBusy") });
+    else void run(() => installPaths(files));
+  });
 
   const [dmmOpen, setDmmOpen] = useState(false);
   const importDmm = (p: DmmPreview, choice: DmmChoice) =>
@@ -1051,12 +1078,18 @@ export default function App() {
       setActivity({ kind: "ok", text: t("library.undone") });
     });
 
+  const [indApart, setIndApart] = useState(false);
   useLayoutEffect(() => {
     const place = () => {
       const el = railRef.current?.querySelector<HTMLElement>('[aria-current="page"]');
-      // the soft corners above/below the tab must not stick out over the top bar, so tell the CSS how much room there is above
-      const room = el && railRef.current ? Math.max(0, Math.min(28, el.offsetTop - ((document.querySelector(".page")?.getBoundingClientRect().top ?? 0) - railRef.current.getBoundingClientRect().top))) : 28;
-      railRef.current?.style.setProperty("--ind-room", `${room}px`);
+      // the soft corner above the tab and the round corner of the page share the room between them; with little room both shrink,
+      // and a tab that starts above the page (a banner is shown) stands apart from it as a plain pill
+      const page = document.querySelector<HTMLElement>(".page");
+      const room = el && page && railRef.current ? el.offsetTop - (page.getBoundingClientRect().top - railRef.current.getBoundingClientRect().top) : 72;
+      const corner = Math.min(28, room / 2);
+      railRef.current?.style.setProperty("--ind-corner", `${corner}px`);
+      if (page) page.style.borderTopLeftRadius = el && room >= 0 ? `${Math.min(36, room - corner)}px` : "";
+      setIndApart(room < 0);
       setInd(el ? { y: el.offsetTop, h: el.offsetHeight } : null);
       if (el) requestAnimationFrame(() => requestAnimationFrame(() => setIndReady(true)));
     };
@@ -1065,6 +1098,8 @@ export default function App() {
     // anything that moves the items (update banner, badges, fullscreen, the rail opening) must move the highlight too
     const ro = new ResizeObserver(place);
     const rail = railRef.current;
+    const page = document.querySelector(".page");
+    if (page) ro.observe(page);
     if (rail) {
       ro.observe(rail);
       rail.querySelectorAll(".rail-item, .rail-games, .rail-logo").forEach((n) => ro.observe(n));
@@ -1077,7 +1112,8 @@ export default function App() {
   // mods built for an older game build that a patch may have broken (hidden once the user dismisses the notice)
   const patchBuild = game?.build_id ?? null;
   const riskyMods = findSuspects(installed, contents, patchBuild, modReport).filter((x) => x.risk !== "low");
-  const patchBadge = patchAcked(patchBuild) ? 0 : riskyMods.length;
+  const patchAcked = usePatchAcked(patchBuild);
+  const patchBadge = patchAcked ? 0 : riskyMods.length;
 
   // ---- what the mods need, in one line on the home page and in the library
   const [hiddenReport, setHiddenReport] = useState<UpdateReport | null>(null);
@@ -1086,7 +1122,7 @@ export default function App() {
   const ownUpdates = modReport && hiddenReport !== modReport ? (installed ?? []).filter((m) => modReport.updates.some((u) => u.mod_id === m.id) && !returning.includes(m)) : [];
   // another manager's mods only have a hint of an update, so they never raise the line by themselves
   const foreignUpdates = ownUpdates.length > 0 ? groups.filter((g) => g.id && newerOnCatalog(g, known[g.id])) : [];
-  const staleMods = patchBuild && patchSeen !== patchBuild ? (installed ?? []).filter((m) => m.enabled && m.game_build && m.game_build !== patchBuild) : [];
+  const staleMods = patchBuild && patchSeen !== patchBuild && !patchAcked ? (installed ?? []).filter((m) => m.enabled && m.game_build && m.game_build !== patchBuild) : [];
   const needsCamera = (files: { name: string }[]) => camStateOf(compat.report, files.map((f) => f.name))?.state === "needs";
   const camKeys = [...(installed ?? []).filter((m) => needsCamera(m.files)).map((m) => `mod-${m.id}`), ...groups.filter((g) => needsCamera(g.files)).map((g) => g.key)];
   const canRepair = compat.report?.findings.some(isFixable) ?? false;
@@ -1193,7 +1229,7 @@ export default function App() {
     <div className={`shell ${maximized ? "maximized" : ""}`}>
       <div className="grain" aria-hidden="true" />
       <nav ref={railRef} className={`rail ${look.rail === "open" ? "rail-open" : "rail-closed"}`} aria-label={t("app.name")}>
-        <span className={`rail-ind ${indReady ? "rail-ind-ready" : ""}`} aria-hidden="true" style={ind ? { transform: `translateY(${ind.y}px)`, height: ind.h, opacity: 1 } : { opacity: 0 }} />
+        <span className={`rail-ind ${indApart ? "rail-ind-apart" : ""} ${indReady ? "rail-ind-ready" : ""}`} aria-hidden="true" style={ind ? { transform: `translateY(${ind.y}px)`, height: ind.h, opacity: 1 } : { opacity: 0 }} />
         <div className="rail-logo" data-tauri-drag-region title={t("app.name")}>
           {/* two words of the same width: the letters are spread edge to edge */}
           {["KAE", "MODS"].map((w) => (
@@ -1567,6 +1603,17 @@ export default function App() {
 
       <Leave ms={420}>{welcome && <Welcome onDone={closeWelcome} onSkip={() => (hideOnboarding(), closeWelcome())} />}</Leave>
       <TooltipLayer />
+      <Leave>
+        {dropping && (
+          <div className="drop-veil" role="status">
+            <div>
+              <Icon name="downloads" size={34} />
+              <b>{t("library.dropTitle")}</b>
+              <span>{t("library.dropText")}</span>
+            </div>
+          </div>
+        )}
+      </Leave>
       <Leave>{dmmOpen && <DmmImport onClose={() => setDmmOpen(false)} onImport={importDmm} />}</Leave>
       <Leave>{feedbackOpen && <Feedback build={game?.build_id ?? null} onClose={() => setFeedbackOpen(false)} />}</Leave>
       {open && <ModDrawer mod={open} installed={installedIds.has(open.id)} queued={queuedModIds.has(open.id)} busy={busy} onClose={() => setOpen(null)} onInstall={installFile} manage={manageOf(open)} />}

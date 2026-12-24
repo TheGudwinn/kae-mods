@@ -35,13 +35,14 @@ impl ModSource for Flaky {
             updated_at: 3,
             page_url: String::new(),
             nsfw: false,
+            audio: None,
         };
         Ok(SearchPage { items: vec![item], total: 1, page: 1, has_more: false, cached_at: None })
     }
     async fn get_mod_details(&self, _: &str) -> Result<ModDetails, SourceError> {
         Err(SourceError::NotFound)
     }
-    async fn categories(&self, _: Option<i64>) -> Result<Vec<Category>, SourceError> {
+    async fn categories(&self, _: Option<i64>, _: bool) -> Result<Vec<Category>, SourceError> {
         Ok(vec![])
     }
     async fn download(&self, _: &ModFile, _: &Path, _: &AtomicBool, _: &(dyn Fn(Progress) + Send + Sync)) -> Result<(), SourceError> {
@@ -66,6 +67,9 @@ async fn serves_cached_catalog_when_network_is_down() {
     let cached = src.search(&q).await.unwrap();
     assert_eq!(cached.items, fresh.items);
     assert!(cached.cached_at.is_some_and(|t| t > 1_700_000_000));
+
+    // Sounds are kept apart from mods, even for the same words.
+    assert!(matches!(src.search(&SearchQuery { sounds: true, ..q.clone() }).await, Err(SourceError::Net(_))));
 
     // Offline and never seen before: a real error, so the UI can offer proxy/mirror help.
     let other = SearchQuery { text: Some("never searched".into()), page: 1, per_page: 20, ..Default::default() };

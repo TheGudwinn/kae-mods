@@ -121,8 +121,8 @@ pub async fn mod_details(state: State<'_, AppState>, id: String) -> Result<ModDe
 }
 
 #[tauri::command]
-pub async fn list_categories(state: State<'_, AppState>, parent: Option<i64>) -> Result<Vec<Category>, String> {
-    state.source().categories(parent).await.map_err(err)
+pub async fn list_categories(state: State<'_, AppState>, parent: Option<i64>, sounds: Option<bool>) -> Result<Vec<Category>, String> {
+    state.source().categories(parent, sounds.unwrap_or(false)).await.map_err(err)
 }
 
 /// Hero card pictures (280x380) keyed by a simplified hero name. GameBanana's own category icons are only 40x40.

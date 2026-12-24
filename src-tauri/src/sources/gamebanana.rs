@@ -52,6 +52,9 @@ struct Img {
 struct Media {
     #[serde(rename = "_aImages", default)]
     images: Vec<Img>,
+    /// Free-form: an object for sounds, sometimes an empty list, so it is read as it comes.
+    #[serde(rename = "_aMetadata", default)]
+    extra: serde_json::Value,
 }
 
 #[derive(Deserialize)]
@@ -79,6 +82,8 @@ struct WireFile {
 struct Rec {
     #[serde(rename = "_idRow")]
     id: i64,
+    #[serde(rename = "_sModelName")]
+    model: Option<String>,
     #[serde(rename = "_sName", default)]
     name: String,
     #[serde(rename = "_sProfileUrl", default)]
@@ -147,10 +152,16 @@ fn split_id(id: &str) -> Option<(&'static str, &str)> {
     (!digits.is_empty() && digits.len() <= 12 && digits.bytes().all(|b| b.is_ascii_digit())).then_some((model, digits))
 }
 
+/// The recording of a sound, only from GameBanana's own preview folder.
+fn audio_url(m: &Media) -> Option<String> {
+    let url = m.extra.get("_sAudioUrl")?.as_str()?;
+    url.starts_with("https://files.gamebanana.com/preview/sounds/").then(|| url.to_string())
+}
+
 fn summary(r: &Rec) -> ModSummary {
     ModSummary {
         source: SOURCE_ID.into(),
-        id: r.id.to_string(),
+        id: if r.model.as_deref() == Some("Sound") { format!("s{}", r.id) } else { r.id.to_string() },
         name: r.name.clone(),
         author: r.submitter.as_ref().map(|s| s.name.clone()),
         category: r.root_category.as_ref().or(r.category.as_ref()).map(|c| c.name.clone()),
@@ -161,6 +172,7 @@ fn summary(r: &Rec) -> ModSummary {
         updated_at: r.modified.max(r.added),
         page_url: r.url.clone(),
         nsfw: r.rated || r.visibility.as_deref().is_some_and(|v| v != "show"),
+        audio: r.media.as_ref().and_then(audio_url),
     }
 }
 
@@ -282,13 +294,14 @@ impl ModSource for GameBanana {
     async fn search(&self, q: &SearchQuery) -> Result<SearchPage, SourceError> {
         let page = q.page.max(1);
         let per = q.per_page.clamp(1, 50);
+        let model = if q.sounds { "Sound" } else { "Mod" };
         let path = match q.text.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
             Some(t) => format!(
-                "apiv11/Util/Search/Results?_sSearchString={}&_idGameRow={DEADLOCK_GAME_ID}&_sModelName=Mod&_nPage={page}&_nPerpage={per}",
+                "apiv11/Util/Search/Results?_sSearchString={}&_idGameRow={DEADLOCK_GAME_ID}&_sModelName={model}&_nPage={page}&_nPerpage={per}",
                 encode(t)
             ),
             None => {
-                let mut p = format!("apiv11/Mod/Index?_nPage={page}&_nPerpage={per}&_aFilters%5BGeneric_Game%5D={DEADLOCK_GAME_ID}");
+                let mut p = format!("apiv11/{model}/Index?_nPage={page}&_nPerpage={per}&_aFilters%5BGeneric_Game%5D={DEADLOCK_GAME_ID}");
                 if let Some(c) = q.category {
                     p.push_str(&format!("&_aFilters%5BGeneric_Category%5D={c}"));
                 }
@@ -308,10 +321,11 @@ impl ModSource for GameBanana {
         Ok(details)
     }
 
-    async fn categories(&self, parent: Option<i64>) -> Result<Vec<Category>, SourceError> {
+    async fn categories(&self, parent: Option<i64>, sounds: bool) -> Result<Vec<Category>, SourceError> {
+        let model = if sounds { "Sound" } else { "Mod" };
         let path = match parent {
-            Some(p) => format!("apiv11/Mod/Categories?_idCategoryRow={p}&_sSort=a_to_z"),
-            None => format!("apiv11/Mod/Categories?_idGameRow={DEADLOCK_GAME_ID}&_sSort=a_to_z"),
+            Some(p) => format!("apiv11/{model}/Categories?_idCategoryRow={p}&_sSort=a_to_z"),
+            None => format!("apiv11/{model}/Categories?_idGameRow={DEADLOCK_GAME_ID}&_sSort=a_to_z"),
         };
         parse_categories(&self.get(&path).await?)
     }
@@ -394,6 +408,22 @@ mod tests {
         assert!(d.summary.page_url.contains("/sounds/") && d.summary.thumbnail.is_none() && d.images.is_empty());
         assert_eq!(d.summary.category.as_deref(), Some("Killsounds"));
         assert!(d.files.iter().any(|f| f.id == "1516534" && f.av_clean));
+    }
+
+    #[test]
+    fn a_list_of_sounds_has_prefixed_ids_and_recordings() {
+        let p = parse_list(include_bytes!("../../tests/fixtures/gb_sounds_index.json"), 1).unwrap();
+        assert_eq!(p.items.len(), 3);
+        assert!(p.items.iter().all(|m| split_id(&m.id).is_some_and(|(model, _)| model == "Sound")));
+        assert!(p.items.iter().all(|m| m.audio.as_deref().is_some_and(|a| a.ends_with(".mp3"))));
+    }
+
+    #[test]
+    fn a_recording_from_another_site_is_ignored() {
+        let media = |json: &str| serde_json::from_str::<Media>(json).unwrap();
+        assert_eq!(audio_url(&media(r#"{"_aMetadata":{"_sAudioUrl":"https://evil.example/a.mp3"}}"#)), None);
+        assert_eq!(audio_url(&media(r#"{"_aMetadata":[]}"#)), None);
+        assert_eq!(audio_url(&media("{}")), None);
     }
 
     #[test]

@@ -3044,10 +3044,18 @@ form.settings .block {
 * { scrollbar-width: none; }
 *::-webkit-scrollbar { display: none; width: 0; height: 0; }
 
-/* the tab's soft corners never reach above the page block (the first item sits close to the top bar) */
-.rail-ind {
-  clip-path: inset(calc(var(--ind-room, 28px) * -1) 0 -28px 0);
+/* near the top of the page there is little room: the tab's upper corner and the corner of the page share it (App.tsx) */
+.rail-ind::before {
+  top: calc(var(--ind-corner, 28px) * -1);
+  width: var(--ind-corner, 28px);
+  height: var(--ind-corner, 28px);
+  background: radial-gradient(circle at 0 0, transparent var(--ind-corner, 28px), var(--ink-0) calc(var(--ind-corner, 28px) + 0.5px));
 }
+.page { transition: border-top-left-radius 300ms var(--ease-out); }
+/* the page starts below the tab (a banner is above it): nothing to grow into */
+.rail-ind.rail-ind-apart { right: 14px; border-radius: 999px; }
+.rail-ind-apart::before, .rail-ind-apart::after { display: none; }
+@media (prefers-reduced-motion: reduce) { .page { transition: none; } }
 .plate-nopic { padding: 0; overflow: hidden; border: 0; background: none; }
 .plate-nopic .no-pic { font-size: 8px; letter-spacing: 0.1em; border-radius: inherit; }
 
@@ -3974,7 +3982,6 @@ form.settings > fieldset { grid-column: 1 / -1; }
 .ch-main .block { margin: 0; }
 .ch-row { display: grid; grid-template-columns: minmax(0, 170px) minmax(0, 1fr) 64px; align-items: center; gap: 14px; min-height: 36px; }
 .ch-side .ch-row { grid-template-columns: auto minmax(0, 1fr) 32px; }
-.ch-row input[type="range"] { width: 100%; accent-color: var(--accent); }
 .ch-row input[type="color"] { width: 56px; height: 30px; padding: 0; border: 0; background: none; cursor: pointer; }
 .ch-row output { color: var(--muted); font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; }
 .ch-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 10px; margin: 12px 0 16px; padding: 0; list-style: none; }
@@ -4007,3 +4014,35 @@ form.settings > fieldset { grid-column: 1 / -1; }
 .mo-clip { flex: 1; min-width: 0; display: grid; grid-template-columns: 18px minmax(0, 1fr) auto auto; align-items: center; gap: 14px; padding: 12px 16px; border: 0; border-radius: 16px; background: var(--ink-2); color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .mo-clip:hover { filter: brightness(1.15); }
 .mo-clip > span { opacity: 0.7; font-variant-numeric: tabular-nums; }
+
+/* ---- sounds in the catalog ---- */
+.snd-pic { position: relative; display: grid; place-items: center; width: 100%; padding: 0; border: 0; background: var(--ink-2); color: var(--text); cursor: pointer; }
+.snd-pic.modal-shot { aspect-ratio: 16 / 9; height: auto; }
+.snd-wave { position: absolute; inset: 22% 18px; display: flex; align-items: center; gap: 3px; }
+.snd-wave i { flex: 1; min-width: 0; border-radius: 999px; background: rgb(255 255 255 / 0.16); transition: background-color 160ms linear; }
+.snd-wave i.on { background: var(--text); }
+.snd-play { position: relative; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: var(--text); color: var(--ink-0); box-shadow: 0 0 0 8px var(--ink-2); transition: transform 180ms var(--ease-out); }
+.snd-pic:hover .snd-play { transform: scale(1.06); }
+.snd-wait { opacity: 0.6; }
+.snd-pic em { position: absolute; top: 12px; left: 12px; padding: 4px 9px; border-radius: 999px; background: rgb(0 0 0 / 0.62); color: #fff; font: 600 12px/1 var(--font-body); }
+.snd-fail { position: absolute; right: 12px; bottom: 12px; left: 12px; font-size: 12px; text-align: center; }
+.snd-vol { display: inline-flex; align-items: center; gap: 10px; width: 220px; margin-top: 10px; color: var(--muted); }
+.snd-vol .range.range { flex: 1; }
+.tile-name { max-width: 100%; padding: 0; overflow: hidden; border: 0; background: none; color: inherit; font: inherit; text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.snd-pic + .fav-tile { top: 20px; }
+@media (prefers-reduced-motion: reduce) { .snd-play, .snd-wave i { transition: none; } .snd-pic:hover .snd-play { transform: none; } }
+
+/* ---- mod files held over the window ---- */
+.drop-veil { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; border-radius: var(--r-frame); background: rgb(0 0 0 / 0.72); pointer-events: none; }
+.drop-veil > div { display: grid; justify-items: center; gap: 8px; padding: 38px 56px; border: 2px dashed rgb(255 255 255 / 0.4); border-radius: 36px; background: var(--ink-1); text-align: center; }
+.drop-veil b { font-size: 20px; font-weight: 600; }
+.drop-veil span { color: var(--muted); }
+
+/* ---- the one slider (components/Range.tsx): thin track, filled up to the handle ---- */
+input.range.range { --thumb: 16px; width: 100%; min-width: 0; height: 24px; margin: 0; padding: 0; border: 0; border-radius: 999px; background: transparent; box-shadow: none; appearance: none; cursor: pointer; }
+input.range.range::-webkit-slider-runnable-track { height: 6px; border-radius: 999px; background: linear-gradient(to right, var(--text) calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--part, 0)), rgb(127 130 138 / 0.4) 0); }
+input.range.range::-webkit-slider-thumb { width: var(--thumb); height: var(--thumb); margin-top: calc((6px - var(--thumb)) / 2); border: 0; border-radius: 50%; appearance: none; background: var(--text); box-shadow: none; transition: transform 140ms var(--ease-out); }
+input.range.range:not(:disabled)::-webkit-slider-thumb:hover { transform: scale(1.18); }
+input.range.range:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+input.range.range:disabled { opacity: 0.4; cursor: default; }
+@media (prefers-reduced-motion: reduce) { input.range.range::-webkit-slider-thumb { transition: none; } }

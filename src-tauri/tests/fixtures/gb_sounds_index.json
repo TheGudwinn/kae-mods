@@ -1,0 +1,143 @@
+{
+    "_aMetadata": {
+        "_nRecordCount": 6207,
+        "_bIsComplete": false,
+        "_nPerpage": 3
+    },
+    "_aRecords": [
+        {
+            "_idRow": 83198,
+            "_sModelName": "Sound",
+            "_sSingularTitle": "Sound",
+            "_sIconClasses": "SubmissionType Sound",
+            "_sName": "Drifter Flow",
+            "_sProfileUrl": "https:\/\/gamebanana.com\/sounds\/83198",
+            "_tsDateAdded": 1761329636,
+            "_tsDateModified": 1761340514,
+            "_bHasFiles": true,
+            "_aTags": [],
+            "_aPreviewMedia": {
+                "_aMetadata": {
+                    "_sAudioUrl": "https:\/\/files.gamebanana.com\/preview\/sounds\/drifter_flow_sample.mp3"
+                }
+            },
+            "_aSubmitter": {
+                "_idRow": 4913678,
+                "_sName": "Hopelessone",
+                "_bIsOnline": false,
+                "_bHasRipe": false,
+                "_sProfileUrl": "https:\/\/gamebanana.com\/members\/4913678",
+                "_sAvatarUrl": "https:\/\/images.gamebanana.com\/img\/av\/68fbbf95581d2.jpg"
+            },
+            "_aGame": {
+                "_idRow": 20948,
+                "_sName": "Deadlock",
+                "_sProfileUrl": "https:\/\/gamebanana.com\/games\/20948",
+                "_sIconUrl": "https:\/\/images.gamebanana.com\/img\/ico\/games\/6abe8b273abb4.png"
+            },
+            "_aRootCategory": {
+                "_sName": "Killsounds",
+                "_sProfileUrl": "https:\/\/gamebanana.com\/sounds\/cats\/5843",
+                "_sIconUrl": ""
+            },
+            "_bIsObsolete": false,
+            "_sInitialVisibility": "show",
+            "_bHasContentRatings": true,
+            "_nLikeCount": 65,
+            "_nPostCount": 11,
+            "_bWasFeatured": false,
+            "_nViewCount": 53662,
+            "_bIsOwnedByAccessor": false
+        },
+        {
+            "_idRow": 85733,
+            "_sModelName": "Sound",
+            "_sSingularTitle": "Sound",
+            "_sIconClasses": "SubmissionType Sound",
+            "_sName": "Maroon 5 - Animals during Silver Ult",
+            "_sProfileUrl": "https:\/\/gamebanana.com\/sounds\/85733",
+            "_tsDateAdded": 1770075075,
+            "_tsDateModified": 1772277552,
+            "_bHasFiles": true,
+            "_aTags": [],
+            "_aPreviewMedia": {
+                "_aMetadata": {
+                    "_sAudioUrl": "https:\/\/files.gamebanana.com\/preview\/sounds\/werewolf_lycan_curse_cast_d963c.mp3"
+                }
+            },
+            "_aSubmitter": {
+                "_idRow": 1855017,
+                "_sName": "theredblood",
+                "_bIsOnline": false,
+                "_bHasRipe": false,
+                "_sProfileUrl": "https:\/\/gamebanana.com\/members\/1855017",
+                "_sAvatarUrl": "https:\/\/images.gamebanana.com\/img\/av\/64372502074c2.png"
+            },
+            "_aGame": {
+                "_idRow": 20948,
+                "_sName": "Deadlock",
+                "_sProfileUrl": "https:\/\/gamebanana.com\/games\/20948",
+                "_sIconUrl": "https:\/\/images.gamebanana.com\/img\/ico\/games\/6abe8b273abb4.png"
+            },
+            "_aRootCategory": {
+                "_sName": "Abilities",
+                "_sProfileUrl": "https:\/\/gamebanana.com\/sounds\/cats\/6270",
+                "_sIconUrl": "https:\/\/images.gamebanana.com\/img\/ico\/SoundCategory\/6994997c7860d.png"
+            },
+            "_tsDateUpdated": 1770143740,
+            "_bIsObsolete": false,
+            "_sInitialVisibility": "show",
+            "_bHasContentRatings": false,
+            "_nLikeCount": 44,
+            "_nPostCount": 7,
+            "_bWasFeatured": false,
+            "_nViewCount": 31501,
+            "_bIsOwnedByAccessor": false
+        },
+        {
+            "_idRow": 80204,
+            "_sModelName": "Sound",
+            "_sSingularTitle": "Sound",
+            "_sIconClasses": "SubmissionType Sound",
+            "_sName": "[MODULAR] LittleBigPlanet (LBP) Sounds Overhaul",
+            "_sProfileUrl": "https:\/\/gamebanana.com\/sounds\/80204",
+            "_tsDateAdded": 1747699075,
+            "_tsDateModified": 1794518333,
+            "_bHasFiles": true,
+            "_aTags": [],
+            "_aPreviewMedia": {
+                "_aMetadata": {
+                    "_sAudioUrl": "https:\/\/files.gamebanana.com\/preview\/sounds\/lbp_mod_prev_snd.mp3"
+                }
+            },
+            "_aSubmitter": {
+                "_idRow": 4486172,
+                "_sName": "MaxDaBrd",
+                "_bIsOnline": false,
+                "_bHasRipe": false,
+                "_sProfileUrl": "https:\/\/gamebanana.com\/members\/4486172",
+                "_sAvatarUrl": "https:\/\/images.gamebanana.com\/img\/av\/68c9da9bc39ec.jpeg"
+            },
+            "_aGame": {
+                "_idRow": 20948,
+                "_sName": "Deadlock",
+                "_sProfileUrl": "https:\/\/gamebanana.com\/games\/20948",
+                "_sIconUrl": "https:\/\/images.gamebanana.com\/img\/ico\/games\/6abe8b273abb4.png"
+            },
+            "_aRootCategory": {
+                "_sName": "Sound Packs",
+                "_sProfileUrl": "https:\/\/gamebanana.com\/sounds\/cats\/6308",
+                "_sIconUrl": "https:\/\/images.gamebanana.com\/img\/ico\/SoundCategory\/69c3fae90601b.png"
+            },
+            "_tsDateUpdated": 1791332284,
+            "_bIsObsolete": false,
+            "_sInitialVisibility": "show",
+            "_bHasContentRatings": false,
+            "_nLikeCount": 41,
+            "_nPostCount": 46,
+            "_bWasFeatured": false,
+            "_nViewCount": 29090,
+            "_bIsOwnedByAccessor": false
+        }
+    ]
+}

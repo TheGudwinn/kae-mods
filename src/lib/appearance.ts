@@ -107,7 +107,7 @@ function setWallpaper(url: string | null) {
 export const clearWallpaper = () => setWallpaper(null);
 
 /** Reads an image file, scales it down so it fits in storage, and makes it the background. */
-export async function pickWallpaper(file: File): Promise<void> {
+export async function pickWallpaper(file: Blob): Promise<void> {
   if (!file.type.startsWith("image/")) throw new Error("not an image");
   const bmp = await createImageBitmap(file);
   const k = Math.min(1, 1920 / Math.max(bmp.width, bmp.height));

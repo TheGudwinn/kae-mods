@@ -71,6 +71,18 @@ pub async fn autoexec_write(state: State<'_, AppState>, text: String, was: Strin
     .map_err(err)?
 }
 
+/// The bytes of a picture dropped on the window, for the background of the launcher. Only pictures, and not huge ones.
+#[tauri::command]
+pub async fn read_picture(path: String) -> Result<tauri::ipc::Response, String> {
+    const MAX: u64 = 40 * 1024 * 1024;
+    let path = PathBuf::from(path);
+    let ext = path.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+    if !["png", "jpg", "jpeg", "webp", "bmp", "gif", "avif"].contains(&ext.as_str()) || tokio::fs::metadata(&path).await.map_err(err)?.len() > MAX {
+        return Err("not a picture".into());
+    }
+    Ok(tauri::ipc::Response::new(tokio::fs::read(&path).await.map_err(err)?))
+}
+
 /// Installs a mod from a .vpk or an archive the player picked.
 #[tauri::command]
 pub async fn install_local(state: State<'_, AppState>, path: String) -> Result<InstallResult, String> {

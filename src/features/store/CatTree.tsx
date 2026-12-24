@@ -7,11 +7,11 @@ import CatIcon from "../../components/CatIcon";
 import Icon from "../../components/Icons";
 import { Fold } from "../../components/Leave";
 
-type Props = { cats: Category[] | null; category: number | null; sub: number | null; off: boolean; onChoose: (category: number | null, sub: number | null) => void; /** Tells the names of the sections once they are known. */ onNames: (parent: number | null, list: Category[]) => void };
+type Props = { cats: Category[] | null; category: number | null; sub: number | null; off: boolean; sounds: boolean; onChoose: (category: number | null, sub: number | null) => void; /** Tells the names of the sections once they are known. */ onNames: (parent: number | null, list: Category[]) => void };
 const short = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
 
 /** The sections of the catalog as on the site: a tree with icons and counts, heroes under Skins. */
-export default function CatTree({ cats, category, sub, off, onChoose, onNames }: Props) {
+export default function CatTree({ cats, category, sub, off, sounds, onChoose, onNames }: Props) {
   const { t } = useTranslation();
   const portrait = useHeroPortraits();
   const [kids, setKids] = useState<Record<number, Category[]>>({});
@@ -22,7 +22,7 @@ export default function CatTree({ cats, category, sub, off, onChoose, onNames }:
 
   const load = (id: number) => {
     if (kids[id]) return;
-    call<Category[]>("list_categories", { parent: id }).then(
+    call<Category[]>("list_categories", { parent: id, sounds }).then(
       (r) => (onNames(id, r), setKids((k) => ({ ...k, [id]: r.filter((c) => c.item_count > 0).sort((a, b) => a.name.localeCompare(b.name)) }))),
       () => {},
     );
@@ -50,7 +50,7 @@ export default function CatTree({ cats, category, sub, off, onChoose, onNames }:
 
   return (
     <aside className="block cat-side">
-      <input className="field" type="search" value={find} placeholder={t("catalog.treeFind")} aria-label={t("catalog.treeFind")} onChange={(e) => setFind(e.target.value)} />
+      <input className="field" type="search" value={find} placeholder={t(sounds ? "catalog.treeFindSound" : "catalog.treeFind")} aria-label={t(sounds ? "catalog.treeFindSound" : "catalog.treeFind")} onChange={(e) => setFind(e.target.value)} />
       <nav aria-label={t("catalog.category")}>
         {nothing && (
           <div className="cat-none" role="status">
@@ -62,7 +62,7 @@ export default function CatTree({ cats, category, sub, off, onChoose, onNames }:
         )}
         {!nothing && <button className="cat-row" aria-pressed={!off && category === null} onClick={() => onChoose(null, null)}>
           <CatIcon name="all" />
-          <span>{t("catalog.allMods")}</span>
+          <span>{t(sounds ? "catalog.allSounds" : "catalog.allMods")}</span>
         </button>}
         {cats === null && Array.from({ length: 6 }, (_, i) => <div key={i} className="skeleton cat-wait" aria-hidden="true" />)}
         {cats?.map((c) => {
@@ -73,7 +73,7 @@ export default function CatTree({ cats, category, sub, off, onChoose, onNames }:
             <div key={c.id}>
               <div className="cat-line">
                 <button className="cat-row" aria-pressed={!off && category === c.id && sub === null} onClick={() => onChoose(c.id, null)}>
-                  <CatIcon name={c.name} />
+                  {sounds && c.icon ? <img className="cat-ico" src={c.icon} alt="" loading="lazy" /> : <CatIcon name={sounds && c.name !== "Other/Misc" ? "Sounds" : c.name} />}
                   <span>{catName(t, c.name)}</span>
                   <small>{short(c.item_count)}</small>
                 </button>
@@ -89,7 +89,7 @@ export default function CatTree({ cats, category, sub, off, onChoose, onNames }:
                   return (
                     <button key={k.id} className="cat-row cat-child" aria-pressed={!off && sub === k.id} onClick={() => onChoose(c.id, k.id)}>
                       {face ? <img className="cat-ico" src={face} alt="" loading="lazy" style={{ backgroundColor: heroColor(k.name) }} /> : <i aria-hidden="true" />}
-                      <span>{k.name}</span>
+                      <span>{catName(t, k.name)}</span>
                       <small>{short(k.item_count)}</small>
                     </button>
                   );

@@ -1,5 +1,8 @@
 import { useTranslation } from "react-i18next";
 import { useRef, useState } from "react";
+import { call } from "../../lib/api";
+import Range from "../../components/Range";
+import { isPicture, useFileDrop } from "../../lib/drop";
 import { nsfwMode, type NsfwMode } from "../../lib/nsfw";
 import { WALL_PRESETS, clearWallpaper, pickWallpaper, resetAppearance, setAppearance, useAppearance, useEffectiveWallpaper, useWallpaper, type Appearance as Look } from "../../lib/appearance";
 
@@ -39,7 +42,7 @@ export default function Appearance() {
   const file = useRef<HTMLInputElement>(null);
   const [wallErr, setWallErr] = useState(false);
   const [drag, setDrag] = useState(false);
-  const choose = async (f?: File) => {
+  const choose = async (f?: Blob) => {
     if (!f) return;
     setWallErr(false);
     try {
@@ -48,6 +51,19 @@ export default function Appearance() {
       setWallErr(true);
     }
   };
+  const box = useRef<HTMLDivElement>(null);
+  useFileDrop((e) => {
+    const r = e.type === "leave" ? null : box.current?.getBoundingClientRect();
+    const here = !!r && e.type !== "leave" && e.x >= r.left && e.x <= r.right && e.y >= r.top && e.y <= r.bottom;
+    setDrag(here && e.type !== "drop");
+    if (e.type !== "drop" || !here) return;
+    const path = e.paths.find(isPicture);
+    if (!path) return setWallErr(true);
+    void call<ArrayBuffer>("read_picture", { path }).then(
+      (bytes) => choose(new Blob([bytes], { type: "image/*" })),
+      () => setWallErr(true),
+    );
+  });
   const setHome = (k: keyof Look["home"], v: boolean) => setAppearance({ home: { ...a.home, [k]: v } });
 
   return (
@@ -65,22 +81,13 @@ export default function Appearance() {
 
       <div className="wallset">
         <div
+          ref={box}
           className={`wallprev ${drag ? "is-drag" : ""}`}
           role="button"
           tabIndex={0}
           aria-label={t("appearance.wallDrop")}
           onClick={() => file.current?.click()}
           onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && file.current?.click()}
-          onDragOver={(e) => {
-            e.preventDefault();
-            setDrag(true);
-          }}
-          onDragLeave={() => setDrag(false)}
-          onDrop={(e) => {
-            e.preventDefault();
-            setDrag(false);
-            void choose(e.dataTransfer.files?.[0]);
-          }}
         >
           {/* a small copy of the window: the picture sits in the block with the page, not behind the sidebar */}
           <span className="wp-rail" aria-hidden="true">
@@ -148,12 +155,12 @@ export default function Appearance() {
               <label>
                 <span>{t("appearance.wallDim")}</span>
                 <output>{a.wallDim}%</output>
-                <input className="range" type="range" min={0} max={90} value={a.wallDim} aria-label={t("appearance.wallDim")} onChange={(e) => setAppearance({ wallDim: Number(e.target.value) })} />
+                <Range min={0} max={90} value={a.wallDim} aria-label={t("appearance.wallDim")} onChange={(wallDim) => setAppearance({ wallDim })} />
               </label>
               <label>
                 <span>{t("appearance.wallBlur")}</span>
                 <output>{a.wallBlur}px</output>
-                <input className="range" type="range" min={0} max={24} value={a.wallBlur} aria-label={t("appearance.wallBlur")} onChange={(e) => setAppearance({ wallBlur: Number(e.target.value) })} />
+                <Range min={0} max={24} value={a.wallBlur} aria-label={t("appearance.wallBlur")} onChange={(wallBlur) => setAppearance({ wallBlur })} />
               </label>
             </div>
           )}

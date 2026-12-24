@@ -132,7 +132,11 @@
     "unfav": "Remove from favourites",
     "noFavs": "No favourites here",
     "noFavsText": "Mark a mod with the star and it will appear here.",
-    "noFavsHere": "No favourite mod matches the filters."
+    "noFavsHere": "No favourite mod matches the filters.",
+    "mods": "Mods",
+    "sounds": "Sounds",
+    "allSounds": "All sounds",
+    "treeFindSound": "Sound section"
   },
   "drawer": {
     "peek": "What is inside",
@@ -294,7 +298,14 @@
     "sortShort_name": "Name",
     "sortShort_size": "Size",
     "sortShort_state": "Enabled",
-    "fromFile": "From file"
+    "fromFile": "From file",
+    "dropTitle": "Drop to install",
+    "dropText": ".vpk, .zip, .7z and .rar, several at once if you like",
+    "dropWrong": "This is not a mod. Use .vpk, .zip, .7z or .rar files.",
+    "dropBusy": "The launcher is still busy with the last action. Drop the files a little later.",
+    "fileProgress": "Installing {{n}} of {{total}}: {{name}}",
+    "filesDone": "Mods installed: {{count}}.",
+    "filesFailed": "Not installed: {{list}}"
   },
   "action": {
     "install": "install “{{name}}”",
@@ -1726,7 +1737,17 @@
     "model-replacement": "Models",
     "other-misc": "Other/Misc",
     "sounds": "Sounds",
-    "misc": "Misc"
+    "misc": "Misc",
+    "abilities": "Abilities",
+    "gameplay-events": "Match events",
+    "in-game-music": "In-game music",
+    "item-sounds": "Items",
+    "killsounds": "Kill sounds",
+    "killstreak-music": "Killstreak music",
+    "movement": "Movement",
+    "sound-packs": "Sound packs",
+    "vos": "Voice lines",
+    "weapons": "Weapons"
   },
   "undo": {
     "install": "Undo install",
@@ -1824,7 +1845,19 @@
     "copyFailed": "Could not copy the code.",
     "code": "Crosshair code",
     "paste": "Use code",
-    "badCode": "This is not a Kae Mods crosshair code."
+    "badCode": "This is not a Kae Mods crosshair code.",
+    "preset_tiny": "Tiny dot",
+    "preset_bigdot": "Big dot",
+    "preset_square": "Square",
+    "preset_ring": "Ring",
+    "preset_ringdot": "Ring and dot",
+    "preset_classic": "Classic",
+    "preset_plusdot": "Plus and dot",
+    "preset_thin": "Thin cross",
+    "preset_needles": "Needles",
+    "preset_ticks": "Ticks",
+    "preset_brackets": "Frame",
+    "preset_blocks": "Blocks"
   },
   "autoexec": {
     "title": "Your commands",
@@ -1916,5 +1949,11 @@
     "oldMod": "The mod for moments is outdated and misses some kills.",
     "updateMod": "Update the mod",
     "noMemory": "Windows is almost out of memory, so recording has stopped. Close other programs or restart the computer and it will go on by itself."
+  },
+  "sound": {
+    "play": "Listen",
+    "pause": "Pause",
+    "failed": "Could not play it",
+    "volume": "Listening volume"
   }
 }

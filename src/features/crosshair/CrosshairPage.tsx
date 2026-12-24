@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Icon from "../../components/Icons";
+import Range from "../../components/Range";
 import { call } from "../../lib/api";
 import { PRESETS, RANGES, STANDARD, fromCode, same, saveCrosshairs, savedCrosshairs, toCode, type Crosshair, type NumKey } from "../../lib/crosshair";
 import { humanizeError } from "../../lib/format";
@@ -69,7 +70,7 @@ export default function CrosshairPage({ gameFound, gameRunning }: { gameFound: b
     return (
       <label key={k} className="ch-row">
         <span>{t(`crosshair.${k}`)}</span>
-        <input type="range" min={min} max={max} step={step} value={c[k]} onChange={(e) => put({ ...c, [k]: Number(e.target.value) })} />
+        <Range min={min} max={max} step={step} value={c[k]} onChange={(v) => put({ ...c, [k]: v })} />
         <output>{step < 0.5 ? `${Math.round(c[k] * 100)}%` : c[k]}</output>
       </label>
     );
@@ -110,7 +111,7 @@ export default function CrosshairPage({ gameFound, gameRunning }: { gameFound: b
           </div>
           <label className="ch-row">
             <span>{t("crosshair.zoom")}</span>
-            <input type="range" min={1} max={8} step={1} value={scale} onChange={(e) => setScale(Number(e.target.value))} />
+            <Range min={1} max={8} step={1} value={scale} onChange={setScale} />
             <output>×{scale}</output>
           </label>
           <p className="note">{t("crosshair.about")}</p>

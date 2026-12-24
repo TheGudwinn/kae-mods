@@ -16,6 +16,8 @@ export type Mod = {
   page_url: string;
   /** The catalog marks the mod as 18+. */
   nsfw?: boolean;
+  /** A recording to listen to (sounds only). */
+  audio?: string | null;
 };
 export type Page = { items: Mod[]; total: number; page: number; has_more: boolean; cached_at: number | null };
 export type Category = { id: number; name: string; item_count: number; has_children: boolean; icon: string | null };

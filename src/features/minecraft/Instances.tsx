@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { call } from "../../lib/api";
+import Range from "../../components/Range";
 import Select from "../../components/Select";
 import Icon from "../../components/Icons";
 import GeneralSettings from "./GeneralSettings";
@@ -289,7 +290,7 @@ function Options({ inst, onClose, onSaved, fail }: { inst: Instance; onClose: ()
             </button>
           </div>
           <div className="mc-memrow">
-            <input className="mc-range" type="range" min={1024} max={ram ? Math.min(32768, ram) : 32768} step={256} value={mem} disabled={!custom} aria-label={t("mc.opt.memCustom")} onChange={(e) => setMem(Number(e.target.value))} />
+            <Range className="mc-range" min={1024} max={ram ? Math.min(32768, ram) : 32768} step={256} value={mem} disabled={!custom} aria-label={t("mc.opt.memCustom")} onChange={setMem} />
             <span className="mc-memfield">
               <input className="field" type="number" min={1024} max={65536} step={256} value={mem} disabled={!custom} aria-label="MB" onChange={(e) => setMem(Number(e.target.value))} />
               <span className="note">MB</span>

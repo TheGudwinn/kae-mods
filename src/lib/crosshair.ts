@@ -29,6 +29,7 @@ export const STANDARD: Crosshair = {
   color: [255, 255, 255], outline_color: [0, 0, 0],
 };
 const noDot = { dot_opacity: 0, dot_outline_opacity: 0 };
+const lines0 = { opacity: 0, outline_opacity: 0 };
 export const PRESETS: { id: string; c: Crosshair }[] = [
   { id: "standard", c: STANDARD },
   { id: "dot", c: { ...STANDARD, opacity: 0, outline_opacity: 0, dot_size: 5, dot_opacity: 1, dot_outline: 1, dot_outline_opacity: 1 } },
@@ -36,6 +37,18 @@ export const PRESETS: { id: string; c: Crosshair }[] = [
   { id: "plus", c: { ...STANDARD, ...noDot, gap: 0, width: 2, height: 8, opacity: 1, gap_static: true, outline: 0, outline_opacity: 0, color: [0, 255, 255] } },
   { id: "bold", c: { ...STANDARD, gap: 5, width: 4, height: 10, opacity: 1, gap_static: true, outline: 1, outline_opacity: 1, dot_opacity: 1, dot_outline: 1, color: [255, 80, 200] } },
   { id: "wide", c: { ...STANDARD, gap: 14, width: 2, height: 12, opacity: 0.9, gap_static: true, dot_size: 3, dot_opacity: 1, dot_outline: 1, color: [255, 230, 60] } },
+  { id: "tiny", c: { ...STANDARD, ...lines0, dot_size: 2.5, dot_opacity: 1, dot_outline: 0.5, dot_outline_opacity: 1 } },
+  { id: "bigdot", c: { ...STANDARD, ...lines0, dot_size: 9, dot_opacity: 0.85, dot_outline: 1, dot_outline_opacity: 1, color: [255, 70, 70] } },
+  { id: "square", c: { ...STANDARD, ...noDot, gap: 0, width: 6, height: 3, opacity: 1, gap_static: true, outline: 1, outline_opacity: 1, color: [0, 255, 120] } },
+  { id: "ring", c: { ...STANDARD, ...lines0, dot_size: 14, dot_opacity: 0, dot_outline: 2, dot_outline_opacity: 1, outline_color: [255, 255, 255] } },
+  { id: "ringdot", c: { ...STANDARD, ...lines0, dot_size: 4, dot_opacity: 1, dot_outline: 1.5, dot_outline_gap: 6, dot_outline_opacity: 1, color: [0, 255, 255], outline_color: [0, 255, 255] } },
+  { id: "classic", c: { ...STANDARD, ...noDot, gap: 3, width: 1, height: 7, opacity: 1, gap_static: true, outline: 0, outline_opacity: 0, color: [80, 255, 80] } },
+  { id: "plusdot", c: { ...STANDARD, gap: 4, width: 2, height: 5, opacity: 1, gap_static: true, outline_opacity: 1, dot_size: 2.5, dot_opacity: 1, dot_outline: 1, dot_outline_opacity: 1 } },
+  { id: "thin", c: { ...STANDARD, ...noDot, gap: 0, width: 1, height: 18, opacity: 0.9, gap_static: true, outline: 0, outline_opacity: 0 } },
+  { id: "needles", c: { ...STANDARD, gap: 8, width: 1, height: 18, opacity: 1, gap_static: true, outline_opacity: 0, outline: 0, dot_size: 2, dot_opacity: 1, dot_outline: 0, color: [255, 150, 40] } },
+  { id: "ticks", c: { ...STANDARD, gap: 10, width: 2, height: 4, opacity: 1, gap_static: true, outline_opacity: 1, dot_size: 3, dot_opacity: 1, dot_outline: 1, dot_outline_opacity: 1, color: [255, 80, 80] } },
+  { id: "brackets", c: { ...STANDARD, gap: 13, width: 12, height: 2, opacity: 1, gap_static: true, outline_opacity: 1, dot_size: 3, dot_opacity: 1, dot_outline: 1, dot_outline_opacity: 1 } },
+  { id: "blocks", c: { ...STANDARD, ...noDot, gap: 5, width: 5, height: 5, opacity: 1, gap_static: true, outline_opacity: 1, color: [190, 120, 255] } },
 ];
 
 /** Limits of the numbers and the step of the sliders. The app checks them again before writing. */

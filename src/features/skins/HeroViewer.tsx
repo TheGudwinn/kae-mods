@@ -10,6 +10,7 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { SMAAPass } from "three/examples/jsm/postprocessing/SMAAPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { call } from "../../lib/api";
+import Range from "../../components/Range";
 import Icon from "../../components/Icons";
 import Select from "../../components/Select";
 import { installAnimatedMaterials, type AnimatedMaterials } from "./render/animatedMaterials";
@@ -854,16 +855,14 @@ export default function HeroViewer({ hero, codes, addon }: Props) {
           <Select className="vw-clip" label={t("skins.vw.clip")} value={actionId ?? ""} onChange={pickAction} options={actionOptions} />
           {animBusy && <span className="vw-busy-dot" aria-hidden="true" />}
           <span className="vw-time">{clock2(pos.time)}</span>
-          <input
+          <Range
             className="vw-scrub"
-            type="range"
             min={0}
             max={pos.dur || 1}
             step={0.01}
             value={Math.min(pos.time, pos.dur || 1)}
             aria-label={t("skins.vw.timeline")}
-            onChange={(e) => {
-              const v = Number(e.target.value);
+            onChange={(v) => {
               setPos((p) => ({ ...p, time: v }));
               api.current?.seek(v);
             }}
@@ -891,7 +890,7 @@ function Slide({ label, min, max, step, value, fmt, onChange }: { label: string;
   return (
     <label className="vw-row vw-slide">
       <span>{label}</span>
-      <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} />
+      <Range min={min} max={max} step={step} value={value} onChange={onChange} />
       <b>{fmt(value)}</b>
     </label>
   );

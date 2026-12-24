@@ -41,7 +41,8 @@ pub async fn get<T: serde::de::DeserializeOwned>(pool: &PgPool, source: &str, ke
 
 fn search_key(q: &SearchQuery) -> String {
     let t = q.text.as_deref().map(str::trim).unwrap_or("").to_lowercase();
-    format!("search|{t}|{:?}|{:?}|{}|{}", q.category, q.sort, q.page.max(1), q.per_page)
+    let kind = if q.sounds { "sounds" } else { "search" };
+    format!("{kind}|{t}|{:?}|{:?}|{}|{}", q.category, q.sort, q.page.max(1), q.per_page)
 }
 
 /// Wraps any source: successful responses are cached, and when the network fails the last cached
@@ -99,9 +100,9 @@ impl ModSource for CachedSource {
         }
     }
 
-    async fn categories(&self, parent: Option<i64>) -> Result<Vec<Category>, SourceError> {
-        let key = format!("cats|{parent:?}");
-        match self.inner.categories(parent).await {
+    async fn categories(&self, parent: Option<i64>, sounds: bool) -> Result<Vec<Category>, SourceError> {
+        let key = format!("{}|{parent:?}", if sounds { "sound-cats" } else { "cats" });
+        match self.inner.categories(parent, sounds).await {
             Ok(c) => {
                 let _ = put(&self.pool, self.id(), &key, &c).await;
                 Ok(c)

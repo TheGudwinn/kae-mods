@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from "react";
 import type { AddonContent, InstalledMod, UpdateReport } from "./api";
 
 export type Risk = "high" | "mid" | "low";
@@ -20,20 +21,32 @@ const MEDIUM = new Set(["interface"]);
 
 const ackKey = "kea.patchAck";
 
-export function patchAcked(build: string | null): boolean {
+const ackListeners = new Set<() => void>();
+const onAck = (f: () => void) => {
+  ackListeners.add(f);
+  return () => void ackListeners.delete(f);
+};
+let ackedNow: string | null = null;
+
+function patchAcked(build: string | null): boolean {
   try {
-    return !!build && localStorage.getItem(ackKey) === build;
+    return !!build && (ackedNow === build || localStorage.getItem(ackKey) === build);
   } catch {
     return false;
   }
 }
 
+/** The player said the mods are fine on this game build; every place that warns about them follows. */
+export const usePatchAcked = (build: string | null) => useSyncExternalStore(onAck, () => patchAcked(build));
+
 export function ackPatch(build: string | null) {
+  ackedNow = build;
   try {
     if (build) localStorage.setItem(ackKey, build);
   } catch {
     /* storage can be unavailable; the list just shows again next time */
   }
+  ackListeners.forEach((f) => f());
 }
 
 const parkedKey = "kae.parked";
