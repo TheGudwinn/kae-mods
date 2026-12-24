@@ -100,6 +100,10 @@ cargo test --manifest-path src-tauri/Cargo.toml
 `pnpm dev` in a plain browser shows the interface with sample data. Tests marked `#[ignore]` reach the real GameBanana:
 `cargo test --test live_mods_flow -- --ignored --nocapture`.
 
+## Credits
+
+The 3D hero preview, the Source 2 model reader and the performance presets come from [Deadlock Mod Manager](https://github.com/deadlock-mod-manager/deadlock-mod-manager) by [Stormix](https://github.com/Stormix) and contributors (GPL-3.0). Source 2 decoding follows [ValveResourceFormat](https://github.com/ValveResourceFormat/ValveResourceFormat) (MIT). Details are in [third-party notices](THIRD-PARTY-NOTICES.md).
+
 ## License
 
 [GPL-3.0](LICENSE). See also [third-party notices](THIRD-PARTY-NOTICES.md).

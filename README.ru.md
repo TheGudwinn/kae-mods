@@ -46,6 +46,10 @@
 
 Список серверов, к которым обращается программа, и сборка из исходников описаны в [английском README](README.md)
 
+## Благодарности
+
+3D-просмотр героев, чтение моделей Source 2 и пресеты производительности взяты из [Deadlock Mod Manager](https://github.com/deadlock-mod-manager/deadlock-mod-manager) – [Stormix](https://github.com/Stormix) и участники проекта (GPL-3.0). Разбор форматов Source 2 опирается на [ValveResourceFormat](https://github.com/ValveResourceFormat/ValveResourceFormat) (MIT). Подробности в [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES.md)
+
 ## Лицензия
 
 [GPL-3.0](LICENSE). Проект сообщества, не связан с Valve
