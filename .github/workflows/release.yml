@@ -3,6 +3,8 @@ name: Release
 # Push a tag like v0.3.0 (it must match "version" in tauri.conf.json, package.json and Cargo.toml).
 # A small follow-up release is "0.3.0+1" in those files and v0.3.0.1 as the tag: four numbers are not a valid version there.
 # The release is built, signed and published; installed apps update to it on their next start.
+# Two pages come out of it: vX.Y.Z (the "latest" one: the full edition and every file the updater and the site read)
+# and deadlock-vX.Y.Z with the Deadlock edition alone. Their texts are .github/release-notes*.md: rewrite them each time.
 on:
   push:
     tags: ["v*"]
@@ -46,6 +48,16 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      - name: Read the release notes
+        id: notes
+        shell: bash
+        run: |
+          {
+            echo "body<<END_OF_RELEASE_NOTES"
+            tr -d '\r' < .github/release-notes.md
+            echo "END_OF_RELEASE_NOTES"
+          } >> "$GITHUB_OUTPUT"
+
       - uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -54,8 +66,8 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tagName: ${{ github.ref_name }}
-          releaseName: Release ${{ github.ref_name }}
-          releaseBody: Run the setup file once and later versions install by themselves. The portable exe runs without installing and does not update itself.
+          releaseName: "Kae Mods ${{ github.ref_name }}: Deadlock + Minecraft"
+          releaseBody: ${{ steps.notes.outputs.body }}
           # hidden while the files are uploading; the next step publishes it
           releaseDraft: true
           prerelease: false
@@ -95,8 +107,9 @@ jobs:
             const fs = require("fs"), { SETUP, GITHUB_REPOSITORY, GITHUB_REF_NAME } = process.env;
             const version = require("./src-tauri/tauri.conf.json").version;
             const url = `https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/${SETUP}`;
+            const notes = fs.readFileSync(".github/release-notes-deadlock.md", "utf8").replace(/\r/g, "").trim();
             const signature = fs.readFileSync(`${SETUP}.sig`, "utf8").trim();
-            fs.writeFileSync("latest-deadlock.json", JSON.stringify({ version, notes: "", pub_date: new Date().toISOString(), platforms: { "windows-x86_64": { signature, url } } }, null, 2));
+            fs.writeFileSync("latest-deadlock.json", JSON.stringify({ version, notes, pub_date: new Date().toISOString(), platforms: { "windows-x86_64": { signature, url } } }, null, 2));
           '
           gh release upload "${GITHUB_REF_NAME}" "$setup" "$setup.sig" "$portable" latest-deadlock.json --repo "${GITHUB_REPOSITORY}" --clobber
 
@@ -128,3 +141,12 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release edit "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --draft=false --latest
+
+      # A page of its own for the Deadlock edition. Never "latest": the updater and the site read that one.
+      - name: Publish the Deadlock page
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          gh release create "deadlock-${GITHUB_REF_NAME}" "Kae-Mods-Deadlock-${v}-windows-x64-installer.exe" "Kae-Mods-Deadlock-${v}-windows-x64-portable.exe" --repo "${GITHUB_REPOSITORY}" --target "${GITHUB_SHA}" --title "Kae Mods ${v}: Deadlock" --notes-file .github/release-notes-deadlock.md --latest=false
