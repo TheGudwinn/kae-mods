@@ -25,6 +25,15 @@ fn date_in(path: &str) -> Option<String> {
     ok.then(|| format!("{y}-{m:0>2}-{d:0>2}"))
 }
 
+/// The picture of a card. The site marks it `news-art` and may move the files, so its folder does not matter;
+/// cards without the mark are searched by the known folders, to skip small icons.
+fn cover(card: &str) -> Option<&str> {
+    let pictures = || card.split("<img ").skip(1).filter_map(|x| x.split('>').next()).filter_map(|tag| Some((tag, between(tag, "src=\"", "\"")?)));
+    let safe = |x: &str| x.starts_with('/') || x.starts_with("https://clan.");
+    let marked = pictures().find(|(tag, x)| tag.contains("news-art") && safe(x));
+    marked.or_else(|| pictures().find(|(_, x)| x.starts_with("/news/") || x.starts_with("https://clan."))).map(|(_, x)| x)
+}
+
 /// The cards of the site's news page as the JSON list the interface expects.
 fn parse_news(html: &str, lang: &str) -> Vec<serde_json::Value> {
     let Some(start) = html.find("class=\"news-posters\"") else { return Vec::new() };
@@ -37,7 +46,7 @@ fn parse_news(html: &str, lang: &str) -> Vec<serde_json::Value> {
                 return None;
             }
             let card = &card[..card.find("</a>").unwrap_or(card.len())];
-            let image = card.split("src=\"").skip(1).filter_map(|x| x.split('"').next()).find(|x| x.starts_with("/news/") || x.starts_with("https://clan."));
+            let image = cover(card);
             let tag = between(card, "<small>", "</small>").map(|x| x.split(['<', '·']).next().unwrap_or(""));
             Some(serde_json::json!({
                 "id": path.trim_end_matches('/').rsplit('/').next(),
@@ -109,5 +118,14 @@ mod tests {
         assert_eq!(n[1]["tag"], "Kae Mods");
         assert!(n[1]["image"].is_null());
         assert!(parse_news("<html></html>", "ru").is_empty());
+    }
+
+    #[test]
+    fn a_cover_is_found_in_any_folder_of_the_site() {
+        let card = |img: &str| format!(r#"<img src="/heroes/apollo-cutout.webp">{img}<h2>x</h2>"#);
+        assert_eq!(cover(&card(r#"<img class="news-art" src="/img/covers/remove.ru.jpg?v=3">"#)), Some("/img/covers/remove.ru.jpg?v=3"));
+        assert_eq!(cover(&card(r#"<img src="/news/poster/a.webp">"#)), Some("/news/poster/a.webp"));
+        assert_eq!(cover(&card(r#"<img class="news-art" src="https://evil.example/a.jpg">"#)), None);
+        assert_eq!(cover(&card("")), None);
     }
 }
