@@ -8,6 +8,7 @@ import { catName, formatBytes } from "../../lib/format";
 import { camStateOf, repairTitle, type CamState, type Compat } from "../../lib/compat";
 import MoreMenu from "../../components/MoreMenu";
 import StateMark from "../../components/StateMark";
+import { SearchField } from "../../components/SearchField";
 import Select from "../../components/Select";
 import { useFlip, useSteadyBusy } from "../../lib/motion";
 import Icon from "../../components/Icons";
@@ -522,9 +523,7 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
 
       {total > 0 && (
         <div className="filterbar lib-bar bar-row">
-          <div className="lib-tools">
-            <input className="field search" data-page-search type="search" value={query} placeholder={`${t("library.search")}  ·  Ctrl+K`} aria-label={t("library.search")} onChange={(e) => setQuery(e.target.value)} />
-          </div>
+          <SearchField value={query} label={t("library.search")} onChange={setQuery} />
           <div className="lib-filters" role="group" aria-label={t("library.filters")}>
             <div className="seg" role="radiogroup" aria-label={t("library.status")}>
               {(["all", "on", "off", "updates", ...(clashes.size > 0 ? ["conflicts"] : [])] as Status[]).map((s) => (

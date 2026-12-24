@@ -61,17 +61,31 @@ export default function Select({ value, options, onChange, label, disabled, clas
 
   // Place the menu under the button, or above it when the window ends first.
   useLayoutEffect(() => {
-    if (!open || !btn.current) return;
-    const r = btn.current.getBoundingClientRect();
-    const below = window.innerHeight - r.bottom - 12;
-    const above = r.top - 12;
-    const flip = below < 200 && above > below;
-    setPos({
-      left: Math.min(r.left, window.innerWidth - Math.max(r.width, 200) - 8),
-      width: r.width,
-      max: Math.min(320, flip ? above : below),
-      ...(flip ? { bottom: window.innerHeight - r.top + 6 } : { top: r.bottom + 6 }),
-    });
+    if (!open) return;
+    let was = "";
+    let frame = 0;
+    const until = performance.now() + 700;
+    // the row may still be moving (a search field next to it is closing): the menu follows its button
+    const place = () => {
+      const r = btn.current?.getBoundingClientRect();
+      if (!r) return;
+      const at = `${r.left} ${r.top} ${r.width}`;
+      if (at !== was) {
+        was = at;
+        const below = window.innerHeight - r.bottom - 12;
+        const above = r.top - 12;
+        const flip = below < 200 && above > below;
+        setPos({
+          left: Math.min(r.left, window.innerWidth - Math.max(r.width, 200) - 8),
+          width: r.width,
+          max: Math.min(320, flip ? above : below),
+          ...(flip ? { bottom: window.innerHeight - r.top + 6 } : { top: r.bottom + 6 }),
+        });
+      }
+      if (performance.now() < until) frame = requestAnimationFrame(place);
+    };
+    place();
+    return () => cancelAnimationFrame(frame);
   }, [open]);
 
   useEffect(() => {

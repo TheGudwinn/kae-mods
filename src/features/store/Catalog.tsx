@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { call, type Category, type Mod, type ModDetails, type Page, type Sort } from "../../lib/api";
 import { catClass, catName, compact, humanizeError } from "../../lib/format";
+import { SearchField } from "../../components/SearchField";
 import Select from "../../components/Select";
 import CatTree from "./CatTree";
 import { SoundPic, SoundVolume } from "./SoundPic";
@@ -262,9 +263,7 @@ export default function Catalog({ installedIds, queuedIds, busy, onOpen, onInsta
               </button>
             ))}
           </div>
-          <div className="search-box">
-            <input className="field search" data-page-search type="search" value={text} placeholder={`${t("catalog.search")}  ·  Ctrl+K`} aria-label={t("catalog.search")} onChange={(e) => setText(e.target.value)} />
-          </div>
+          <SearchField value={text} label={t("catalog.search")} onChange={setText} />
           {!searching && !onlyFavs && (
           <Select
             label={t("catalog.sort.most_liked")}
