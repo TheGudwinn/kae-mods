@@ -15,6 +15,9 @@ import Icon from "../../components/Icons";
 import Select from "../../components/Select";
 import { installAnimatedMaterials, type AnimatedMaterials } from "./render/animatedMaterials";
 import { attachNprOutlines } from "./render/nprOutline";
+import { installRecolor, NO_TINT, sameTint, textureOf, type Recolor, type Tint } from "./render/recolor";
+import ColorPanel, { type ColorPart } from "./ColorPanel";
+import { humanizeError } from "../../lib/format";
 import { createPreviewClip, type PreviewAnimation } from "./render/previewAnimation";
 import { assignAbilitySlots, type PreviewAnimationChoice } from "./render/previewActions";
 import { BG_COLOR, DEFAULT_CFG, LIGHTS, loadCfg, saveCapture, storeCfg, type Bg, type LightPreset, type ViewerCfg } from "./viewerConfig";
@@ -48,11 +51,17 @@ function disposeTree(root: THREE.Object3D) {
   });
 }
 
-type ShowResult = { groups: BodyGroup[] };
+type ShowResult = { groups: BodyGroup[]; textures: string[] };
 type ViewerApi = {
   /** Null when a newer model was requested while this one was still being prepared. */
   show: (buf: ArrayBuffer, keepView?: boolean) => Promise<ShowResult | null>;
   reset: () => void;
+  /** Shows the model with these colours. */
+  tint: (tints: Record<string, Tint>) => void;
+  /** Keeps this many pixels at the bottom clear: the picture moves up and shrinks to fit. */
+  inset: (px: number) => void;
+  /** The texture of the part under a point of the page. */
+  partAt: (x: number, y: number) => string | null;
   choose: (chosen: Record<string, number>) => void;
   configure: (c: ViewerCfg) => void;
   snap: (x: number, y: number) => void;
@@ -150,7 +159,7 @@ export default function HeroViewer({ hero, codes, addon }: Props) {
   const [cfg, setCfg] = useState<ViewerCfg>(loadCfg);
   const cfgRef = useRef(cfg);
   cfgRef.current = cfg;
-  const [menu, setMenu] = useState<"view" | "studio" | null>(null);
+  const [menu, setMenu] = useState<"view" | "studio" | "color" | null>(null);
   const [playing, setPlaying] = useState(true);
   const [pos, setPos] = useState({ time: 0, dur: 0 });
   const [full, setFull] = useState(false);
@@ -173,6 +182,15 @@ export default function HeroViewer({ hero, codes, addon }: Props) {
   const [groups, setGroups] = useState<BodyGroup[]>([]);
   const [chosen, setChosen] = useState<Record<string, number>>({});
   const table = useRef<BodyGroup[]>([]);
+  const [parts, setParts] = useState<ColorPart[]>([]);
+  const [tints, setTints] = useState<Record<string, Tint>>({});
+  // the colours as they are kept on disk
+  const [keptTints, setKeptTints] = useState<Record<string, Tint>>({});
+  const [part, setPart] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [colorError, setColorError] = useState("");
+  const pressed = useRef({ x: 0, y: 0 });
+  const colorBox = useRef<HTMLDivElement>(null);
   const [showVariants, setShowVariants] = useState(false);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const [error, setError] = useState("");
@@ -224,6 +242,7 @@ export default function HeroViewer({ hero, codes, addon }: Props) {
     // the game's own material animation (scrolling, jitter, translucency, self-illumination) and the toon outline
     let animated: AnimatedMaterials | null = null;
     let outlines: ReturnType<typeof attachNprOutlines> | null = null;
+    let recolor: Recolor | null = null;
     let simTime = 0;
     let running = true;
     let showTicket = 0;
@@ -265,6 +284,7 @@ export default function HeroViewer({ hero, codes, addon }: Props) {
       if (live.gizmo) drawGizmo();
     };
 
+    let inset = 0;
     const resize = () => {
       const w = el.clientWidth || 1;
       const h = el.clientHeight || 1;
@@ -272,6 +292,10 @@ export default function HeroViewer({ hero, codes, addon }: Props) {
       composer.setPixelRatio(renderer.getPixelRatio());
       composer.setSize(w, h);
       camera.aspect = w / h;
+      if (inset > 0 && inset < h) {
+        const part = (h - inset) / h;
+        camera.setViewOffset(w * part, h * part, (w * part - w) / 2, 0, w, h);
+      } else camera.clearViewOffset();
       camera.updateProjectionMatrix();
       outlines?.setViewportHeight(h);
       wake();
@@ -364,6 +388,27 @@ export default function HeroViewer({ hero, codes, addon }: Props) {
     };
     api.current = {
       reset,
+      tint: (tints) => {
+        recolor?.set(tints);
+        wake();
+      },
+      inset: (px) => {
+        inset = px;
+        resize();
+      },
+      partAt: (x, y) => {
+        if (!model) return null;
+        const r = renderer.domElement.getBoundingClientRect();
+        const ray = new THREE.Raycaster();
+        ray.setFromCamera(new THREE.Vector2(((x - r.left) / r.width) * 2 - 1, 1 - ((y - r.top) / r.height) * 2), camera);
+        for (const hit of ray.intersectObject(model, true)) {
+          const m = hit.object as THREE.Mesh;
+          if (!m.visible || m.userData.previewOutline) continue;
+          const mat = Array.isArray(m.material) ? m.material[hit.face?.materialIndex ?? 0] : m.material;
+          return textureOf(mat);
+        }
+        return null;
+      },
       configure,
       snap: (x, y) => {
         let best: (typeof hits)[number] | null = null;
@@ -432,6 +477,8 @@ export default function HeroViewer({ hero, codes, addon }: Props) {
         }
         animated?.dispose();
         animated = null;
+        recolor?.dispose();
+        recolor = null;
         outlines?.dispose();
         outlines = null;
         if (model) {
@@ -460,6 +507,7 @@ export default function HeroViewer({ hero, codes, addon }: Props) {
         }
         animated = installed;
         if (animated.diagnostics.length > 0) console.warn("hero materials", animated.diagnostics);
+        recolor = installRecolor(model);
         outlines = attachNprOutlines(model);
         outlines.setViewportHeight(Math.max(el.clientHeight, 1));
         outlines.setVisible(live.outlines);
@@ -496,7 +544,7 @@ export default function HeroViewer({ hero, codes, addon }: Props) {
         gm.opacity = 0.22;
         scene.add(grid);
         configure(live);
-        return { groups: read.groups };
+        return { groups: read.groups, textures: recolor.textures };
       },
       choose: (c) => {
         if (!model) return;
@@ -537,6 +585,11 @@ export default function HeroViewer({ hero, codes, addon }: Props) {
     const same = loaded.current?.hero === hero && loaded.current.addon === addon;
     setSoft(same);
     setState("loading");
+    setParts([]);
+    setTints({});
+    setKeptTints({});
+    setPart("");
+    setColorError("");
     fetchModel(hero, codes, addon)
       // an answer that arrives after the hero was switched again is dropped before it reaches the scene
       .then((buf) => (stale ? null : api.current?.show(buf, same)))
@@ -549,6 +602,18 @@ export default function HeroViewer({ hero, codes, addon }: Props) {
         setShownTick((n) => n + 1);
         setSoft(false);
         setState("ready");
+        const textures = res?.textures ?? [];
+        if (textures.length === 0) return;
+        call<(Tint & ColorPart)[]>("recolor_state", { addon, textures }).then(
+          (list) => {
+            if (stale) return;
+            const kept = Object.fromEntries((list ?? []).map((p) => [p.texture, { hue: p.hue, saturation: p.saturation, brightness: p.brightness }]));
+            setParts((list ?? []).map((p) => ({ texture: p.texture, writable: p.writable })));
+            setTints(kept);
+            setKeptTints(kept);
+          },
+          (e) => console.error("recolor state", e),
+        );
       })
       .catch((e) => {
         if (stale) return;
@@ -635,6 +700,40 @@ export default function HeroViewer({ hero, codes, addon }: Props) {
     storeCfg(cfg);
   }, [cfg, ready]);
 
+  useEffect(() => {
+    api.current?.tint(tints);
+  }, [tints, shownTick]);
+  // the hero stands above the colour panel, whatever height its remarks give it
+  useEffect(() => {
+    const box = colorBox.current;
+    if (!box) return;
+    const ro = new ResizeObserver(() => api.current?.inset(box.offsetHeight + 10));
+    ro.observe(box);
+    return () => {
+      ro.disconnect();
+      api.current?.inset(0);
+    };
+  }, [menu, state]);
+  const changedParts = parts.filter((p) => !sameTint(tints[p.texture] ?? NO_TINT, keptTints[p.texture] ?? NO_TINT));
+  const saveColors = async () => {
+    setSaving(true);
+    setColorError("");
+    const model = loaded.current;
+    try {
+      const sent = tints;
+      const r = await call<{ shown: string[]; skipped: [string, string][] }>("recolor_save", { addon, parts: changedParts.map((p) => ({ texture: p.texture, ...(sent[p.texture] ?? NO_TINT) })) });
+      if (loaded.current !== model) return; // another skin is shown by now
+      setKeptTints(sent);
+      const wanted = changedParts.filter((p) => !sameTint(sent[p.texture] ?? NO_TINT, NO_TINT));
+      if (r.skipped.length > 0) setColorError(t("skins.color.skipped", { count: r.skipped.length }));
+      setNote(t(wanted.length > 0 && !wanted.some((p) => r.shown.includes(p.texture)) ? "skins.color.savedLater" : "skins.color.saved"));
+    } catch (e) {
+      setColorError(humanizeError(t, e));
+    } finally {
+      setSaving(false);
+    }
+  };
+
   // timeline position, read from the player a few times a second
   useEffect(() => {
     if (!ready || choices.length === 0) return;
@@ -653,7 +752,8 @@ export default function HeroViewer({ hero, codes, addon }: Props) {
 
   // closes an open menu on a click elsewhere or Escape
   useEffect(() => {
-    if (!menu) return;
+    // the colour panel stays while the model is turned and its parts are picked
+    if (!menu || menu === "color") return;
     const down = (e: PointerEvent) => {
       if (!(e.target as Element).closest(".vw-pop, .vw-menu-btn")) setMenu(null);
     };
@@ -743,7 +843,18 @@ export default function HeroViewer({ hero, codes, addon }: Props) {
   const ready2 = state === "ready";
   return (
     <div ref={view} className={"skin-viewer" + (full ? " is-full" : "")}>
-      <div ref={host} className="skin-canvas" title={t("skins.controls")} />
+      <div
+        ref={host}
+        className="skin-canvas"
+        title={menu === "color" ? undefined : t("skins.controls")}
+        onPointerDown={(e) => (pressed.current = { x: e.clientX, y: e.clientY })}
+        onClick={(e) => {
+          // a click picks the part under it; turning the model ends in a click as well, but further away
+          if (menu !== "color" || Math.hypot(e.clientX - pressed.current.x, e.clientY - pressed.current.y) > 4) return;
+          const hit = api.current?.partAt(e.clientX, e.clientY);
+          if (hit && parts.some((p) => p.texture === hit && p.writable)) setPart(hit);
+        }}
+      />
       {state === "loading" && !soft && <div className="skin-veil">{t("skins.loading")}</div>}
       {state === "loading" && soft && <div className="vw-busy">{t("skins.vw.busy")}</div>}
       {state === "error" && (
@@ -762,6 +873,10 @@ export default function HeroViewer({ hero, codes, addon }: Props) {
           <button className="vw-pill vw-menu-btn" aria-expanded={menu === "studio"} onClick={() => setMenu(menu === "studio" ? null : "studio")}>
             <Icon name="image" size={15} />
             {t("skins.vw.studio")}
+          </button>
+          <button className="vw-pill vw-menu-btn" aria-expanded={menu === "color"} disabled={!ready2 || parts.length === 0} onClick={() => setMenu(menu === "color" ? null : "color")}>
+            <Icon name="palette" size={15} />
+            {t("skins.color.title")}
           </button>
           <button className="vw-tag" aria-pressed={cfg.smaa} title={t("skins.vw.smaaHint")} onClick={() => up({ smaa: !cfg.smaa })}>
             SMAA
@@ -792,6 +907,11 @@ export default function HeroViewer({ hero, codes, addon }: Props) {
           <button className="btn btn-sm vw-reset" onClick={() => api.current?.reset()}>
             {t("skins.resetView")}
           </button>
+        </div>
+      )}
+      {menu === "color" && ready2 && (
+        <div ref={colorBox} className="vw-pop vw-color" role="dialog" aria-label={t("skins.color.title")}>
+          <ColorPanel parts={parts} tints={tints} part={part} onPart={setPart} onChange={setTints} dirty={changedParts.length > 0} saving={saving} error={colorError} onSave={() => void saveColors()} />
         </div>
       )}
       {menu === "studio" && (
@@ -860,7 +980,7 @@ export default function HeroViewer({ hero, codes, addon }: Props) {
         </div>
       )}
 
-      {abilities.length > 0 && (ready2 || soft) && (
+      {abilities.length > 0 && (ready2 || soft) && menu !== "color" && (
         <div className="vw-slots" role="group" aria-label={t("skins.vw.abilities")}>
           {abilities.map((a, i) => {
             const act = slots[i]?.action ?? null;
@@ -884,7 +1004,7 @@ export default function HeroViewer({ hero, codes, addon }: Props) {
         </div>
       )}
 
-      {choices.length > 0 && (ready2 || soft) && (
+      {choices.length > 0 && (ready2 || soft) && menu !== "color" && (
         <div className="vw-anim">
           <button className="vw-play" aria-label={playing ? t("skins.vw.pause") : t("skins.vw.play")} onClick={togglePlay}>
             <Icon name={playing ? "pause" : "play"} size={16} />

@@ -246,7 +246,8 @@ export default function Select({ value, options, onChange, label, disabled, clas
               </button>
             ))}
           </div>,
-          document.body,
+          // in full screen only what is inside the full-screen element is drawn
+          document.fullscreenElement ?? document.body,
         )}
     </>
   );

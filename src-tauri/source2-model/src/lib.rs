@@ -18,6 +18,7 @@ pub mod skeleton;
 pub mod vmesh;
 pub mod vpk_extract;
 pub mod vtex;
+pub mod vtex_write;
 
 use std::io::Cursor;
 use std::path::Path;

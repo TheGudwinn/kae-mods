@@ -111,6 +111,6 @@ export default function TooltipLayer() {
     <div ref={box} className="tip" role="tooltip" style={{ left: 0, top: 0, visibility: "hidden" }}>
       {tip.text}
     </div>,
-    document.body,
+    document.fullscreenElement ?? document.body,
   );
 }

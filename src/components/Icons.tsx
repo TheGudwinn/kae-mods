@@ -114,6 +114,7 @@ const paths: Record<string, ReactNode> = {
   ),
   expand: <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />,
   pause: <path d="M8 5.5v13M16 5.5v13" />,
+  palette: <path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 1.6-2.2-.5-1.6.4-2.8 2-2.8H18a3 3 0 0 0 3-3c0-5.5-4-10-9-10zM7.5 12h.01M10 7.8h.01M14.8 8h.01" />,
   sliders: <path d="M4 7h9M17 7h3M4 17h3M11 17h9M13 4.5v5M7 14.5v5" />,
   image: (
     <>

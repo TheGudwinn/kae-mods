@@ -336,6 +336,12 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
             ])
           : JSON.stringify([]),
       );
+    case "recolor_state":
+      return r(((args?.textures as string[]) ?? []).map((texture) => ({ texture, hue: 0, saturation: 1, brightness: 1, writable: true })));
+    case "recolor_save":
+      return r({ changed: true, shown: ((args?.parts as { texture: string }[]) ?? []).map((p) => p.texture), skipped: [] });
+    case "sync_recolors":
+      return r({ changed: false, shown: [], skipped: [] });
     case "scan_compat":
       return r({ findings: [{ kind: "sound_tags_old", severity: "warn", model: "models/heroes_wip/necro/necro.vmdl_c", mods: ["pak05_dir.vpk"] }], fixed: [], kept: [{ file: "pak02_dir.vpk", models: ["models/heroes_wip/ivy/ivy.vmdl_c"] }], details: { mods_scanned: 4, hero_models: 1, models_looked_into: 1, mods_unreadable: [], skipped: [] } });
     case "describe_installed":

@@ -380,7 +380,8 @@
 }
 .home-solo { grid-template-areas: "hero hero" "partner partner" "mine mine" "popular popular" "news news" "pnews pnews"; grid-template-rows: none; }
 .home .side { display: contents; }
-.home .hero { grid-area: hero; }
+/* as tall as the column next to it, however many cards that has */
+.home .hero { grid-area: hero; align-self: stretch; height: auto; max-height: none; }
 .home .popular { grid-area: popular; margin-top: 10px; }
 .home .panel-news { grid-area: news; }
 .home .panel-mine { grid-area: mine; }
@@ -4058,3 +4059,15 @@ input.range.range:disabled { opacity: 0.4; cursor: default; }
 .clash-list summary:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; border-radius: 6px; }
 .clash-list .paths { margin: 8px 0 0; list-style: none; }
 .clash-list .row { flex-wrap: wrap; }
+
+/* colour panel of the hero viewer */
+/* a strip along the bottom, in place of the animation controls: the hero stays in sight */
+.vw-color { top: auto; bottom: 10px; right: 10px; width: auto; max-width: 560px; margin: 0 auto; }
+.vw-color .vw-slide { grid-template-columns: 108px 1fr 44px; min-height: 30px; padding-top: 0; }
+.vw-color .vw-slide .range.range { grid-column: auto; }
+.vw-color .vw-slide b { text-align: right; }
+.vw-color .vw-part { width: 100%; }
+.vw-color .vw-hint { margin: 2px 6px; font-size: 12.5px; }
+.vw-hue input.range.range::-webkit-slider-runnable-track { background: linear-gradient(90deg, #35c7c7, #3a6fe0, #b04be0, #e0503f, #d9c43a, #45c04f, #35c7c7); }
+.vw-color-foot { display: flex; gap: 8px; margin-top: 4px; }
+.vw-color-foot .btn { flex: 1; }

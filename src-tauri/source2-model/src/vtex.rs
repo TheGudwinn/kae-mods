@@ -471,6 +471,15 @@ impl VtexHeader {
         self.decode_mip(data, level)
     }
 
+    /// One mip level as RGBA8, for writing it back changed.
+    pub(crate) fn decode_level(&self, data: &[u8], level: u32) -> Result<DecodedTexture> {
+        self.decode_mip(data, level)
+    }
+
+    pub fn stores_packed_mips(&self, data: &[u8]) -> bool {
+        self.compressed_mip_sizes(data).is_some()
+    }
+
     fn decode_mip(&self, data: &[u8], level: u32) -> Result<DecodedTexture> {
         use VtexFormat::*;
 
