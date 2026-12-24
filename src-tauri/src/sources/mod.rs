@@ -107,6 +107,9 @@ pub struct ModDetails {
     pub downloads: Option<u64>,
     pub images: Vec<String>,
     pub files: Vec<ModFile>,
+    /// Earlier versions the author archived. Installed only when a 1-click link asks for one of them.
+    #[serde(default)]
+    pub old_files: Vec<ModFile>,
     pub cached_at: Option<i64>,
 }
 

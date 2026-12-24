@@ -117,6 +117,8 @@ struct Rec {
     text: Option<String>,
     #[serde(rename = "_aFiles", default)]
     files: Vec<WireFile>,
+    #[serde(rename = "_aArchivedFiles", default)]
+    old_files: Vec<WireFile>,
 }
 
 #[derive(Deserialize)]
@@ -183,22 +185,19 @@ fn parse_list(body: &[u8], page: u32) -> Result<SearchPage, SourceError> {
 
 fn parse_details(body: &[u8]) -> Result<ModDetails, SourceError> {
     let r: Rec = serde_json::from_slice(body).map_err(|e| SourceError::Parse(e.to_string()))?;
-    let files = r
-        .files
-        .iter()
-        .filter(|f| !f.archived)
-        .map(|f| ModFile {
-            id: f.id.to_string(),
-            name: f.name.clone(),
-            size: f.size,
-            url: f.url.clone(),
-            md5: f.md5.clone().filter(|m| m.len() == 32),
-            av_clean: f.av.as_deref() == Some("clean"),
-            added: f.added,
-        })
-        .collect();
+    let file = |f: &WireFile| ModFile {
+        id: f.id.to_string(),
+        name: f.name.clone(),
+        size: f.size,
+        url: f.url.clone(),
+        md5: f.md5.clone().filter(|m| m.len() == 32),
+        av_clean: f.av.as_deref() == Some("clean"),
+        added: f.added,
+    };
+    let files = r.files.iter().filter(|f| !f.archived).map(file).collect();
+    let old_files = r.files.iter().filter(|f| f.archived).chain(&r.old_files).map(file).collect();
     let images = r.media.as_ref().map(|m| m.images.iter().filter_map(image_url).collect()).unwrap_or_default();
-    Ok(ModDetails { summary: summary(&r), description_html: r.text.clone(), downloads: r.downloads, images, files, cached_at: None })
+    Ok(ModDetails { summary: summary(&r), description_html: r.text.clone(), downloads: r.downloads, images, files, old_files, cached_at: None })
 }
 
 fn parse_categories(body: &[u8]) -> Result<Vec<Category>, SourceError> {
@@ -400,6 +399,16 @@ mod tests {
         assert_eq!(f.md5.as_deref().map(str::len), Some(32));
         assert!(f.av_clean && f.size > 0);
         assert!(d.summary.updated_at > 0);
+    }
+
+    #[test]
+    fn archived_files_are_kept_apart() {
+        let body = br#"{"_idRow":1,"_sName":"x","_aFiles":[{"_idRow":3,"_sFile":"new.zip","_sAvResult":"clean"}],
+            "_aArchivedFiles":[{"_idRow":2,"_sFile":"old.zip","_bIsArchived":true,"_sAvResult":"clean"}]}"#;
+        let d = parse_details(body).unwrap();
+        assert_eq!(d.files.iter().map(|f| f.id.as_str()).collect::<Vec<_>>(), ["3"]);
+        assert_eq!(d.old_files.iter().map(|f| f.id.as_str()).collect::<Vec<_>>(), ["2"]);
+        assert!(parse_details(br#"{"_idRow":1,"_sName":"x"}"#).unwrap().old_files.is_empty());
     }
 
     #[test]

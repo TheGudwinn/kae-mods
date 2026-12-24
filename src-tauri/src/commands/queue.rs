@@ -111,10 +111,15 @@ fn notify(app: &AppHandle) {
 /// Checks that can be answered immediately, then puts the file in the queue. Returns the queue id.
 #[tauri::command]
 pub async fn enqueue_install(app: AppHandle, state: State<'_, AppState>, mod_id: String, file_id: Option<String>) -> Result<i64, String> {
+    enqueue(app, state, mod_id, file_id, true).await
+}
+
+/// `archived`: whether `file_id` may be an earlier version. The player can ask for one, a build takes the current file instead.
+pub async fn enqueue(app: AppHandle, state: State<'_, AppState>, mod_id: String, file_id: Option<String>, archived: bool) -> Result<i64, String> {
     let source = state.source();
     let details = source.get_mod_details(&mod_id).await.map_err(err)?;
     let file = match &file_id {
-        Some(id) => details.files.iter().find(|f| &f.id == id),
+        Some(id) => details.files.iter().chain(details.old_files.iter().filter(|_| archived)).find(|f| &f.id == id),
         None => details.files.first(),
     }
     .ok_or("no_files")?

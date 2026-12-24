@@ -30,6 +30,8 @@ export type ModDetails = {
   downloads: number | null;
   images: string[];
   files: ModFile[];
+  /** Earlier versions the author archived. */
+  old_files?: ModFile[];
   cached_at: number | null;
 };
 

@@ -11,7 +11,7 @@ import { parseLink, type LinkRequest } from "./link";
 import "./community.css";
 
 interface Installed { profile: string; queued: number; already: number; failed: string[] }
-type Item = { id: string; name: string; thumbnail: string | null; mod: Mod; file: ModFile | null };
+type Item = { id: string; name: string; thumbnail: string | null; mod: Mod; file: ModFile | null; old: boolean };
 
 export default function LinkInstall({ onInstalled, onFile }: { onInstalled: () => void; onFile: (mod: Mod, fileId: string, flagged: boolean) => void }) {
   const { t } = useTranslation();
@@ -44,7 +44,11 @@ export default function LinkInstall({ onInstalled, onFile }: { onInstalled: () =
     void Promise.all(
       request.ids.map((id) =>
         call<ModDetails>("mod_details", { id }).then(
-          (d): Item => ({ id, name: d.summary.name, thumbnail: d.images[0] ?? null, mod: d.summary, file: d.files.find((f) => f.id === request.fileId) ?? null }),
+          (d): Item => {
+            const file = d.files.find((f) => f.id === request.fileId);
+            const old = d.old_files?.find((f) => f.id === request.fileId);
+            return { id, name: d.summary.name, thumbnail: d.images[0] ?? null, mod: d.summary, file: file ?? old ?? null, old: !file && !!old };
+          },
           () => null,
         ),
       ),
@@ -104,6 +108,7 @@ export default function LinkInstall({ onInstalled, onFile }: { onInstalled: () =
           </ul>
         )}
         {!!items?.[0]?.file && <p className="note">{t("link.file", { name: items[0].file.name })}</p>}
+        {!!items?.[0]?.old && <p className="note note-warn">{t("link.oldFile")}</p>}
         {note && <p className={note.bad ? "note note-warn" : "note"}>{note.text}</p>}
         <div className="cm-actions">
           {!!items?.length && (

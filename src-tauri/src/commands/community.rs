@@ -231,11 +231,11 @@ pub async fn pack_install(app: AppHandle, state: State<'_, AppState>, name: Stri
     }
     let mut out = PackInstall { profile: profile.ok_or("name_taken")?, queued: 0, already: 0, failed: vec![] };
     for m in mods {
-        match super::enqueue_install(app.clone(), app_state(&app), m.id.clone(), m.file_id.clone()).await {
+        match super::queue::enqueue(app.clone(), app_state(&app), m.id.clone(), m.file_id.clone(), false).await {
             Ok(_) => out.queued += 1,
             Err(e) if e == "already_installed" || e == "already_queued" => out.already += 1,
             // the chosen file is gone from the page: take the page's current one
-            Err(e) if e == "no_files" && m.file_id.is_some() => match super::enqueue_install(app.clone(), app_state(&app), m.id.clone(), None).await {
+            Err(e) if e == "no_files" && m.file_id.is_some() => match super::queue::enqueue(app.clone(), app_state(&app), m.id.clone(), None, false).await {
                 Ok(_) => out.queued += 1,
                 Err(_) => out.failed.push(m.name),
             },

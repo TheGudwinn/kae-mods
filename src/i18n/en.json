@@ -1623,6 +1623,7 @@
     "titleSounds": "Install sounds from the site?",
     "file": "File: {{name}}",
     "fileGone": "This file is no longer on the page of “{{name}}”. Pick another one in the catalog.",
+    "oldFile": "This is an earlier version: the author has replaced it with a newer one.",
     "defaultName": "Mods from the site",
     "cancel": "Cancel",
     "done": "Done",

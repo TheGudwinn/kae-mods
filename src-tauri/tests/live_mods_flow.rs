@@ -162,3 +162,26 @@ async fn real_sounds_install_and_come_off() {
     }
     assert!(installed >= 3, "only {installed} of 5 sounds installed");
 }
+
+/// A 1-click link may ask for a version the author has archived.
+#[tokio::test]
+#[ignore]
+async fn a_real_archived_file_installs() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("Deadlock");
+    let citadel = root.join("game/citadel");
+    std::fs::create_dir_all(&citadel).unwrap();
+    std::fs::write(citadel.join("gameinfo.gi"), std::fs::read(REAL_GAMEINFO).expect("real gameinfo.gi (read-only copy)")).unwrap();
+    let game = validate_game_dir(&root).unwrap();
+    let gb = GameBanana::new(Arc::new(NetService::new(NetConfig::default()).unwrap()));
+    let journal = Journal::open(tmp.path().join("journal.jsonl"));
+    let (staging, backups) = (tmp.path().join("staging"), tmp.path().join("backups"));
+    let ctx = Ctx { game: &game, staging: &staging, backups: &backups, journal: &journal, limits: Limits::default() };
+
+    let d = gb.get_mod_details("610813").await.unwrap();
+    assert!(d.files.iter().all(|f| f.id != "1632703"));
+    let f = d.old_files.iter().find(|f| f.id == "1632703").expect("listed among the archived files");
+    let dest = tmp.path().join("old.zip");
+    gb.download(f, &dest, &AtomicBool::new(false), &|_| {}).await.unwrap();
+    assert!(!install_mod(&ctx, &dest, 1, 1).unwrap().files.is_empty());
+}
