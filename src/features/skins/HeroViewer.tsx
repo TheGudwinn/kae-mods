@@ -71,6 +71,8 @@ const AXES = [
   { v: [0, 0, 1], color: "#6c9fd8", label: "Z" },
 ] as const;
 const GIZMO = 96;
+/** Milliseconds between frames: 60 a second, whatever the screen can do. */
+const FRAME = 1000 / 60;
 
 type Ability = { class: string; name: string; icon: string | null; clip: string | null };
 
@@ -232,6 +234,37 @@ export default function HeroViewer({ hero, codes, addon }: Props) {
     const clock = new THREE.Clock();
     let home = { pos: new THREE.Vector3(0, 1, 4), target: new THREE.Vector3(0, 1, 0) };
 
+    // Frames are drawn only while the window is in use (or a clip is being recorded): the page of a minimised
+    // window still counts as visible, and the game needs the graphics card more. A change made meanwhile asks
+    // for one frame with wake().
+    let raf = 0;
+    let drawn = 0;
+    let dirty = true;
+    let gone = false;
+    const active = () => recorder.current !== null || (!document.hidden && document.hasFocus());
+    const wake = () => {
+      dirty = true;
+      if (!raf && !gone) raf = requestAnimationFrame(loop);
+    };
+    const loop = (now: number) => {
+      raf = 0;
+      const on = active();
+      if (!on && !dirty) return;
+      if (on) raf = requestAnimationFrame(loop);
+      const late = now - drawn;
+      // a millisecond of slack, so a 60 Hz screen does not lose every other frame
+      if (on && late < FRAME - 1) return;
+      drawn = late > FRAME * 2 ? now : drawn + FRAME;
+      dirty = false;
+      const dt = Math.min(clock.getDelta(), 0.1);
+      controls.update();
+      mixer?.update(dt);
+      if (running) simTime += dt;
+      animated?.update(simTime);
+      composer.render();
+      if (live.gizmo) drawGizmo();
+    };
+
     const resize = () => {
       const w = el.clientWidth || 1;
       const h = el.clientHeight || 1;
@@ -241,6 +274,7 @@ export default function HeroViewer({ hero, codes, addon }: Props) {
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       outlines?.setViewportHeight(h);
+      wake();
     };
     const ro = new ResizeObserver(resize);
     ro.observe(el);
@@ -296,18 +330,6 @@ export default function HeroViewer({ hero, codes, addon }: Props) {
       }
     };
 
-    let raf = 0;
-    const loop = () => {
-      raf = requestAnimationFrame(loop);
-      controls.update();
-      const dt = Math.min(clock.getDelta(), 0.1);
-      mixer?.update(dt);
-      if (running) simTime += dt;
-      animated?.update(simTime);
-      composer.render();
-      if (live.gizmo) drawGizmo();
-    };
-
     const configure = (c: ViewerCfg) => {
       live = c;
       const [env, k, r, f] = LIGHTS[c.light];
@@ -331,12 +353,14 @@ export default function HeroViewer({ hero, codes, addon }: Props) {
         if (!m.isMesh) return;
         for (const mat of Array.isArray(m.material) ? m.material : [m.material]) (mat as THREE.MeshStandardMaterial).wireframe = c.wire;
       });
+      wake();
     };
 
     const reset = () => {
       camera.position.copy(home.pos);
       controls.target.copy(home.target);
       controls.update();
+      wake();
     };
     api.current = {
       reset,
@@ -357,6 +381,7 @@ export default function HeroViewer({ hero, codes, addon }: Props) {
         const dir = best.dir.clone().add(new THREE.Vector3(0.0001, 0, 0.0001)).normalize();
         camera.position.copy(controls.target).addScaledVector(dir, dist);
         controls.update();
+        wake();
       },
       shot: () => {
         composer.render();
@@ -364,6 +389,7 @@ export default function HeroViewer({ hero, codes, addon }: Props) {
       },
       stream: () => renderer.domElement.captureStream(30),
       playTracks: (animation) => {
+        wake();
         if (!model || !mixer) return;
         action?.stop();
         action = null;
@@ -392,6 +418,7 @@ export default function HeroViewer({ hero, codes, addon }: Props) {
         mixer.timeScale = 1;
         mixer.update(0);
         mixer.timeScale = ts;
+        wake();
       },
       info: () => ({ time: action?.time ?? 0, dur: action?.getClip().duration ?? 0 }),
       show: async (buf, keepView) => {
@@ -471,12 +498,22 @@ export default function HeroViewer({ hero, codes, addon }: Props) {
         configure(live);
         return { groups: read.groups };
       },
-      choose: (c) => model && applyGroups(model, table.current, c),
+      choose: (c) => {
+        if (!model) return;
+        applyGroups(model, table.current, c);
+        wake();
+      },
     };
     configure(live);
-    loop();
+    // the wheel turns the model of a window that is not in front, too
+    controls.addEventListener("start", wake);
+    window.addEventListener("focus", wake);
+    document.addEventListener("visibilitychange", wake);
     setReady(true);
     return () => {
+      window.removeEventListener("focus", wake);
+      document.removeEventListener("visibilitychange", wake);
+      gone = true;
       cancelAnimationFrame(raf);
       ro.disconnect();
       controls.dispose();

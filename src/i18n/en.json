@@ -373,6 +373,7 @@
     "already_queued": "This mod is already in the download queue.",
     "file_busy": "A file is in use or protected, so it could not be changed. Close the game and other mod managers and try again.",
     "chunks": "This mod is split over several chunk files, so it cannot be switched safely from here.",
+    "backup_gone": "This can no longer be undone: the copy of the mod is gone. Copies are kept for 14 days and take up to 1 GB.",
     "undo_newer": "Something else has changed since. Undo the changes one by one in the library.",
     "game_running": "Close Deadlock first.",
     "dmm_running": "Close Deadlock Mod Manager first.",

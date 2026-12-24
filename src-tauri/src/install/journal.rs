@@ -86,9 +86,18 @@ impl Journal {
         Ok(entry)
     }
 
+    /// False when a copy that undoing `batch` needs is no longer kept (see `backups`).
+    pub fn undoable(&self, batch: &str) -> Result<bool, String> {
+        Ok(copies_exist(&self.entries().map_err(|e| e.to_string())?, batch))
+    }
+
     /// Undo every not-yet-rolled-back entry of `batch`, newest first. Returns how many were undone.
     pub fn rollback_batch(&self, batch: &str) -> Result<usize, InstallError> {
         let mut all = self.entries()?;
+        // checked first, so a batch is never left half undone for the lack of a copy
+        if !copies_exist(&all, batch) {
+            return Err(InstallError::BackupGone);
+        }
         let mut n = 0;
         for i in (0..all.len()).rev() {
             if all[i].batch != batch || all[i].rolled_back {
@@ -101,6 +110,13 @@ impl Journal {
         }
         Ok(n)
     }
+}
+
+fn copies_exist(entries: &[Entry], batch: &str) -> bool {
+    entries.iter().filter(|e| e.batch == batch && !e.rolled_back).all(|e| match &e.op {
+        Op::ReplaceFile { backup, .. } | Op::DeleteFile { backup, .. } => backup.is_file(),
+        _ => true,
+    })
 }
 
 fn undo(op: &Op) -> Result<(), InstallError> {

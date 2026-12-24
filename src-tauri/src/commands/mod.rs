@@ -100,7 +100,7 @@ pub(crate) fn err<E: std::fmt::Display>(e: E) -> String {
     e.to_string()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn detect_game(state: State<'_, AppState>) -> Result<Option<GameInstall>, String> {
     state.game()
 }

@@ -1,3 +1,4 @@
+pub mod backups;
 pub mod error;
 pub mod extract;
 pub mod foreign;

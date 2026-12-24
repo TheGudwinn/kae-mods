@@ -87,6 +87,8 @@ pub fn run() {
             }
             app.manage(commands::AppState::new(net.clone(), gb.clone(), app_dir, loaded));
             commands::start_moments(app.handle());
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move { commands::trim_backups(&handle.state::<commands::AppState>()).await });
             // Warm up the local database in the background so the first install is not delayed.
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {

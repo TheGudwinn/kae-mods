@@ -387,10 +387,30 @@ fn last_batch(path: &Path) -> Result<Option<String>, String> {
     Ok(entries.into_iter().rev().find(|e| !e.rolled_back).map(|e| e.batch))
 }
 
+/// Keeps the copies of removed and replaced mods within their limits. Runs once at start and not after every
+/// action, so whatever was done since the launcher was opened can be undone.
+pub async fn trim_backups(state: &AppState) {
+    use crate::install::backups;
+    let _guard = state.busy.lock().await;
+    let d = dirs(state);
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|t| t.as_secs() as i64).unwrap_or(0);
+    let done = tokio::task::spawn_blocking(move || backups::trim(&d.backups, &Journal::open(&d.journal), now, backups::MAX_AGE_SECS, backups::MAX_BYTES)).await;
+    match done {
+        Ok(Ok(t)) if t.files > 0 => println!("old copies of mods removed: {} files, {} MB", t.files, t.bytes / 1_048_576),
+        Ok(Err(e)) => eprintln!("old copies of mods were not checked: {e}"),
+        _ => {}
+    }
+}
+
 /// What "Undo" would revert right now.
 #[tauri::command]
 pub async fn last_action(state: State<'_, AppState>) -> Result<Option<LastAction>, String> {
-    let Some(batch) = last_batch(&dirs(&state).journal)? else { return Ok(None) };
+    let journal = dirs(&state).journal;
+    let Some(batch) = last_batch(&journal)? else { return Ok(None) };
+    // its copies are no longer kept: there is nothing to offer, and older actions wait behind this one
+    if !Journal::open(&journal).undoable(&batch)? {
+        return Ok(None);
+    }
     let (kind, id) = batch_parts(&batch);
     let mod_name = match (kind, id) {
         ("profile", Some(id)) => crate::profiles::store::name_of(&state.db().await?.pool, id).await.map_err(err)?,

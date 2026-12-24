@@ -235,16 +235,23 @@ export default function App() {
   };
   const markChanged = useCallback(() => setPending(true), []);
 
-  // Is the game running? Asked every few seconds; changes made meanwhile apply on the next start.
+  // Is the game running? Asked every few seconds, less often while the window is not in use
+  // (the game is likely in front of it) and at once when it is back; changes made meanwhile apply on the next start.
   useEffect(() => {
     if (!isTauri) return;
     let alive = true;
-    const poll = () => void call<boolean>("game_running").then((r) => alive && setRunning(r), () => {});
+    let last = 0;
+    const poll = () => {
+      last = Date.now();
+      void call<boolean>("game_running").then((r) => alive && setRunning(r), () => {});
+    };
     poll();
-    const id = setInterval(poll, 4000);
+    const id = setInterval(() => (document.hasFocus() || Date.now() - last >= 11_000) && poll(), 4000);
+    window.addEventListener("focus", poll);
     return () => {
       alive = false;
       clearInterval(id);
+      window.removeEventListener("focus", poll);
     };
   }, []);
   const wasRunning = useRef(false);

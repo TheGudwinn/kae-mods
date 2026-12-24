@@ -169,7 +169,7 @@ pub async fn hero_model(state: State<'_, AppState>, hero: String, codes: Option<
         let glb = render(&g.citadel_dir, &g.addons_dir, &hero, &codes, addon.as_deref())?;
         if std::fs::create_dir_all(&cache).is_ok() {
             let _ = std::fs::write(&file, &glb);
-            prune(&cache);
+            prune(&cache, CACHE_KEEP, CACHE_MAX_BYTES);
         }
         Ok(glb)
     })
@@ -409,22 +409,50 @@ pub async fn hero_clips(state: State<'_, AppState>, hero: String) -> Result<Vec<
 /// Bumped when the decoder changes what it writes, so old cache files are not used.
 const CACHE_VERSION: u32 = 7;
 const CACHE_KEEP: usize = 40;
+const CACHE_MAX_BYTES: u64 = 300 * 1024 * 1024;
 
-/// Keeps the newest cached models only.
-fn prune(dir: &Path) {
+/// Keeps the newest cached models only: at most `keep` files and `max_bytes` in total. The newest one always stays.
+fn prune(dir: &Path, keep: usize, max_bytes: u64) {
     let Ok(rd) = std::fs::read_dir(dir) else { return };
-    let mut files: Vec<_> = rd.flatten().filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path()))).collect();
-    if files.len() <= CACHE_KEEP {
-        return;
-    }
+    let mut files: Vec<_> = rd.flatten().filter_map(|e| e.metadata().ok().and_then(|m| Some((m.modified().ok()?, e.path(), m.len())))).collect();
     files.sort();
-    for (_, path) in &files[..files.len() - CACHE_KEEP] {
-        let _ = std::fs::remove_file(path);
+    let mut total = 0;
+    for (i, (_, path, len)) in files.iter().rev().enumerate() {
+        total += len;
+        if i > 0 && (i >= keep || total > max_bytes) {
+            let _ = std::fs::remove_file(path);
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_cache_is_limited_by_count_and_size() {
+        let make = |sizes: &[usize]| {
+            let dir = tempfile::tempdir().unwrap();
+            for (i, n) in sizes.iter().enumerate() {
+                let path = dir.path().join(i.to_string());
+                std::fs::write(&path, vec![0; *n]).unwrap();
+                let at = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000 + i as u64);
+                std::fs::OpenOptions::new().write(true).open(&path).unwrap().set_modified(at).unwrap();
+            }
+            dir
+        };
+        let left = |dir: &tempfile::TempDir| {
+            let mut v: Vec<_> = std::fs::read_dir(dir.path()).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+            v.sort();
+            v
+        };
+        let d = make(&[10, 10, 10, 10]);
+        super::prune(d.path(), 3, 1000);
+        assert_eq!(left(&d), ["1", "2", "3"], "by count, the oldest goes");
+        super::prune(d.path(), 3, 20);
+        assert_eq!(left(&d), ["2", "3"], "by size");
+        super::prune(d.path(), 3, 5);
+        assert_eq!(left(&d), ["3"], "the newest stays even when it is too big");
+    }
+
     /// Needs the real game; writes the model to `D:/ref` so it can be opened in a viewer.
     #[test]
     #[ignore]

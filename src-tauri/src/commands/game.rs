@@ -42,7 +42,7 @@ pub async fn save_game_prefs(state: State<'_, AppState>, prefs: GamePrefs) -> Re
 }
 
 /// Starts Deadlock through Steam with the saved launch options.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn launch_game(app: AppHandle, state: State<'_, AppState>) -> Result<String, String> {
     let g = game(&state)?;
     if !g.root.exists() {
@@ -74,28 +74,22 @@ pub async fn game_running() -> bool {
 /// True while a program with one of these file names (lower case) is running.
 pub(super) async fn process_running(names: &'static [&'static str]) -> bool {
     tokio::task::spawn_blocking(move || {
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-            if let Ok(out) = std::process::Command::new("tasklist").args(["/FO", "CSV", "/NH"]).creation_flags(CREATE_NO_WINDOW).output() {
-                let text = String::from_utf8_lossy(&out.stdout).to_lowercase();
-                return names.iter().any(|n| text.contains(&format!("\"{n}\"")));
-            }
-        }
-        false
+        // only the names are asked for: this runs every few seconds, also while the game is being played
+        let mut s = sysinfo::System::new();
+        s.refresh_processes_specifics(sysinfo::ProcessesToUpdate::All, true, sysinfo::ProcessRefreshKind::nothing());
+        s.processes().values().any(|p| names.contains(&p.name().to_string_lossy().to_lowercase().as_str()))
     })
     .await
     .unwrap_or(false)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn run_checks(state: State<'_, AppState>) -> Result<Vec<Finding>, String> {
     Ok(checks::run_checks(&game(&state)?))
 }
 
 /// The reason the switched-on mods would not load, or nothing. Quick: asked at start and before every launch.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn mods_blocked(state: State<'_, AppState>) -> Result<Option<Finding>, String> {
     Ok(checks::mods_blocked(&game(&state)?))
 }
@@ -262,7 +256,7 @@ fn read_gameinfo(g: &crate::steam::locate::GameInstall) -> Result<String, String
     String::from_utf8(std::fs::read(&g.gameinfo).map_err(err)?).map_err(|_| "gameinfo.gi is not valid UTF-8".to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn perf_state(state: State<'_, AppState>) -> Result<PerfState, String> {
     let g = game(&state)?;
     let text = read_gameinfo(&g)?;
@@ -334,4 +328,16 @@ pub async fn perf_fix_foreign(state: State<'_, AppState>) -> Result<perf::PerfSt
     })
     .await
     .map_err(err)?
+}
+
+#[cfg(test)]
+mod tests {
+    /// The test itself is a running program with a known name.
+    #[tokio::test]
+    async fn finds_a_running_program_by_name() {
+        let exe = std::env::current_exe().unwrap().file_name().unwrap().to_string_lossy().to_lowercase();
+        let names: &'static [&'static str] = Box::leak(Box::new([&*exe.leak()]));
+        assert!(super::process_running(names).await);
+        assert!(!super::process_running(&["no-such-program-here.exe"]).await);
+    }
 }

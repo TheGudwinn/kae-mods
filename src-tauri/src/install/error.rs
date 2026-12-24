@@ -30,6 +30,8 @@ pub enum InstallError {
     TooManySlots(usize),
     #[error("path escapes the allowed directory: {0}")]
     OutsideRoot(PathBuf),
+    #[error("backup_gone")]
+    BackupGone,
     #[error("journal error: {0}")]
     Journal(String),
     #[error("io error: {0}")]

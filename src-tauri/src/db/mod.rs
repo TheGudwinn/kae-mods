@@ -81,7 +81,9 @@ impl Db {
             timeout: Some(std::time::Duration::from_secs(120)), // initdb is slow on Windows with antivirus
             ..Settings::default()
         };
-        if let Some(version) = server_for_data(&pg_dir, &settings.version.to_string())? {
+        let other = server_for_data(&pg_dir, &settings.version.to_string())?;
+        let bundled = other.is_none();
+        if let Some(version) = other {
             settings.version = format!("={version}").parse().map_err(|_| DbError::Embedded(format!("bad server version {version}")))?;
         }
 
@@ -107,6 +109,11 @@ impl Db {
 
         let pool = PgPoolOptions::new().max_connections(5).connect(&pg.settings().url(DB_NAME)).await?;
         migrate(&pool).await?;
+        // The database is open with the bundled server, so servers of other versions are of no use any more.
+        if bundled {
+            let (bin, used) = (pg_dir.join("bin"), pg.settings().installation_dir.clone());
+            tokio::task::spawn_blocking(move || remove_other_servers(&bin, &used));
+        }
         Ok(Self { pool, pg })
     }
 
@@ -144,6 +151,22 @@ fn server_for_data(pg_dir: &Path, bundled: &str) -> Result<Option<String>, DbErr
         .max()
         .map(|(_, name)| Some(name))
         .ok_or_else(|| DbError::Embedded(format!("the database was made by PostgreSQL {data}, and the files of that server are missing")))
+}
+
+/// Deletes the unpacked servers in `bin` except `used`. Only folders named like a version (`19.0.0`) count, and
+/// nothing is deleted unless `used` is one of them.
+fn remove_other_servers(bin: &Path, used: &Path) {
+    let is_version = |p: &Path| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.split('.').count() == 3 && n.split('.').all(|x| x.parse::<u64>().is_ok()));
+    if used.parent() != Some(bin) || !is_version(used) || !used.join("bin").is_dir() {
+        return;
+    }
+    for dir in std::fs::read_dir(bin).into_iter().flatten().flatten().map(|e| e.path()) {
+        if dir != used && dir.is_dir() && is_version(&dir) {
+            if let Err(e) = std::fs::remove_dir_all(&dir) {
+                eprintln!("{} was not removed: {e}", dir.display());
+            }
+        }
+    }
 }
 
 /// The port of a server still running on `data`, per its `postmaster.pid`. A pid file whose process is gone
@@ -213,6 +236,22 @@ mod server_version_tests {
     fn newest_unpacked_server_of_the_database_major() {
         let dir = pg_dir(Some("19"), &["18.7.0", "19.0.0", "19.2.0", "19.10.0"]);
         assert_eq!(server_for_data(dir.path(), "=18.7.0").unwrap().as_deref(), Some("19.10.0"));
+    }
+
+    #[test]
+    fn only_the_server_in_use_is_kept() {
+        let dir = pg_dir(Some("18"), &["18.7.0", "18.6.1", "19.0.0", "notes"]);
+        let bin = dir.path().join("bin");
+        let left = || {
+            let mut v: Vec<_> = std::fs::read_dir(&bin).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+            v.sort();
+            v
+        };
+        remove_other_servers(&bin, &bin.join("18.9.9"));
+        remove_other_servers(&bin, dir.path());
+        assert_eq!(left().len(), 4, "the server in use is not there: nothing is deleted");
+        remove_other_servers(&bin, &bin.join("18.7.0"));
+        assert_eq!(left(), ["18.7.0", "notes"]);
     }
 
     #[test]
