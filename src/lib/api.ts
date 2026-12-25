@@ -75,6 +75,8 @@ export type ApplyResult = { enabled: number; disabled: number; missing: Omit<Pro
 export type KindKey = "models" | "textures" | "sounds" | "interface" | "effects" | "maps" | "scripts" | "other";
 export type KindCount = { kind: KindKey; count: number; bytes: number };
 export type HeroHit = { code: string; name: string; files: number };
+/** A skin that is looked at before it is installed; `addon` is what the 3D viewer asks for. */
+export type TrySkin = { addon: string; file: string; heroes: HeroHit[] };
 /** What an addon contains, worked out from the file paths inside its VPK. */
 export type Content = {
   total_files: number;

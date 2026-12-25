@@ -85,6 +85,7 @@ pub fn run() {
                 eprintln!("saved network settings rejected ({e}); using defaults");
                 loaded.net = net::config::NetConfig::default();
             }
+            commands::try_on::clear(&app_dir);
             // the launcher was closed during a start without mods
             if let Err(e) = game::vanilla::finish(&app_dir) {
                 eprintln!("gameinfo.gi was not put back after a start without mods: {e}");
@@ -209,6 +210,8 @@ pub fn run() {
             commands::update_foreign,
             commands::scan_compat,
             commands::peek_mod_file,
+            commands::try_skin,
+            commands::end_try_skin,
             commands::fetch_content,
             commands::save_capture,
             commands::hero_clips,

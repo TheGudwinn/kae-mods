@@ -73,6 +73,7 @@ export function humanizeError(t: TFunction, e: unknown): string {
     case "too_many_mods":
       return t("errors.bad_profile");
   }
+  if (code === "try_unchecked") return t("errors.try_unchecked");
   if (code === "peek_too_big") return t("errors.peek_too_big");
   if (code === "backup_gone") return t("errors.backup_gone");
   if (code === "undo_newer") return t("errors.undo_newer");

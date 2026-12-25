@@ -428,6 +428,8 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
     }
     case "check_mod_updates":
       return r({ updates: [{ mod_id: 7, name: "Old Ability Icons Restored", installed_version: "1.2", latest_version: "1.3", file_name: "old_icons_v13.zip", newest_file_id: "1", choices: [] }], checked: 2, failed: 0, offline: false });
+    case "try_skin":
+      return new Promise((ok) => setTimeout(() => ok([{ addon: `try:${args?.run}:skin.vpk`, file: "skin.vpk", heroes: [{ code: "necro", name: "Graves", files: 12 }] }] as T), 900));
     case "mod_versions": {
       const f = (id: string, name: string, added: number, av_clean = true) => ({ id, name, size: 10116149, url: "", md5: null, av_clean, added });
       return r({

@@ -44,6 +44,9 @@ impl Host for TauriHost {
     }
 
     async fn download(&self, file: &ModFile, dest: &Path, pause: &AtomicBool, on_progress: &(dyn Fn(Progress) + Send + Sync)) -> Result<(), SourceError> {
+        if super::try_on::take_archive(&self.state().app_dir, file, dest) {
+            return Ok(());
+        }
         let source = self.state().source();
         source.download(file, dest, pause, on_progress).await
     }

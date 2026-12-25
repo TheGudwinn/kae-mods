@@ -18,7 +18,8 @@ import ColorPanel, { type ColorPart } from "./ColorPanel";
 import { humanizeError } from "../../lib/format";
 import { BG_COLOR, DEFAULT_CFG, LIGHTS, loadCfg, saveCapture, storeCfg, type Bg, type LightPreset, type ViewerCfg } from "./viewerConfig";
 
-type Props = { hero: string; codes: string[]; addon: string | null };
+/** `trial`: the skin is not installed, so there is nothing to recolour. */
+type Props = { hero: string; codes: string[]; addon: string | null; trial?: boolean };
 
 // decoded models are heavy: only the last few are kept so switching back and forth is quick
 const cache = new Map<string, ArrayBuffer>();
@@ -103,7 +104,7 @@ const clipLabel = (n: string, ru: boolean) =>
 const clock2 = (s: number) => Math.floor(s / 60) + ":" + (s % 60).toFixed(2).padStart(5, "0");
 
 /** A model viewer: drag to orbit, wheel to zoom, right button to pan. */
-export default function HeroViewer({ hero, codes, addon }: Props) {
+export default function HeroViewer({ hero, codes, addon, trial }: Props) {
   const { t, i18n } = useTranslation();
   const ru = i18n.language.startsWith("ru");
   const host = useRef<HTMLDivElement>(null);
@@ -517,7 +518,7 @@ export default function HeroViewer({ hero, codes, addon }: Props) {
         setSoft(false);
         setState("ready");
         const textures = res?.textures ?? [];
-        if (textures.length === 0) return;
+        if (textures.length === 0 || trial) return;
         call<(Tint & ColorPart)[]>("recolor_state", { addon, textures }).then(
           (list) => {
             if (stale) return;
@@ -692,7 +693,7 @@ export default function HeroViewer({ hero, codes, addon }: Props) {
   }, [note]);
   useEffect(() => () => recorder.current?.stop(), []);
 
-  const fileBase = hero + (addon ? "-" + addon.replace(/\.[^.]+$/, "") : "");
+  const fileBase = hero + (addon && !trial ? "-" + addon.replace(/\.[^.]+$/, "") : "");
 
   const screenshot = async () => {
     const blob = await api.current?.shot();
@@ -788,10 +789,10 @@ export default function HeroViewer({ hero, codes, addon }: Props) {
             <Icon name="image" size={15} />
             {t("skins.vw.studio")}
           </button>
-          <button className="vw-pill vw-menu-btn" aria-expanded={menu === "color"} disabled={!ready2 || parts.length === 0} onClick={() => setMenu(menu === "color" ? null : "color")}>
+          {!trial && <button className="vw-pill vw-menu-btn" aria-expanded={menu === "color"} disabled={!ready2 || parts.length === 0} onClick={() => setMenu(menu === "color" ? null : "color")}>
             <Icon name="palette" size={15} />
             {t("skins.color.title")}
-          </button>
+          </button>}
           <button className="vw-tag" aria-pressed={cfg.smaa} title={t("skins.vw.smaaHint")} onClick={() => up({ smaa: !cfg.smaa })}>
             SMAA
           </button>

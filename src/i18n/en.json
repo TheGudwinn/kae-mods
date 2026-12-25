@@ -404,6 +404,7 @@
     "update_install_failed": "Could not install the update: {{message}}. Restart the app.",
     "update_signature": "The update signature failed verification, installation stopped. Try another mirror.",
     "no_update": "There is no update for this mod.",
+    "try_unchecked": "The file has no clean virus check from GameBanana, so it cannot be previewed.",
     "version_gone": "This version is no longer on the mod page or on this computer.",
     "update_no_source": "The manager does not remember which file this mod was installed from, so versions cannot be compared. Remove the mod and install it again from the catalog; updates will work after that.",
     "update_slot_conflict": "The new version needs more slots than the old one and the next slot is taken. The old version was restored. Remove or move a neighbouring mod and try again.",
@@ -1807,6 +1808,16 @@
     "sound-packs": "Sound packs",
     "vos": "Voice lines",
     "weapons": "Weapons"
+  },
+  "tryOn": {
+    "open": "3D",
+    "hint": "See it on the hero before installing",
+    "title": "Try on: {{name}}",
+    "text": "The file is in a temporary folder of the launcher. Nothing changes in the game.",
+    "choose": "What to show",
+    "loading": "Downloading the file, {{size}}",
+    "reading": "Preparing the model…",
+    "none": "There is no hero skin in this file. It may be in another file of the mod."
   },
   "versions": {
     "title": "Versions of “{{name}}”",

@@ -101,6 +101,7 @@ const MAX_HEROES: usize = 4;
 const HEROES: &[(&str, &str)] = &[
     ("inferno", "Infernus"),
     ("gigawatt", "Seven"),
+    ("gigawatt_prisoner", "Seven"),
     ("hornet", "Vindicta"),
     ("spectre", "Lady Geist"),
     ("atlas", "Abrams"),

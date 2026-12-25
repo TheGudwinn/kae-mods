@@ -4101,3 +4101,17 @@ input.range.range:disabled { opacity: 0.4; cursor: default; }
 .version-main { display: grid; gap: 4px; min-width: 0; }
 .version-main small { color: var(--muted); font-weight: 400; white-space: normal; }
 .versions .pick-size { flex: none; white-space: nowrap; }
+
+/* a skin tried on before it is installed */
+.files .file-act { display: flex; gap: 8px; }
+.files .file-act .btn:not(:last-child) { min-width: 0; }
+.pick.try-on { width: min(760px, 100%); max-height: calc(100vh - 48px); overflow-y: auto; }
+.try-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.try-head .pick-title { min-width: 0; overflow-wrap: anywhere; }
+.try-on .skin-viewer:not(.is-full), .try-wait { height: min(520px, calc(100vh - 320px)); min-height: 280px; margin: 0; border-radius: var(--r-card); }
+.try-wait { display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px; background: var(--ink-0); text-align: center; }
+.try-wait p { margin: 0; max-width: 46ch; }
+.try-bar { width: min(280px, 60vw); height: 6px; border-radius: 999px; background: var(--ink-3); overflow: hidden; }
+.try-bar i { display: block; height: 100%; border-radius: inherit; background: var(--text); transform-origin: left; transition: transform 200ms linear; }
+.try-on .confirm-actions { margin-top: 4px; }
+@media (prefers-reduced-motion: reduce) { .try-bar i { transition: none; } }

@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import Dialog from "../../components/Dialog";
 import { useFlight } from "../../lib/flight";
 import { useModal } from "../../lib/modal";
 import { useTranslation } from "react-i18next";
-import { call, type Mod, type ModDetails } from "../../lib/api";
+import { call, type Mod, type ModDetails, type ModFile } from "../../lib/api";
 import { openExternal } from "../../lib/open";
 import StateMark from "../../components/StateMark";
 import type { GroupState } from "../../lib/foreign";
@@ -11,7 +11,11 @@ import Icon from "../../components/Icons";
 import { SoundPic, SoundVolume } from "./SoundPic";
 import { cover } from "../../lib/nsfw";
 import { favMods, toggleFavMod } from "../../lib/favs";
-import { catName, fileExt, formatBytes, htmlToText, humanizeError, isInstallable } from "../../lib/format";
+import { catName, fileExt, formatBytes, htmlToText, humanizeError, isInstallable, isKindCategory } from "../../lib/format";
+
+const TryOn = lazy(() => import("./TryOn")); // brings the 3D engine
+/** Categories besides the heroes' own whose files may dress a hero. */
+const SKIN_KINDS = ["skins", "model-replacement"];
 
 type Props = {
   mod: Mod;
@@ -35,6 +39,7 @@ export default function ModDrawer({ mod, installed, queued, busy, onClose, onIns
   const [slow, setSlow] = useState(false); // details are taking long: offer a retry
   const [attempt, setAttempt] = useState(0);
   const [closing, setClosing] = useState(false);
+  const [trying, setTrying] = useState<ModFile | null>(null);
   const close = () => {
     setClosing(true);
     window.setTimeout(onClose, 200);
@@ -63,14 +68,14 @@ export default function ModDrawer({ mod, installed, queued, busy, onClose, onIns
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (shots.length > 1 && (e.key === "ArrowRight" || e.key === "ArrowLeft")) {
+      if (!trying && shots.length > 1 && (e.key === "ArrowRight" || e.key === "ArrowLeft")) {
         step(e.key === "ArrowRight" ? 1 : -1);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- step only depends on shots.length
-  }, [shots.length]);
+  }, [shots.length, trying]);
 
   const box = useRef<HTMLElement>(null);
   const flown = useFlight(box, ".modal-shot");
@@ -80,6 +85,8 @@ export default function ModDrawer({ mod, installed, queued, busy, onClose, onIns
   const fav = favMods.use().some((m) => m.id === mod.id);
   const audio = d?.summary.audio ?? mod.audio;
   const image = shots[Math.min(shot, Math.max(0, shots.length - 1))] ?? null;
+  const kind = d?.summary.category ?? mod.category;
+  const dresses = !audio && !!kind && (!isKindCategory(kind) || SKIN_KINDS.includes(kind.toLowerCase().replace(/\s+/g, "-")));
   const desc = d?.description_html ? htmlToText(d.description_html) : "";
 
   return (
@@ -187,9 +194,16 @@ export default function ModDrawer({ mod, installed, queued, busy, onClose, onIns
                       </div>
                       {!ok && <div className="file-sub">{t("drawer.unsupported", { ext: fileExt(f.name) || "?" })}</div>}
                     </div>
+                    <div className="file-act">
+                    {dresses && ok && f.av_clean && (
+                      <button type="button" className="btn" title={t("tryOn.hint")} onClick={() => setTrying(f)}>
+                        {t("tryOn.open")}
+                      </button>
+                    )}
                     {!manage && <button className={`btn ${queued ? "btn-wait" : installed || !f.av_clean ? "" : "btn-primary"}`} disabled={!ok || installed || queued || busy} onClick={() => onInstall(mod, f.id, !f.av_clean)}>
                       {installed ? t("drawer.installed") : queued ? t("drawer.queued") : t("drawer.install")}
                     </button>}
+                    </div>
                   </li>
                 );
               })}
@@ -197,6 +211,24 @@ export default function ModDrawer({ mod, installed, queued, busy, onClose, onIns
           </div>
         </section>
       </div>
+      {trying && (
+        <Suspense fallback={null}>
+          <TryOn
+            modId={mod.id}
+            name={mod.name}
+            file={trying}
+            onClose={() => setTrying(null)}
+            onInstall={
+              manage || installed || queued || busy
+                ? undefined
+                : () => {
+                    setTrying(null);
+                    onInstall(mod, trying.id, !trying.av_clean);
+                  }
+            }
+          />
+        </Suspense>
+      )}
       {zoom && image && (
         <Dialog className="lightbox" label={mod.name} onClose={() => setZoom(false)} onClick={() => setZoom(false)}>
           <img src={image} alt="" onClick={(e) => e.stopPropagation()} />

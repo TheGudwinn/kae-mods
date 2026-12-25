@@ -36,7 +36,7 @@ export const HEROES: Hero[] = [
   { name: "Pocket", codes: ["synth", "pocket"] },
   { name: "Rat King", codes: ["ratking", "rat_king"] },
   { name: "Rem", codes: ["familiar", "rem"] },
-  { name: "Seven", codes: ["gigawatt", "seven"] },
+  { name: "Seven", codes: ["gigawatt", "seven", "gigawatt_prisoner"] },
   { name: "Shiv", codes: ["shiv"] },
   { name: "Silver", codes: ["werewolf", "silver"] },
   { name: "Sinclair", codes: ["magician", "sinclair"] },

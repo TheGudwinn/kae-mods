@@ -129,21 +129,27 @@ pub fn render(citadel: &Path, addons: &Path, hero: &str, codes: &[String], addon
 pub async fn hero_model(state: State<'_, AppState>, hero: String, codes: Option<Vec<String>>, addon: Option<String>) -> Result<tauri::ipc::Response, String> {
     let g = game(&state)?;
     let cache = state.app_dir.join("hero-cache");
+    // a skin that is only tried on is gone when its window closes, so it is not kept either
+    let trial = super::try_on::is_trial(addon.as_deref());
+    let (addons_dir, addon) = super::try_on::locate(&state.app_dir, &g.addons_dir, addon)?;
     tokio::task::spawn_blocking(move || -> Result<Vec<u8>, String> {
         let codes = codes.unwrap_or_default();
+        if trial {
+            return render(&g.citadel_dir, &addons_dir, &hero, &codes, addon.as_deref());
+        }
         // A decoded hero is kept on disk: the key changes when the game or the mod file changes.
         let stamp = |p: &Path| std::fs::metadata(p).ok().map(|m| format!("{}:{:?}", m.len(), m.modified().ok())).unwrap_or_default();
         let mut key = format!("v{CACHE_VERSION}|{hero}|{codes:?}|{}", stamp(&g.citadel_dir.join("pak01_dir.vpk")));
         if let Some(name) = &addon {
-            let on = g.addons_dir.join(name);
-            let path = if on.is_file() { on } else { g.addons_dir.join(format!("{name}.disabled")) };
+            let on = addons_dir.join(name);
+            let path = if on.is_file() { on } else { addons_dir.join(format!("{name}.disabled")) };
             key.push_str(&format!("|{name}|{}", stamp(&path)));
         }
         let file = cache.join(format!("{}.glb", hex::encode(&sha2::Sha256::digest(key.as_bytes())[..12])));
         if let Ok(bytes) = std::fs::read(&file) {
             return Ok(bytes);
         }
-        let glb = render(&g.citadel_dir, &g.addons_dir, &hero, &codes, addon.as_deref())?;
+        let glb = render(&g.citadel_dir, &addons_dir, &hero, &codes, addon.as_deref())?;
         if std::fs::create_dir_all(&cache).is_ok() {
             let _ = std::fs::write(&file, &glb);
             prune(&cache, CACHE_KEEP, CACHE_MAX_BYTES);
@@ -215,6 +221,7 @@ pub async fn hero_animations(state: State<'_, AppState>, hero: String, ability_n
 #[tauri::command]
 pub async fn hero_animation(state: State<'_, AppState>, hero: String, codes: Option<Vec<String>>, addon: Option<String>, clip_paths: Vec<String>) -> Result<tracks::AnimTracks, String> {
     let g = game(&state)?;
+    let (addons_dir, addon) = super::try_on::locate(&state.app_dir, &g.addons_dir, addon)?;
     tokio::task::spawn_blocking(move || -> Result<tracks::AnimTracks, String> {
         use source2_model::{nm_anim, skeleton, Resource};
         if clip_paths.is_empty() || clip_paths.len() > nm_anim::MAX_PREVIEW_SEQUENCE_CLIPS {
@@ -223,7 +230,7 @@ pub async fn hero_animation(state: State<'_, AppState>, hero: String, codes: Opt
         if clip_paths.iter().any(|p| !p.ends_with(".vnmclip_c") || p.contains("..")) {
             return Err("bad_clips".into());
         }
-        let (base, own, model) = open_hero(&g.citadel_dir, &g.addons_dir, &hero, &codes.unwrap_or_default(), addon.as_deref())?;
+        let (base, own, model) = open_hero(&g.citadel_dir, &addons_dir, &hero, &codes.unwrap_or_default(), addon.as_deref())?;
         let archive = own.as_ref().unwrap_or(&*base);
         let resource = Resource::parse(archive.extract_entry(&model).map_err(err)?).map_err(err)?;
         let skeleton = skeleton::parse_model_skeleton(&resource).map_err(err)?.ok_or("no_skeleton")?;

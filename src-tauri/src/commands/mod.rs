@@ -18,6 +18,7 @@ mod queue;
 mod settings;
 mod stats;
 mod tools;
+pub mod try_on;
 mod updates;
 
 pub use abilities::*;
@@ -39,6 +40,7 @@ pub use queue::*;
 pub use settings::*;
 pub use stats::*;
 pub use tools::*;
+pub use try_on::*;
 pub use updates::*;
 
 use crate::db::Db;
@@ -62,11 +64,12 @@ pub struct AppState {
     pub busy: Mutex<()>,
     pub settings: std::sync::Mutex<AppSettings>,
     pub queue: Arc<crate::queue::Queue>,
+    pub try_on: try_on::Current,
 }
 
 impl AppState {
     pub fn new(net: Arc<NetService>, gb: Arc<GameBanana>, app_dir: PathBuf, settings: AppSettings) -> Self {
-        Self { net, gb, app_dir, db: OnceCell::new(), busy: Mutex::new(()), settings: std::sync::Mutex::new(settings), queue: Arc::new(crate::queue::Queue::new()) }
+        Self { net, gb, app_dir, db: OnceCell::new(), busy: Mutex::new(()), settings: std::sync::Mutex::new(settings), queue: Arc::new(crate::queue::Queue::new()), try_on: Default::default() }
     }
 
     pub fn settings_path(&self) -> PathBuf {
