@@ -407,6 +407,34 @@ fn update_swaps_files_in_one_batch_keeping_slot_and_disabled_state() {
 }
 
 #[test]
+fn an_earlier_version_comes_back_from_its_copies() {
+    use deadlock_mm_lib::install::installer::replace_files;
+    use deadlock_mm_lib::library::versions::copy_of;
+    let e = env();
+    let game = validate_game_dir(&e.root).unwrap();
+    let c = ctx(&e, &game);
+    let (a, b) = (build_vpk(&[("models/a.vmdl_c", b"one a")]), build_vpk(&[("models/b.vmdl_c", b"one b")]));
+    let v2 = build_vpk(&[("models/a.vmdl_c", b"version two, different")]);
+    let (z1, z2) = (e._tmp.path().join("v1.zip"), e._tmp.path().join("v2.zip"));
+    zip_of(&z1, &[("pak01_dir.vpk", a.clone()), ("pak02_dir.vpk", b.clone())]);
+    zip_of(&z2, &[("pak01_dir.vpk", v2.clone())]);
+    install_mod(&c, &z1, 7, 3).unwrap();
+    let up = update_files(&c, &z2, 7, &["pak03_dir.vpk".to_string(), "pak04_dir.vpk".to_string()], 3).unwrap();
+
+    let copy = copy_of(&e.journal.entries().unwrap(), &up.batch).unwrap();
+    let from: Vec<&std::path::Path> = copy.files.iter().map(|p| p.as_path()).collect();
+    let back = replace_files(&c, &from, 7, &["pak03_dir.vpk".to_string()], 3).unwrap();
+    let on_disk = |n: &str| std::fs::read(game.addons_dir.join(n)).unwrap();
+    assert_eq!((on_disk("pak03_dir.vpk"), on_disk("pak04_dir.vpk")), (a, b));
+    assert!(copy.files.iter().all(|f| f.is_file()), "the copies stay for the undo of the update");
+
+    // both steps can be undone, newest first
+    e.journal.rollback_batch(&back.batch).unwrap();
+    assert_eq!(on_disk("pak03_dir.vpk"), v2);
+    assert!(!game.addons_dir.join("pak04_dir.vpk").exists());
+}
+
+#[test]
 fn failed_update_restores_the_old_version() {
     let e = env();
     let game = validate_game_dir(&e.root).unwrap();

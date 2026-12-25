@@ -48,6 +48,7 @@ async fn update_metadata_files_and_history_roundtrip() {
 
     // Update: history is kept under the batch, files and metadata are replaced.
     store::save_history(p, "update-1-9", id, &v1).await.unwrap();
+    assert_eq!(store::history_of(p, id).await.unwrap(), [("update-1-9".to_string(), v1.clone())]);
     let v2 = Meta { version: Some("2.0".into()), file_id: Some("200".into()), file_md5: None, game_build: Some("600".into()) };
     store::set_meta(p, id, &v2).await.unwrap();
     store::replace_files(p, id, &[("ddmm1_pak01_dir.vpk".into(), Some("new".into()), 7), ("ddmm1_pak02_dir.vpk".into(), None, 8)]).await.unwrap();

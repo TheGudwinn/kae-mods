@@ -48,6 +48,8 @@ type Props = {
   /** Looks for updates and checks the hero cameras. */
   onCheck: () => void;
   onUpdate: (id: number) => void;
+  /** Opens the list of versions of a mod this app installed. */
+  onVersions: (id: number, name: string) => void;
   /** Updates a mod that another manager installed, inside the app. */
   onUpdateForeign: (remoteId: string, name: string) => void;
   /** Updates the selected mods that have an update: ours by id, other managers' by catalog id. */
@@ -114,7 +116,7 @@ function Thumb({ url }: { url: string }) {
   );
 }
 
-export default function Library({ mods, groups, known, contents, last, busy, onToggle, onToggleForeign, onRemove, onUndo, attention, report, checking, onCheck, onUpdate, onUpdateForeign, onBulkUpdate, onGoCatalog, onImportDmm, onInstallFile, compat, gameFound, gameRunning, onReorder, onOpen, onBulkToggle, onBulkRemove }: Props) {
+export default function Library({ mods, groups, known, contents, last, busy, onToggle, onToggleForeign, onRemove, onUndo, attention, report, checking, onCheck, onUpdate, onVersions, onUpdateForeign, onBulkUpdate, onGoCatalog, onImportDmm, onInstallFile, compat, gameFound, gameRunning, onReorder, onOpen, onBulkToggle, onBulkRemove }: Props) {
   const { t } = useTranslation();
   const [picked, setPicked] = useState<Set<string>>(new Set()); // tiles selected for a bulk action
   const [query, setQuery] = useState("");
@@ -436,6 +438,7 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
                       { label: t("library.place"), disabled: gameRunning || m.parked, onClick: () => setPlacing(m.id) },
                     ]
                   : []),
+                ...(m.remote_id && (m.source ?? "gamebanana") === "gamebanana" ? [{ label: t("library.versions"), disabled: gameRunning, onClick: () => onVersions(m.id, m.name) }] : []),
                 ...pinItem,
                 ...keepItem,
                 { label: t("library.remove"), danger: true, onClick: () => onRemove(m.id) },

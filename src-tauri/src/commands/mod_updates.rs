@@ -2,13 +2,14 @@
 use super::library::{dirs, game, installed_mods, safe_file_name};
 use super::{err, AppState};
 use crate::install::extract::Limits;
-use crate::install::installer::{toggle_mod, update_files, Ctx};
+use crate::install::installer::{replace_files, toggle_mod, update_files, Ctx};
 use super::library::undo_batch;
 use crate::install::journal::Journal;
 use crate::install::pak_order::{slot_of, DISABLED_SUFFIX};
 use crate::library::scan::Overlap;
 use crate::library::store::{self, Meta};
 use crate::library::updates::{find_update, installable, InstalledFile};
+use crate::library::versions::{self, Version};
 use crate::net::download::Progress;
 use crate::sources::ModFile;
 use serde::Serialize;
@@ -98,7 +99,66 @@ pub async fn check_mod_updates(state: State<'_, AppState>) -> Result<UpdateRepor
 #[tauri::command]
 pub async fn update_mod(app: AppHandle, state: State<'_, AppState>, id: i64, file_id: Option<String>) -> Result<UpdateResult, String> {
     let name = installed_mods(&state).await.ok().and_then(|v| v.into_iter().find(|m| m.id == id)).map(|m| m.name).unwrap_or_default();
-    let r = update_mod_impl(app, &state, id, file_id).await;
+    let r = update_mod_impl(app, &state, id, Want::Update(file_id)).await;
+    log_update(&state, &name, None, &r);
+    r
+}
+
+/// Which files a mod gets instead of its present ones.
+enum Want {
+    /// A newer file; `choose_file` is the answer when there are several and none is named.
+    Update(Option<String>),
+    /// This file of the mod page, archived or not.
+    Page(String),
+    /// The copies this earlier action left.
+    Copy(String),
+}
+
+#[derive(Serialize)]
+pub struct Versions {
+    pub list: Vec<Version>,
+    /// Newest file on the page: after going back, updates to it are not offered.
+    pub newest_file_id: Option<String>,
+    /// The page did not load, so only the copies are listed.
+    pub offline: bool,
+}
+
+/// Copies of the versions a mod had, from the latest update back.
+async fn kept_versions(state: &AppState, id: i64) -> Result<Vec<(versions::Copy, Meta)>, String> {
+    let rows = store::history_of(&state.db().await?.pool, id).await.map_err(err)?;
+    let entries = Journal::open(&dirs(state).journal).entries().map_err(err)?;
+    let mut out: Vec<_> = rows.into_iter().filter_map(|(batch, meta)| Some((versions::copy_of(&entries, &batch)?, meta))).collect();
+    out.sort_by_key(|(c, _)| std::cmp::Reverse(c.replaced_at));
+    Ok(out)
+}
+
+/// Every version an installed mod can be switched to.
+#[tauri::command]
+pub async fn mod_versions(state: State<'_, AppState>, id: i64) -> Result<Versions, String> {
+    let m = installed_mods(&state).await?.into_iter().find(|m| m.id == id).ok_or("mod_not_found")?;
+    let remote = m.remote_id.ok_or("update_no_source")?;
+    let now = store::install_meta(&state.db().await?.pool, id).await.map_err(err)?;
+    let kept = kept_versions(&state, id).await?;
+    let page = match state.source().get_mod_details(&remote).await {
+        Ok(d) => Some(d),
+        Err(e) if kept.is_empty() => return Err(err(e)),
+        Err(_) => None,
+    };
+    let newest = page.as_ref().and_then(|d| d.files.iter().filter(|f| installable(&f.name)).max_by_key(|f| f.id.parse::<u64>().unwrap_or(0)));
+    Ok(Versions { newest_file_id: newest.map(|f| f.id.clone()), offline: page.is_none(), list: versions::list(&now, page.as_ref(), &kept) })
+}
+
+/// Puts another version of a mod in place of the present one, as one action that can be undone. With `copy` the
+/// files come from this computer, otherwise `file_id` is downloaded from the mod page.
+#[tauri::command]
+pub async fn switch_version(app: AppHandle, state: State<'_, AppState>, id: i64, file_id: Option<String>, copy: Option<String>) -> Result<UpdateResult, String> {
+    let want = match (copy, file_id) {
+        (Some(batch), _) => Want::Copy(batch),
+        (None, Some(file)) => Want::Page(file),
+        (None, None) => return Err("no_update".into()),
+    };
+    let name = installed_mods(&state).await.ok().and_then(|v| v.into_iter().find(|m| m.id == id)).map(|m| m.name).unwrap_or_default();
+    let r = update_mod_impl(app, &state, id, want).await;
     log_update(&state, &name, None, &r);
     r
 }
@@ -113,7 +173,7 @@ fn log_update(state: &AppState, name: &str, file: Option<&str>, r: &Result<Updat
     crate::history::push(&state.app_dir, crate::history::Entry { at: crate::history::now(), kind: "update".into(), name: shown, file: file.map(str::to_string), state: st.into(), detail });
 }
 
-async fn update_mod_impl(app: AppHandle, state: &AppState, id: i64, chosen: Option<String>) -> Result<UpdateResult, String> {
+async fn update_mod_impl(app: AppHandle, state: &AppState, id: i64, want: Want) -> Result<UpdateResult, String> {
     let _guard = state.busy.lock().await;
     let game = game(&state)?;
     let d = dirs(&state);
@@ -127,43 +187,64 @@ async fn update_mod_impl(app: AppHandle, state: &AppState, id: i64, chosen: Opti
         return Err("update_no_source".into());
     }
     let old_meta = store::install_meta(&db.pool, id).await.map_err(err)?;
-    let file_id = old_meta.file_id.clone().ok_or("update_no_source")?;
 
-    let details = source.get_mod_details(&remote).await.map_err(err)?;
-    let installed_file = InstalledFile { file_id: &file_id, version: old_meta.version.as_deref(), md5: old_meta.file_md5.as_deref() };
-    let file = match &chosen {
-        Some(want) => details.files.iter().find(|f| &f.id == want && installable(&f.name)).ok_or("no_update")?,
-        None => {
-            let u = find_update(&installed_file, details.summary.version.as_deref(), &details.files, installable).ok_or("no_update")?;
-            if !u.sure {
-                return Err("choose_file".into());
+    let (sources, new_meta, downloaded) = if let Want::Copy(batch) = &want {
+        let (copy, meta) = kept_versions(state, id).await?.into_iter().find(|(c, _)| &c.batch == batch).ok_or("version_gone")?;
+        let _ = app.emit("install-progress", ProgressEvent { stage: "install", downloaded: 0, total: None });
+        (copy.files, meta, None)
+    } else {
+        let details = source.get_mod_details(&remote).await.map_err(err)?;
+        let file_id = old_meta.file_id.clone().unwrap_or_default();
+        let installed_file = InstalledFile { file_id: &file_id, version: old_meta.version.as_deref(), md5: old_meta.file_md5.as_deref() };
+        let live = |id: &String| details.files.iter().find(|f| &f.id == id && installable(&f.name));
+        let mut version = details.summary.version.clone().or(old_meta.version.clone());
+        let file = match &want {
+            Want::Copy(_) => unreachable!("handled above"),
+            Want::Update(_) if file_id.is_empty() => return Err("update_no_source".into()),
+            Want::Update(Some(id)) => live(id).ok_or("no_update")?,
+            Want::Page(id) => match live(id) {
+                Some(f) => f,
+                None => {
+                    // the page tells only its present version; an archived file has one if it was installed here before
+                    version = kept_versions(state, m.id).await?.into_iter().find(|(_, k)| k.file_id.as_ref() == Some(id)).and_then(|(_, k)| k.version);
+                    details.old_files.iter().find(|f| &f.id == id && installable(&f.name)).ok_or("version_gone")?
+                }
+            },
+            Want::Update(None) => {
+                let u = find_update(&installed_file, details.summary.version.as_deref(), &details.files, installable).ok_or("no_update")?;
+                if !u.sure {
+                    return Err("choose_file".into());
+                }
+                u.files[0]
             }
-            u.files[0]
         }
-    }
-    .clone();
+        .clone();
 
-    let dest = d.downloads.join(format!("{}_{}", file.id, safe_file_name(&file.name)));
-    let last = AtomicU64::new(0);
-    let app2 = app.clone();
-    let on_progress = move |p: Progress| {
-        let prev = last.load(Ordering::Relaxed);
-        if p.downloaded.saturating_sub(prev) >= 256 * 1024 || Some(p.downloaded) == p.total {
-            last.store(p.downloaded, Ordering::Relaxed);
-            let _ = app2.emit("install-progress", ProgressEvent { stage: "download", downloaded: p.downloaded, total: p.total });
-        }
+        let dest = d.downloads.join(format!("{}_{}", file.id, safe_file_name(&file.name)));
+        let last = AtomicU64::new(0);
+        let app2 = app.clone();
+        let on_progress = move |p: Progress| {
+            let prev = last.load(Ordering::Relaxed);
+            if p.downloaded.saturating_sub(prev) >= 256 * 1024 || Some(p.downloaded) == p.total {
+                last.store(p.downloaded, Ordering::Relaxed);
+                let _ = app2.emit("install-progress", ProgressEvent { stage: "download", downloaded: p.downloaded, total: p.total });
+            }
+        };
+        source.download(&file, &dest, &AtomicBool::new(false), &on_progress).await.map_err(err)?;
+        let _ = app.emit("install-progress", ProgressEvent { stage: "install", downloaded: 0, total: None });
+
+        let meta = Meta { version, file_id: Some(file.id.clone()), file_md5: file.md5.clone(), game_build: game.build_id.clone() };
+        (vec![dest.clone()], meta, Some(dest))
     };
-    source.download(&file, &dest, &AtomicBool::new(false), &on_progress).await.map_err(err)?;
-    let _ = app.emit("install-progress", ProgressEvent { stage: "install", downloaded: 0, total: None });
 
     let old_names = if m.enabled { m.files.iter().map(|f| f.name.clone()).collect() } else { super::library::seat_mod(state, id).await? };
     let slot = old_names.first().and_then(|n| slot_of(n)).ok_or("update_no_source")?;
     let g = game.clone();
-    let archive = dest.clone();
     let outcome = tokio::task::spawn_blocking(move || {
         let journal = Journal::open(&d.journal);
         let ctx = Ctx { game: &g, staging: &d.staging, backups: &d.backups, journal: &journal, limits: Limits::default() };
-        update_files(&ctx, &archive, id, &old_names, slot)
+        let from: Vec<&std::path::Path> = sources.iter().map(|p| p.as_path()).collect();
+        replace_files(&ctx, &from, id, &old_names, slot)
     })
     .await
     .map_err(err)?
@@ -179,15 +260,11 @@ async fn update_mod_impl(app: AppHandle, state: &AppState, id: i64, chosen: Opti
         return Err(err(e));
     }
     store::save_history(&db.pool, &outcome.batch, id, &old_meta).await.map_err(err)?;
-    let new_meta = Meta {
-        version: details.summary.version.clone().or(old_meta.version.clone()),
-        file_id: Some(file.id.clone()),
-        file_md5: file.md5.clone(),
-        game_build: game.build_id.clone(),
-    };
     store::set_meta(&db.pool, id, &new_meta).await.map_err(err)?;
     store::set_batch(&db.pool, id, &outcome.batch).await.map_err(err)?;
-    let _ = std::fs::remove_file(&dest);
+    if let Some(dest) = downloaded {
+        let _ = std::fs::remove_file(dest);
+    }
     Ok(UpdateResult { name: m.name.clone(), slot, overlaps: outcome.overlaps })
 }
 

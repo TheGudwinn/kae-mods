@@ -11,7 +11,7 @@ function load(): Record<string, string> {
   }
 }
 
-export function skipUpdate(u: ModUpdate) {
+export function skipUpdate(u: Pick<ModUpdate, "mod_id" | "newest_file_id">) {
   localStorage.setItem(KEY, JSON.stringify({ ...load(), [u.mod_id]: u.newest_file_id }));
 }
 

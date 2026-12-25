@@ -77,7 +77,7 @@ export function humanizeError(t: TFunction, e: unknown): string {
   if (code === "backup_gone") return t("errors.backup_gone");
   if (code === "undo_newer") return t("errors.undo_newer");
   if (code === "already_queued") return t("errors.already_queued");
-  if (["no_update", "update_no_source", "update_slot_conflict", "mod_not_found"].includes(code)) return t(`errors.${code}`);
+  if (["no_update", "version_gone", "update_no_source", "update_slot_conflict", "mod_not_found"].includes(code)) return t(`errors.${code}`);
   if (code === "updates_not_configured") return t("errors.updates_not_configured");
   if (code === "update_install_failed") return t("errors.update_install_failed", { message: arg });
   if (/signature/i.test(raw)) return t("errors.update_signature");

@@ -107,7 +107,7 @@ pub async fn set_file_name(pool: &PgPool, row_id: i64, name: &str) -> Result<(),
 }
 
 /// What we remember about an installed mod's source file and the game build it was installed on.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Meta {
     pub version: Option<String>,
     pub file_id: Option<String>,
@@ -160,6 +160,13 @@ pub async fn save_history(pool: &PgPool, batch: &str, mod_id: i64, old: &Meta) -
         .execute(pool)
         .await?;
     Ok(())
+}
+
+/// What each update of a mod replaced: the action and the metadata before it.
+pub async fn history_of(pool: &PgPool, mod_id: i64) -> Result<Vec<(String, Meta)>, sqlx::Error> {
+    let rows: Vec<(String, Option<String>, Option<String>, Option<String>, Option<String>)> =
+        sqlx::query_as("SELECT batch, old_version, old_file_id, old_file_md5, old_game_build FROM update_history WHERE mod_id = $1").bind(mod_id).fetch_all(pool).await?;
+    Ok(rows.into_iter().map(|(batch, version, file_id, file_md5, game_build)| (batch, Meta { version, file_id, file_md5, game_build })).collect())
 }
 
 /// Returns and removes the metadata saved before an update.

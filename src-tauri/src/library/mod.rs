@@ -6,3 +6,4 @@ pub mod identity_store;
 pub mod scan;
 pub mod store;
 pub mod updates;
+pub mod versions;

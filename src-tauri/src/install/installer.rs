@@ -61,25 +61,28 @@ fn sha256_of(path: &Path) -> std::io::Result<String> {
 /// VPKs get slots `first_slot`, `first_slot + 1`, ...
 pub fn install_mod(ctx: &Ctx, archive: &Path, mod_id: i64, first_slot: u8) -> Result<InstallOutcome, InstallError> {
     let batch = format!("install-{mod_id}-{}", now());
-    install_in_batch(ctx, archive, mod_id, first_slot, &batch)
+    install_in_batch(ctx, &[archive], mod_id, first_slot, &batch)
 }
 
 /// Same as `install_mod` but records into a caller-chosen journal batch. On failure the WHOLE batch
 /// is rolled back, including anything the caller recorded earlier under the same id.
-fn install_in_batch(ctx: &Ctx, archive: &Path, mod_id: i64, first_slot: u8, batch: &str) -> Result<InstallOutcome, InstallError> {
+fn install_in_batch(ctx: &Ctx, sources: &[&Path], mod_id: i64, first_slot: u8, batch: &str) -> Result<InstallOutcome, InstallError> {
     let batch = batch.to_string();
     let stage = ctx.staging.join(format!("{mod_id}-{}", now()));
 
     let result = (|| {
         // 1. Get VPKs into staging (archives are extracted safely; a bare .vpk is just copied).
-        let vpks: Vec<PathBuf> = if detect_kind(archive)? == ArchiveKind::Vpk {
-            std::fs::create_dir_all(&stage)?;
-            let dest = stage.join(archive.file_name().unwrap());
-            std::fs::copy(archive, &dest)?;
-            vec![dest]
-        } else {
-            extract_vpks(archive, &stage, &ctx.limits)?
-        };
+        let mut vpks: Vec<PathBuf> = Vec::new();
+        for source in sources {
+            if detect_kind(source)? == ArchiveKind::Vpk {
+                std::fs::create_dir_all(&stage)?;
+                let dest = stage.join(source.file_name().unwrap());
+                std::fs::copy(source, &dest)?;
+                vpks.push(dest);
+            } else {
+                vpks.extend(extract_vpks(source, &stage, &ctx.limits)?);
+            }
+        }
 
         // 2. Validate every VPK before touching the game folder.
         let mut parsed = Vec::new();
@@ -487,6 +490,12 @@ pub fn reorder_files(ctx: &Ctx, items: &[ReorderItem]) -> Result<Option<String>,
 /// Old files are backed up and removed, the new VPKs take slots `first_slot..`, and the enabled/disabled
 /// state of the mod is kept. Any failure (bad archive, a slot already taken, ...) restores the old files.
 pub fn update_files(ctx: &Ctx, archive: &Path, mod_id: i64, old_addons: &[String], first_slot: u8) -> Result<InstallOutcome, InstallError> {
+    replace_files(ctx, &[archive], mod_id, old_addons, first_slot)
+}
+
+/// Same as `update_files` with several sources, which take slots in the order given: the packages of an earlier
+/// version are kept one by one.
+pub fn replace_files(ctx: &Ctx, sources: &[&Path], mod_id: i64, old_addons: &[String], first_slot: u8) -> Result<InstallOutcome, InstallError> {
     let batch = format!("update-{mod_id}-{}", now());
     let was_enabled = old_addons.iter().any(|a| ctx.game.addons_dir.join(a).is_file());
 
@@ -495,7 +504,7 @@ pub fn update_files(ctx: &Ctx, archive: &Path, mod_id: i64, old_addons: &[String
         let _ = ctx.journal.rollback_batch(&batch);
         return Err(e);
     }
-    let mut outcome = install_in_batch(ctx, archive, mod_id, first_slot, &batch)?;
+    let mut outcome = install_in_batch(ctx, sources, mod_id, first_slot, &batch)?;
 
     if !was_enabled {
         let result = (|| {

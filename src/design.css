@@ -4094,3 +4094,10 @@ input.range.range:disabled { opacity: 0.4; cursor: default; }
 @media (max-width: 1150px) { .lib-bar.bar-row .find-box:focus-within { flex-basis: 160px; } }
 @media (prefers-reduced-motion: reduce) { .find-box, .find-box > input { transition: none; } }
 :root[data-motion="off"] :is(.find-box, .find-box > input) { transition: none; }
+
+/* versions of a mod */
+.versions { max-height: min(52vh, 420px); overflow-y: auto; }
+.versions .btn { height: auto; min-height: 56px; padding-block: 10px; text-align: left; }
+.version-main { display: grid; gap: 4px; min-width: 0; }
+.version-main small { color: var(--muted); font-weight: 400; white-space: normal; }
+.versions .pick-size { flex: none; white-space: nowrap; }

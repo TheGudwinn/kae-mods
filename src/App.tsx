@@ -1,6 +1,7 @@
 import MomentsPage from "./features/moments/MomentsPage";
 import CrosshairPage from "./features/crosshair/CrosshairPage";
 import DmmImport, { type DmmChoice, type DmmPreview } from "./features/library/DmmImport";
+import VersionDialog from "./features/library/VersionDialog";
 import { saveCrosshairs } from "./lib/crosshair";
 import { addFavIds } from "./lib/favs";
 import { skinsByHero, type Skin } from "./lib/heroSkins";
@@ -14,7 +15,7 @@ import {
   call,
   isTauri,
   type ApplyResult,
-  type ImportedBuild, type Profile,
+  type ImportedBuild, type ModVersion, type Profile,
   type AddonContent,
   type Finding,
   type ForeignAddon,
@@ -416,6 +417,7 @@ export default function App() {
   useLibrarySync(game ? installed : null, foreign, modReport);
 
   /** The mod page offers several files (or a new one that may be just a variant): the person picks. `modId` is set for this manager's mods. */
+  const [versionsOf, setVersionsOf] = useState<{ id: number; name: string } | null>(null);
   const [pick, setPick] = useState<{ remoteId: string; modId?: number; name: string; files: ModFile[] } | null>(null);
 
   async function updateForeign(remoteId: string, name: string, fileId?: string) {
@@ -506,6 +508,18 @@ export default function App() {
       setPick({ remoteId: "", modId: id, name, files: offer.choices });
       return;
     }
+    const res = await withProgress(name, () => call<InstallResult>("update_mod", { id, fileId: fileId ?? null }));
+    if (res) {
+      setActivity({ kind: "ok", text: t("library.updated", { name: res.name }), sub: overlapNote(res) });
+      setModReport((r) => (r ? { ...r, updates: r.updates.filter((u) => u.mod_id !== id) } : r));
+      markChanged();
+    }
+  }
+
+  const overlapNote = (r: InstallResult) => (r.overlaps.length > 0 ? t("activity.overlaps", { count: new Set(r.overlaps.map((o) => o.with_addon)).size }) : undefined);
+
+  /** Runs a replacement of a mod's files and shows how it goes. */
+  async function withProgress<T>(name: string, change: () => Promise<T>) {
     setActivity({ kind: "progress", text: t("activity.downloading", { name }), pct: null });
     const unlisten = isTauri
       ? await listen<ProgressEvent>("install-progress", (ev) => {
@@ -514,17 +528,27 @@ export default function App() {
           else setActivity({ kind: "progress", text: t("activity.downloading", { name }), pct: p.total ? Math.round((p.downloaded / p.total) * 100) : null });
         })
       : () => {};
-    const res = await run(() => call<InstallResult>("update_mod", { id, fileId: fileId ?? null }));
+    const res = await run(change);
     unlisten();
     setHistoryKey((k) => k + 1);
-    if (res) {
-      setActivity({ kind: "ok", text: t("library.updated", { name: res.name }), sub: res.overlaps.length > 0 ? t("activity.overlaps", { count: new Set(res.overlaps.map((o) => o.with_addon)).size }) : undefined });
-      setModReport((r) => (r ? { ...r, updates: r.updates.filter((u) => u.mod_id !== id) } : r));
-      markChanged();
-    } else {
-      setActivity((a) => (a?.kind === "progress" ? null : a));
-    }
+    if (!res) setActivity((a) => (a?.kind === "progress" ? null : a));
+    return res;
   }
+
+  /** Puts another version of a mod in place; later updates are offered again once the author uploads something newer. */
+  const switchVersion = (mod: { id: number; name: string }, v: ModVersion, newest: string | null) => {
+    setVersionsOf(null);
+    const go = async () => {
+      const res = await withProgress(mod.name, () => call<InstallResult>("switch_version", { id: mod.id, fileId: v.file?.id ?? null, copy: v.copy }));
+      if (!res) return;
+      if (newest) skipUpdate({ mod_id: mod.id, newest_file_id: newest });
+      setModReport((r) => (r ? { ...r, updates: r.updates.filter((u) => u.mod_id !== mod.id) } : r));
+      setActivity({ kind: "ok", text: t("versions.done", { name: res.name }), sub: [t("versions.doneNote"), overlapNote(res)].filter(Boolean).join(" ") });
+      markChanged();
+    };
+    if (v.copy || !v.file || v.file.av_clean) return void go();
+    setConfirm({ title: t("confirm.flaggedTitle"), text: t("confirm.flaggedText"), confirm: t("confirm.flaggedYes"), danger: true, onConfirm: () => void go() });
+  };
 
   // The queue lives in the backend; we reload it on every change event and patch progress in place.
   const loadQueue = useCallback(async () => {
@@ -1637,6 +1661,7 @@ export default function App() {
               if (game) void compat.scan();
             }}
             onUpdate={(id) => void updateMod(id)}
+            onVersions={(id, name) => setVersionsOf({ id, name })}
             onUpdateForeign={(id, name) => void updateForeign(id, name)}
             onBulkUpdate={(ids, foreignMods) => void bulkUpdate(ids, foreignMods)}
             onGoCatalog={() => setView("catalog")}
@@ -1669,6 +1694,7 @@ export default function App() {
       <Leave>{dmmOpen && <DmmImport onClose={() => setDmmOpen(false)} onImport={importDmm} />}</Leave>
       <Leave>{feedbackOpen && <Feedback build={game?.build_id ?? null} onClose={() => setFeedbackOpen(false)} />}</Leave>
       {open && <ModDrawer mod={open} installed={installedIds.has(open.id)} queued={queuedModIds.has(open.id)} busy={busy} onClose={() => setOpen(null)} onInstall={installFile} manage={manageOf(open)} />}
+      <Leave>{versionsOf && <VersionDialog mod={versionsOf} locked={running} onPick={(v, newest) => switchVersion(versionsOf, v, newest)} onClose={() => setVersionsOf(null)} />}</Leave>
       <Leave>
       {pick && (
         <>

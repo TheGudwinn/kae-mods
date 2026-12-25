@@ -52,6 +52,9 @@ export type InstalledMod = {
   files: InstalledFile[];
 };
 export type ModUpdate = { mod_id: number; name: string; installed_version: string | null; latest_version: string | null; file_name: string; newest_file_id: string; choices: ModFile[] };
+/** A version an installed mod can be switched to. `copy` names the kept files, which need no download. */
+export type ModVersion = { file: ModFile | null; copy: string | null; version: string | null; size: number; at: number; archived: boolean; current: boolean };
+export type ModVersions = { list: ModVersion[]; newest_file_id: string | null; offline: boolean };
 export type UpdateReport = { updates: ModUpdate[]; checked: number; failed: number; offline: boolean };
 export type ProfileMod = {
   source: string;

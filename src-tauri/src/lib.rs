@@ -181,6 +181,8 @@ pub fn run() {
             commands::mod_conflicts,
             commands::check_mod_updates,
             commands::update_mod,
+            commands::mod_versions,
+            commands::switch_version,
             commands::list_profiles,
             commands::create_profile,
             commands::update_profile_from_current,

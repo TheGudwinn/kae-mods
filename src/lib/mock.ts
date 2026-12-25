@@ -428,6 +428,20 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
     }
     case "check_mod_updates":
       return r({ updates: [{ mod_id: 7, name: "Old Ability Icons Restored", installed_version: "1.2", latest_version: "1.3", file_name: "old_icons_v13.zip", newest_file_id: "1", choices: [] }], checked: 2, failed: 0, offline: false });
+    case "mod_versions": {
+      const f = (id: string, name: string, added: number, av_clean = true) => ({ id, name, size: 10116149, url: "", md5: null, av_clean, added });
+      return r({
+        newest_file_id: "3",
+        offline: false,
+        list: [
+          { file: f("3", "old_icons_v13.zip", 1766000000), copy: null, version: "1.3", size: 10116149, at: 1766000000, archived: false, current: true },
+          { file: f("2", "old_icons_v12_with_a_rather_long_name_from_the_author.zip", 1764000000), copy: "update-7-1", version: "1.2", size: 9116149, at: 1764000000, archived: true, current: false },
+          { file: null, copy: "update-7-0", version: "1.1", size: 8116149, at: 1763000000, archived: false, current: false },
+          { file: f("1", "old_icons_v10.rar", 1762000000, false), copy: null, version: null, size: 7116149, at: 1762000000, archived: true, current: false },
+        ],
+      });
+    }
+    case "switch_version":
     case "update_mod":
       return r({ name: "Old Ability Icons Restored", slot: 2, overlaps: [] });
     case "list_queue":
