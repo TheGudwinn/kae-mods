@@ -4,99 +4,85 @@ use crate::error::{Result, Source2Error};
 use std::{borrow::Cow, collections::BTreeMap};
 
 #[derive(Debug, Clone, PartialEq)]
-pub enum KvValue {
-    Null,
+pub enum Kv {
+    Nothing,
     Bool(bool),
+    Real(f64),
     Int(i64),
+    /// Only for what an `Int` cannot hold or the file marks as unsigned.
     UInt(u64),
-    Float(f64),
-    String(String),
-    Binary(Vec<u8>),
-    Array(Vec<KvValue>),
-    Object(BTreeMap<String, KvValue>),
+    Text(String),
+    Bytes(Vec<u8>),
+    Map(BTreeMap<String, Kv>),
+    List(Vec<Kv>),
 }
 
-impl KvValue {
-    pub fn get(&self, key: &str) -> Option<&KvValue> {
-        match self {
-            Self::Object(o) => o.get(key),
+/// What the value is, when it is of the kind asked for.
+impl Kv {
+    pub fn get(&self, key: &str) -> Option<&Kv> {
+        if let Self::Map(fields) = self { fields.get(key) } else { None }
+    }
+
+    pub fn items(&self) -> Option<&[Kv]> {
+        if let Self::List(list) = self { Some(list) } else { None }
+    }
+
+    pub fn string(&self) -> Option<&str> {
+        if let Self::Text(text) = self { Some(text) } else { None }
+    }
+
+    pub fn truth(&self) -> Option<bool> {
+        if let Self::Bool(yes) = self { Some(*yes) } else { None }
+    }
+
+    /// Whole numbers of both kinds.
+    fn integer(&self) -> Option<i128> {
+        match *self {
+            Self::Int(n) => Some(n.into()),
+            Self::UInt(n) => Some(n.into()),
             _ => None,
         }
     }
 
-    pub fn as_array(&self) -> Option<&[KvValue]> {
-        match self {
-            Self::Array(a) => Some(a),
-            _ => None,
-        }
+    pub fn whole(&self) -> Option<i64> {
+        self.integer()?.try_into().ok()
     }
 
-    pub fn as_i64(&self) -> Option<i64> {
-        match self {
-            Self::Int(v) => Some(*v),
-            Self::UInt(v) => i64::try_from(*v).ok(),
-            _ => None,
-        }
+    pub fn unsigned(&self) -> Option<u64> {
+        self.integer()?.try_into().ok()
     }
 
-    pub fn as_u64(&self) -> Option<u64> {
-        match self {
-            Self::Int(v) => u64::try_from(*v).ok(),
-            Self::UInt(v) => Some(*v),
-            _ => None,
-        }
-    }
-
-    pub fn as_u32(&self) -> Option<u32> {
-        self.as_u64()?.try_into().ok()
+    pub fn small(&self) -> Option<u32> {
+        self.integer()?.try_into().ok()
     }
 
     /// Any number: whole values of fractional fields are stored as integers.
-    pub fn as_f32(&self) -> Option<f32> {
-        match self {
-            Self::Float(v) => Some(*v as f32),
-            Self::Int(v) => Some(*v as f32),
-            Self::UInt(v) => Some(*v as f32),
-            _ => None,
-        }
-    }
-
-    pub fn as_string(&self) -> Option<&str> {
-        match self {
-            Self::String(s) => Some(s),
-            _ => None,
-        }
-    }
-
-    pub fn as_bool(&self) -> Option<bool> {
-        match self {
-            Self::Bool(b) => Some(*b),
-            _ => None,
-        }
+    pub fn real(&self) -> Option<f32> {
+        if let Self::Real(n) = self { Some(*n as f32) } else { self.integer().map(|n| n as f32) }
     }
 }
 
 // Shorthands for the readers of this crate.
-impl KvValue {
+impl Kv {
     /// The items of a list field, none when there is no such list.
-    pub(crate) fn list(&self, key: &str) -> &[KvValue] {
-        self.get(key).and_then(Self::as_array).unwrap_or_default()
+    pub(crate) fn list(&self, key: &str) -> &[Kv] {
+        self.get(key).and_then(Self::items).unwrap_or_default()
     }
 
     pub(crate) fn text(&self, key: &str) -> Option<&str> {
-        self.get(key)?.as_string()
+        self.get(key)?.string()
     }
 
     pub(crate) fn number(&self, key: &str) -> Option<f32> {
-        self.get(key)?.as_f32()
+        self.get(key)?.real()
     }
 
     pub(crate) fn index(&self, key: &str) -> Option<usize> {
-        self.get(key)?.as_u32().map(|v| v as usize)
+        self.get(key)?.small().map(|v| v as usize)
     }
 
     pub(crate) fn flag(&self, key: &str) -> bool {
-        self.get(key).is_some_and(|v| v.as_bool().unwrap_or_else(|| v.as_i64().is_some_and(|n| n != 0)))
+        self.get(key).is_some_and(|v| v.truth().unwrap_or_else(|| v.whole().is_some_and(|n| n != 0)))
     }
 
     /// Three or four numbers kept as a list or as x, y, z, w.
@@ -104,8 +90,8 @@ impl KvValue {
         let mut out = [0.0; N];
         for (i, v) in out.iter_mut().enumerate() {
             *v = match self {
-                Self::Array(a) => a.get(i)?.as_f32()?,
-                Self::Object(o) => o.get(*["x", "y", "z", "w"].get(i)?)?.as_f32()?,
+                Self::List(a) => a.get(i)?.real()?,
+                Self::Map(o) => o.get(*["x", "y", "z", "w"].get(i)?)?.real()?,
                 _ => return None,
             };
         }
@@ -380,9 +366,95 @@ struct Reader<'a> {
     strings: Vec<String>,
     blobs: std::vec::IntoIter<Vec<u8>>,
     free: usize,
+    /// Set while colours are looked for.
+    seek: Option<Seek>,
 }
 
-pub fn parse(data: &[u8]) -> Result<KvValue> {
+/// A colour of a document: three or four whole numbers from 0 to 255, and the address each one was read from
+/// (none for a number that is only noted in its type).
+type Colour = Vec<(u8, Option<(usize, u8)>)>;
+
+#[derive(Default)]
+struct Seek {
+    /// Every number read so far inside the value being looked at.
+    numbers: Vec<(i64, Option<(usize, u8)>)>,
+    colours: Vec<Colour>,
+}
+
+/// Whether a member of an effect holds a colour.
+fn names_colour(key: &str) -> bool {
+    key.contains("Color") || key.contains("Tint")
+}
+
+/// The unpacked buffers of a document.
+struct Buffers {
+    first: Vec<u8>,
+    second: Vec<u8>,
+}
+
+pub fn parse(data: &[u8]) -> Result<Kv> {
+    Ok(read(data, None)?.0)
+}
+
+/// Changes the colours of a document (`m_ConstantColor`, `m_ColorMin`, gradient stops and the like) where they
+/// stand; everything else stays as it was. `None` when nothing had to change. Also tells how many colours could
+/// not be written because their numbers take no room in the file.
+pub fn recolour(data: &[u8], change: impl Fn([u8; 3]) -> [u8; 3]) -> Result<Option<(Vec<u8>, usize, usize)>> {
+    let h = header(data)?;
+    if h.version < 4 || h.blobs > 0 {
+        return Err(bad("this kind of document cannot be changed"));
+    }
+    let (_, seek, mut buffers) = read(data, Some(Seek::default()))?;
+    let (mut done, mut stuck) = (0, 0);
+    for colour in seek.map(|s| s.colours).unwrap_or_default() {
+        let new = change([colour[0].0, colour[1].0, colour[2].0]);
+        let edits: Vec<_> = colour.iter().zip(new).filter(|((old, _), new)| old != new).collect();
+        if edits.is_empty() {
+            continue;
+        }
+        if edits.iter().any(|((_, at), _)| at.is_none()) {
+            stuck += 1;
+            continue;
+        }
+        for ((_, at), new) in edits {
+            let Some((at, width)) = *at else { continue };
+            let split = buffers.first.len();
+            let place = if at < split { &mut buffers.first[at..] } else { &mut buffers.second[at - split..] };
+            place[..width as usize].fill(0);
+            place[0] = new;
+        }
+        done += 1;
+    }
+    if done == 0 {
+        return Ok(None);
+    }
+    let pack = |raw: &[u8]| -> Result<Vec<u8>> {
+        Ok(match h.packing {
+            Packing::None => raw.to_vec(),
+            Packing::Lz4 => lz4_flex::block::compress(raw),
+            Packing::Zstd => zstd::bulk::compress(raw, 3).map_err(|e| bad(format!("zstd: {e}")))?,
+        })
+    };
+    let (one, two) = (pack(&buffers.first)?, if h.version >= 5 { pack(&buffers.second)? } else { vec![] });
+    let mut out = data[..h.len].to_vec();
+    let mut put = |at: usize, n: usize| out[at..at + 4].copy_from_slice(&(n as u32).to_le_bytes());
+    // a buffer that is not packed keeps what its fields said, its size did not change
+    if h.packing != Packing::None {
+        put(52, one.len() + two.len());
+        if h.version >= 5 {
+            put(76, one.len());
+            put(84, two.len());
+        }
+    }
+    let stored = |(size, packed): (usize, usize)| if h.packing == Packing::None { size } else { packed };
+    let old = h.len + stored(h.first) + if h.version >= 5 { stored(h.second) } else { 0 };
+    out.extend(one);
+    out.extend(two);
+    out.extend_from_slice(data.get(old..).unwrap_or_default());
+    Ok(Some((out, done, stuck)))
+}
+
+fn read(data: &[u8], seek: Option<Seek>) -> Result<(Kv, Option<Seek>, Buffers)> {
     let h = header(data)?;
     let mut input = data.get(h.len..).ok_or_else(cut)?;
     let split = h.version >= 5;
@@ -419,9 +491,17 @@ pub fn parse(data: &[u8]) -> Result<KvValue> {
     }
     tail.at += 4;
     let blobs = if h.blobs > 0 { read_blobs(&h, &lengths, tail.rest(), &mut input, &first)? } else { vec![] };
-    let mut r = Reader { version: h.version, types, objects, main, side, strings, blobs: blobs.into_iter(), free: MAX_FREE_ITEMS };
+    let mut r = Reader { version: h.version, types, objects, main, side, strings, blobs: blobs.into_iter(), free: MAX_FREE_ITEMS, seek };
     let kind = r.kind()?;
-    r.value(kind, false, 0)
+    let root = r.value(kind, false, 0)?;
+    let mut seek = r.seek.take();
+    // addresses in memory become places in the buffers, the second one counted on from the first
+    let (one, two) = (first.as_ptr_range(), second.as_ptr_range());
+    for (_, at) in seek.iter_mut().flat_map(|s| &mut s.colours).flatten() {
+        let Some((at, _)) = at else { continue };
+        *at = if (one.start as usize..one.end as usize).contains(at) { *at - one.start as usize } else { *at - two.start as usize + first.len() };
+    }
+    Ok((root, seek, Buffers { first, second }))
 }
 
 impl Reader<'_> {
@@ -447,7 +527,7 @@ impl Reader<'_> {
         }
     }
 
-    fn list(&mut self, count: usize, side: bool, depth: usize) -> Result<KvValue> {
+    fn list(&mut self, count: usize, side: bool, depth: usize) -> Result<Kv> {
         let kind = self.kind()?;
         // types that take no bytes of their own
         if matches!(kind, 1 | 13..=18 | 26 | 27) {
@@ -457,29 +537,66 @@ impl Reader<'_> {
         for _ in 0..count {
             out.push(self.value(kind, side, depth + 1)?);
         }
-        Ok(KvValue::Array(out))
+        Ok(Kv::List(out))
     }
 
-    fn value(&mut self, kind: u8, side: bool, depth: usize) -> Result<KvValue> {
-        use KvValue::*;
+    /// Notes where a whole number stands, for `recolour`.
+    fn note(&mut self, kind: u8, side: bool) {
+        let lanes = if side { &self.side } else { &self.main };
+        let (lane, width) = match kind {
+            11 | 12 => (lanes.by4, 4),
+            20 | 21 => (lanes.by2, 2),
+            // a signed byte has no room for the brighter half
+            23 => (lanes.by1, 1),
+            _ => (&[][..], 0),
+        };
+        let raw = lane.get(..width).unwrap_or_default();
+        let n = match kind {
+            15 | 26 => 0,
+            16 | 27 => 1,
+            _ if width == 0 => -1,
+            _ => raw.iter().rev().fold(0i64, |n, b| n << 8 | i64::from(*b)),
+        };
+        if let Some(seek) = &mut self.seek {
+            seek.numbers.push((n, (width > 0).then_some((lane.as_ptr() as usize, width as u8))));
+        }
+    }
+
+    /// Keeps the numbers read since `from` as a colour, if they are one.
+    fn keep_colour(&mut self, from: usize, value: &Kv) {
+        let Some(seek) = &mut self.seek else { return };
+        let numbers = &seek.numbers[from..];
+        if !value.items().is_some_and(|a| (3..=4).contains(&a.len()) && a.len() == numbers.len()) {
+            return;
+        }
+        if let Some(colour) = numbers.iter().map(|(n, at)| Some((u8::try_from(*n).ok()?, *at))).collect() {
+            seek.colours.push(colour);
+        }
+    }
+
+    fn value(&mut self, kind: u8, side: bool, depth: usize) -> Result<Kv> {
+        use Kv::*;
+        if self.seek.is_some() && !matches!(kind, 8..=10 | 24 | 25) {
+            self.note(kind, side);
+        }
         if depth > MAX_DEPTH {
             return Err(bad("nested too deep"));
         }
         let lanes = if side { &mut self.side } else { &mut self.main };
         Ok(match kind {
-            1 => Null,
+            1 => Nothing,
             2 => Bool(take::<1>(&mut lanes.by1)?[0] != 0),
             3 => Int(i64::from_le_bytes(take(&mut lanes.by8)?)),
             4 => UInt(u64::from_le_bytes(take(&mut lanes.by8)?)),
-            5 => Float(f64::from_le_bytes(take(&mut lanes.by8)?)),
-            6 => String(self.string()?),
+            5 => Real(f64::from_le_bytes(take(&mut lanes.by8)?)),
+            6 => Text(self.string()?),
             7 if self.version < 2 => {
                 let len = u32::from_le_bytes(take(&mut self.main.by4)?) as usize;
                 let part = slice(self.main.by1, 0, len).ok_or_else(cut)?;
                 self.main.by1 = &self.main.by1[len..];
-                Binary(part.to_vec())
+                Bytes(part.to_vec())
             }
-            7 => Binary(self.blobs.next().ok_or_else(|| bad("a binary value is missing"))?),
+            7 => Bytes(self.blobs.next().ok_or_else(|| bad("a binary value is missing"))?),
             8 => {
                 // every item has at least a type
                 let count = u32::from_le_bytes(take(&mut self.main.by4)?) as usize;
@@ -491,7 +608,7 @@ impl Reader<'_> {
                     let kind = self.kind()?;
                     out.push(self.value(kind, false, depth + 1)?);
                 }
-                Array(out)
+                List(out)
             }
             9 => {
                 let lengths = if self.version >= 5 { &mut self.objects } else { &mut self.main.by4 };
@@ -500,9 +617,14 @@ impl Reader<'_> {
                 for _ in 0..count {
                     let kind = self.kind()?;
                     let name = self.string()?;
-                    out.insert(name, self.value(kind, false, depth + 1)?);
+                    let from = self.seek.as_ref().map_or(0, |s| s.numbers.len());
+                    let value = self.value(kind, false, depth + 1)?;
+                    if names_colour(&name) {
+                        self.keep_colour(from, &value);
+                    }
+                    out.insert(name, value);
                 }
-                Object(out)
+                Map(out)
             }
             10 => {
                 let count = u32::from_le_bytes(take(&mut self.main.by4)?) as usize;
@@ -514,9 +636,9 @@ impl Reader<'_> {
             14 => Bool(false),
             15 => Int(0),
             16 => Int(1),
-            17 => Float(0.0),
-            18 => Float(1.0),
-            19 => Float(f32::from_le_bytes(take(&mut lanes.by4)?).into()),
+            17 => Real(0.0),
+            18 => Real(1.0),
+            19 => Real(f32::from_le_bytes(take(&mut lanes.by4)?).into()),
             20 => Int(i16::from_le_bytes(take(&mut lanes.by2)?).into()),
             21 => UInt(u16::from_le_bytes(take(&mut lanes.by2)?).into()),
             22 => Int(i8::from_le_bytes(take(&mut lanes.by1)?).into()),
@@ -530,5 +652,44 @@ impl Reader<'_> {
             27 => UInt(1),
             n => return Err(bad(format!("unknown type {n}"))),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `{ <key> = [10, 20, 30] }`, version 4, not packed.
+    fn document(key: &str) -> Vec<u8> {
+        let mut body = vec![3, 10, 20, 30];
+        for n in [1u32, 1, 0] {
+            body.extend(n.to_le_bytes());
+        }
+        body.extend(key.as_bytes());
+        body.extend([0, 9, 24, 23]);
+        body.extend(TRAILER.to_le_bytes());
+        let mut head = vec![0; 72];
+        let mut put = |at: usize, n: u32| head[at..at + 4].copy_from_slice(&n.to_le_bytes());
+        put(0, 0x4b_5633_04);
+        put(28, 4);
+        put(32, 3);
+        put(40, key.len() as u32 + 4);
+        put(48, body.len() as u32);
+        [head, body].concat()
+    }
+
+    #[test]
+    fn colours_change_in_place() {
+        let doc = document("m_ConstantColor");
+        let (new, done, stuck) = recolour(&doc, |[r, g, b]| [b, g, r]).unwrap().unwrap();
+        assert_eq!((done, stuck, new.len()), (1, 0, doc.len()));
+        let colour = [30, 20, 10].map(Kv::Int).to_vec();
+        assert_eq!(parse(&new).unwrap().get("m_ConstantColor"), Some(&Kv::List(colour)));
+    }
+
+    #[test]
+    fn other_numbers_are_left_alone() {
+        assert!(recolour(&document("m_vecOffset"), |_| [0, 0, 0]).unwrap().is_none());
+        assert!(recolour(&document("m_ConstantColor"), |c| c).unwrap().is_none());
     }
 }

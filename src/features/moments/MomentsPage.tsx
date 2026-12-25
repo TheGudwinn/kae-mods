@@ -6,7 +6,7 @@ import Icon from "../../components/Icons";
 import { call, isTauri } from "../../lib/api";
 import { formatBytes, humanizeError } from "../../lib/format";
 
-type Config = { on: boolean; kills: boolean; deaths: boolean; assists: boolean; folder: string | null };
+type Config = { on: boolean; kills: boolean; deaths: boolean; assists: boolean; light?: boolean; folder: string | null };
 type Status = { recording: boolean; hardware: boolean; sound: boolean; waiting: number; no_log: boolean; error: string | null };
 type State = Config & { status: Status; mod_ready: boolean; mod_old: boolean };
 type Clip = { name: string; date: string; kills: number; deaths: number; assists: number; size: number };
@@ -55,8 +55,8 @@ export default function MomentsPage({ gameFound, gameRunning, onModInstalled }: 
   };
   const save = (patch: Partial<Config>) => {
     if (!st) return;
-    const { on, kills, deaths, assists, folder } = { ...st, ...patch };
-    return call("moments_save", { config: { on, kills, deaths, assists, folder } });
+    const { on, kills, deaths, assists, light, folder } = { ...st, ...patch };
+    return call("moments_save", { config: { on, kills, deaths, assists, light: !!light, folder } });
   };
   const toggle = () =>
     void run(async () => {
@@ -127,6 +127,10 @@ export default function MomentsPage({ gameFound, gameRunning, onModInstalled }: 
                 <span>{t(`moments.${k}`)}</span>
               </label>
             ))}
+            <label className="check" title={t("moments.lightHint")}>
+              <input type="checkbox" disabled={busy || !st} checked={!!st?.light} onChange={(e) => void run(async () => save({ light: e.target.checked }))} />
+              <span>{t("moments.light")}</span>
+            </label>
             <h2 className="block-title">{t("moments.folder")}</h2>
             <div className="row">
               <span className="mo-path" title={st?.folder ?? undefined}>{st?.folder ?? t("moments.noFolder")}</span>

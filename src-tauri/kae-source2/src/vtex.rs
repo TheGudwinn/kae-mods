@@ -108,7 +108,7 @@ struct Packed {
 
 impl VtexHeader {
     pub fn parse(res: &Resource) -> Result<Self> {
-        let block = res.block("DATA").ok_or_else(|| bad("no DATA block"))?;
+        let block = res.section("DATA").ok_or_else(|| bad("no DATA block"))?;
         let (data, at) = (&res.data, block.offset);
         if block.size < HEADER {
             return Err(bad("texture header is cut"));

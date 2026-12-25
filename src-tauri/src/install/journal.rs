@@ -151,6 +151,7 @@ fn undo(op: &Op) -> Result<(), InstallError> {
                 }
                 return Ok(());
             }
+            back_folder(path)?;
             super::gameinfo::copy_atomic(backup, path)?;
             Ok(())
         }
@@ -159,10 +160,19 @@ fn undo(op: &Op) -> Result<(), InstallError> {
                 if from.exists() {
                     return Err(InstallError::AlreadyExists(from.clone()));
                 }
+                back_folder(from)?;
                 std::fs::rename(to, from)?;
             }
             Ok(())
         }
+    }
+}
+
+/// The second mods folder may have been taken away since: a file that goes back there brings it along.
+fn back_folder(file: &Path) -> std::io::Result<()> {
+    match file.parent() {
+        Some(dir) if dir.ends_with(super::pak_order::EXTRA_FOLDER) => std::fs::create_dir_all(dir),
+        _ => Ok(()),
     }
 }
 
@@ -194,6 +204,17 @@ fn still_ours(path: &Path, current: &[u8], written: Option<&str>) -> bool {
 }
 
 pub fn ensure_within(root: &Path, p: &Path) -> Result<(), InstallError> {
+    // our own second mods folder is part of `addons`, one file deep and nothing else
+    let second = p.strip_prefix(root).ok().is_some_and(|rel| {
+        let mut c = rel.components();
+        c.next() == Some(std::path::Component::ParentDir)
+            && c.next().is_some_and(|d| d.as_os_str() == super::pak_order::EXTRA_FOLDER)
+            && matches!(c.next(), Some(std::path::Component::Normal(_)))
+            && c.next().is_none()
+    });
+    if second && root.ends_with("addons") {
+        return Ok(());
+    }
     // Lexical check (files may not exist yet): no `..` components and must start with root.
     if p.components().any(|c| matches!(c, std::path::Component::ParentDir)) || !p.starts_with(root) {
         return Err(InstallError::OutsideRoot(p.to_path_buf()));

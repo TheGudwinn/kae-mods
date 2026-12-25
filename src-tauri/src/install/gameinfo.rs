@@ -293,6 +293,32 @@ pub fn ensure_path_before_addons(text: &str, rel: &str) -> PatchResult {
     with_pin(&out, PatchResult::Patched(out.clone()))
 }
 
+/// Lists our second mods folder right before `Game citadel`: after every other mods folder, so its files lose to theirs.
+pub fn ensure_extra_path(text: &str, rel: &str) -> PatchResult {
+    let Some(blocks) = lex(text).and_then(|t| parse_blocks(&t)) else { return PatchResult::Unrecognized };
+    if blocks.iter().any(|b| b.games.iter().any(|(_, p)| same_path(p, rel))) {
+        return PatchResult::AlreadyPresent;
+    }
+    let Some(anchor) = blocks.iter().find_map(|b| b.anchor) else { return PatchResult::Unrecognized };
+    let mut out = String::with_capacity(text.len() + 64);
+    for (i, l) in text.split_inclusive('\n').enumerate() {
+        if i == anchor {
+            let indent: String = l.chars().take_while(|c| *c == ' ' || *c == '\t').collect();
+            let eol = if text.contains("\r\n") { "\r\n" } else { "\n" };
+            out.push_str(&format!("{indent}Game                {rel}{eol}"));
+        }
+        out.push_str(l);
+    }
+    with_pin(&out, PatchResult::Patched(out.clone()))
+}
+
+/// The text without the line `ensure_extra_path` adds.
+pub fn without_extra_path(text: &str, rel: &str) -> String {
+    let Some(blocks) = lex(text).and_then(|t| parse_blocks(&t)) else { return text.into() };
+    let ours: Vec<usize> = blocks.iter().flat_map(|b| &b.games).filter(|(_, p)| same_path(p, rel)).map(|(l, _)| *l).collect();
+    text.split_inclusive('\n').enumerate().filter(|(i, l)| !ours.contains(i) || l.contains(['{', '}'])).map(|(_, l)| l).collect()
+}
+
 /// The text without the folders that managers add to SearchPaths. The game itself lists only `citadel` and `core`,
 /// so every `Game citadel/<folder>` line is somebody's mods. `AlreadyPresent` = there are none.
 pub fn without_mod_folders(text: &str) -> PatchResult {
@@ -379,6 +405,20 @@ pub fn write_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_second_folder_comes_last_and_goes_without_a_trace() {
+        for eol in ["\n", "\r\n"] {
+            let stock = ["\"GameInfo\"", "{", "\tFileSystem", "\t{", "\t\tSearchPaths", "\t\t{", "\t\t\tGame citadel", "\t\t\tGame core", "\t\t}", "\t}", "}", ""].join(eol);
+            let PatchResult::Patched(with_addons) = ensure_addons_path(&stock) else { panic!() };
+            let PatchResult::Patched(both) = ensure_extra_path(&with_addons, "citadel/kae_addons2") else { panic!() };
+            let at = |t: &str| both.lines().position(|l| l.trim().starts_with("Game") && l.trim().ends_with(t)).unwrap();
+            assert!(at("citadel/addons") < at("citadel/kae_addons2") && at("citadel/kae_addons2") < at(" citadel"), "{both}");
+            assert_eq!(ensure_extra_path(&both, "citadel/kae_addons2"), PatchResult::AlreadyPresent);
+            assert_eq!(ensure_addons_path(&both), PatchResult::AlreadyPresent);
+            assert_eq!(without_extra_path(&both, "citadel/kae_addons2"), with_addons);
+        }
+    }
 
     const BASE: &str = "GameInfo\r\n{\r\n\tSearchPaths\r\n\t{\r\n\t\tGame_LowViolence    citadel_lv\r\n\t\tMod                 citadel\r\n\t\tWrite               citadel\r\n\t\tGame                citadel\r\n\t\tGame                core\r\n\t}\r\n}\r\n";
 

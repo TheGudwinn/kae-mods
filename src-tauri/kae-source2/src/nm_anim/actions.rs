@@ -1,212 +1,234 @@
-//! What a hero can show in the preview: movements everyone has and abilities put together from their phases.
-use super::library::clip_stem;
+//! What a hero can be shown doing. The game has no list of that, but it names its clips by one habit: what is done,
+//! then the part of it (`slide_start`, `slide_loop`, `slide_getup`) and in what state (`_crouch`, `_in_air`, `_ne`).
+//! The words below were counted in the clip names of all heroes of the game.
+use super::library::clip_name;
 use std::collections::{BTreeMap, BTreeSet};
 
-pub const MAX_PREVIEW_SEQUENCE_CLIPS: usize = 8;
-const MAX_ACTIONS: usize = 512;
+/// An action is never longer than this.
+pub const MAX_CLIPS: usize = 8;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PreviewActionKind {
-    Movement,
-    Ability,
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum About {
+    Move,
+    /// With the name of the ability, when the clips spell one that was asked for.
+    Ability(Option<String>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PreviewAction {
+pub struct HeroAction {
     pub id: String,
-    pub kind: PreviewActionKind,
-    /// Played one after another.
+    pub about: About,
+    /// Paths, played one after another.
     pub clips: Vec<String>,
-    /// The name of the ability, when the clips are named after it.
-    pub ability: Option<String>,
 }
 
-/// Every movement with its variants, the best first; a variant is a chain of clips that needs at least its first one.
-const MOVEMENTS: &[(&str, &[&[&str]])] = &[
-    ("idle", &[&["out_of_combat_stand_idle"], &["weapon_stand_idle"], &["stand_idle"], &["idle"]]),
-    ("heroSelect", &[&["ui_hero_select"], &["hero_select"]]),
-    ("run", &[&["out_of_combat_run_n"], &["weapon_run_n"], &["run_n"]]),
-    ("weaponRun", &[&["weapon_run_n"]]),
-    ("crouch", &[&["weapon_crouch_run_n"], &["out_of_combat_crouch_run_n"]]),
-    ("jump", &[&["jump_ground", "in_air_loop_apex", "in_air_loop_down"]]),
-    ("slide", &[&["slide_start", "slide_loop", "slide_getup"]]),
-    ("dash", &[&["dash_ground"], &["dash_air_forward"]]),
-    ("mantle", &[&["mantle_64"], &["mantle_96"], &["mantle_32"]]),
-    ("melee", &[&["melee_quick_1", "melee_quick_2"]]),
-    ("heavyMelee", &[&["melee_start", "melee_hit"]]),
-    ("parry", &[&["parry", "parry_success"]]),
-    ("reload", &[&["reload_idle_start", "reload_idle_round", "reload_idle_end"]]),
-    ("zipline", &[&["zipline_attached_start", "zipline_attached_loop"]]),
-    ("knockdown", &[&["knockdown_large_start", "knockdown_large_loop", "knockdown_large_getup"]]),
-];
+/// Parts of an action in the order they happen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Part {
+    Ready,
+    Begin,
+    Hold,
+    Reach,
+    Act,
+    Finish,
+}
 
-/// When in an ability this part is played.
-fn phase(word: &str) -> Option<u32> {
+fn part(word: &str) -> Option<Part> {
     Some(match word {
-        "precast" => 0,
-        "chargeup" => 5,
-        "start" | "takeoff" | "upwards" | "casting" | "jump" => 10,
-        "hover" | "hold" | "fly" | "charge" | "charging" => 30,
-        "intro" => 40,
-        "loop" | "idle" | "channeling" => 50,
-        "dash" | "dive" => 55,
-        "attack" | "hit" | "shoot" | "fire" | "slam" | "cast" => 58,
-        "attached" => 59,
-        "impact" | "crash" | "land" | "toss" | "explosion" | "explode" | "damage" | "throw" => 60,
-        "finale" | "counterattack" => 65,
-        "end" | "release" | "castcomplete" | "exit" | "getup" => 70,
+        "precast" | "chargeup" | "windup" => Part::Ready,
+        "start" | "intro" | "takeoff" | "upwards" | "jump" => Part::Begin,
+        "loop" | "idle" | "hold" | "hover" | "casting" | "channel" | "channeling" | "charge" | "charging" | "flight" | "fly" | "diving" | "spinning" => Part::Hold,
+        "dash" | "dive" => Part::Reach,
+        "cast" | "shoot" | "fire" | "attack" | "hit" | "slam" | "slash" | "kick" | "throw" | "toss" | "grab" | "impact" | "damage" | "explode" | "explosion" | "counterattack" => Part::Act,
+        "attached" | "finale" | "end" | "exit" | "release" | "getup" | "land" | "complete" | "castcomplete" => Part::Finish,
         _ => return None,
     })
 }
-/// The place of a clip named exactly like its ability.
-const WHOLE: u32 = 45;
 
-const VARIANTS: &[&str] = &[
-    "in", "air", "inair", "ground", "up", "down", "crouch", "alt", "base", "turn", "run", "walk", "zipline", "stand", "add", "additive", "null", "aim", "forward", "backward", "left",
-    "right", "n", "e", "s", "w", "ne", "nw", "se", "sw",
+/// Words that tell in what state or to which side something is done, not what is done.
+fn is_state(word: &str) -> bool {
+    const BODY: [&str; 12] = ["stand", "crouch", "walk", "run", "in", "air", "inair", "ground", "zipline", "mantle", "slide", "turn"];
+    const SIDE: [&str; 16] = ["n", "ne", "e", "se", "s", "sw", "w", "nw", "center", "forward", "back", "backward", "left", "right", "up", "down"];
+    const KIND: [&str; 5] = ["alt", "base", "swap", "fast", "apex"];
+    BODY.contains(&word) || SIDE.contains(&word) || KIND.contains(&word)
+}
+
+/// Clips that only bend or shift a pose of another clip and show nothing alone.
+fn is_layer(path: &str, name: &str) -> bool {
+    path.contains('+') || name.split('_').any(|w| ["aim", "lean", "add", "additive", "null"].contains(&w))
+}
+
+/// Movements worth a button. Every line is one try, the first that the hero has is taken; `then` joins several.
+/// A name stands for the clip itself or, if there is none, for its numbered or named parts.
+struct Move {
+    id: &'static str,
+    tries: &'static str,
+}
+
+const MOVES: &[Move] = &[
+    Move { id: "idle", tries: "weapon_stand_idle\nout_of_combat_stand_idle" },
+    Move { id: "stand", tries: "out_of_combat_stand_idle" },
+    Move { id: "select", tries: "ui_hero_select" },
+    Move { id: "run", tries: "out_of_combat_run_n" },
+    Move { id: "run_weapon", tries: "weapon_run_n" },
+    Move { id: "crouch", tries: "weapon_crouch_idle" },
+    Move { id: "crouch_run", tries: "weapon_crouch_run_n" },
+    Move { id: "jump", tries: "jump_ground then in_air_loop_apex\njump_ground" },
+    Move { id: "dash", tries: "dash_ground" },
+    Move { id: "dash_air", tries: "dash_air_forward" },
+    Move { id: "slide", tries: "slide" },
+    Move { id: "mantle", tries: "mantle_128\nmantle_96" },
+    Move { id: "rope", tries: "rope_climb_up" },
+    Move { id: "zipline", tries: "zipline_attached" },
+    Move { id: "quick_melee", tries: "melee_quick" },
+    Move { id: "charged_melee", tries: "melee" },
+    Move { id: "parry", tries: "parry" },
+    Move { id: "reload", tries: "reload_idle" },
+    Move { id: "throw", tries: "throw" },
+    Move { id: "lift", tries: "lift" },
+    Move { id: "knockdown", tries: "knockdown_large\nknockdown_medium" },
+    Move { id: "sleep", tries: "sleep_idle" },
 ];
-/// Special cases of a phase that the preview leaves out.
-const LEFT_OUT: &[&str] = &["alt", "base", "swap", "turn", "run", "walk", "zipline", "up", "down", "crouch"];
-/// The best first.
-const DIRECTIONS: &[&str] = &["forward", "n", "e", "s", "w", "right", "left", "backward", "ne", "nw", "se", "sw"];
 
-struct Clip<'a> {
-    path: &'a str,
-    name: &'a str,
-    words: Vec<&'a str>,
-}
+/// Clips by name. Some heroes have a word of their own in front: `shotgun_melee_start`.
+struct Clips<'a>(BTreeMap<&'a str, &'a str>);
 
-/// One clip of an ability and the words of its name after the ability's own.
-struct Part<'a> {
-    clip: &'a Clip<'a>,
-    tail: &'a [&'a str],
-}
-
-impl Part<'_> {
-    fn has(&self, word: &str) -> bool {
-        self.tail.contains(&word)
+impl<'a> Clips<'a> {
+    fn named(&self, name: &str) -> Option<&'a str> {
+        self.0.get(name).copied()
     }
 
-    fn in_air(&self) -> bool {
-        // the ability's own name counts too: `inair_stomp`
-        let has = |w: &str| self.clip.words.contains(&w);
-        has("inair") || has("in") && has("air")
-    }
-
-    fn direction(&self) -> Option<&'static str> {
-        DIRECTIONS.iter().copied().find(|d| self.has(d))
-    }
-
-    /// The first phase in the name, then the second one.
-    fn place(&self) -> Option<(u32, u32)> {
-        if self.tail.is_empty() {
-            return Some((WHOLE, 0));
+    /// The clip `stem`, or everything called `stem_<number or part>` in playing order.
+    fn stem(&self, stem: &str) -> Vec<&'a str> {
+        if let Some(whole) = self.named(stem) {
+            return vec![whole];
         }
-        let mut phases = self.tail.iter().filter_map(|w| phase(w));
-        Some((phases.next()?, phases.next().unwrap_or(0)))
+        let after = |name: &str| -> Option<(Option<Part>, u32)> {
+            let rest = name.strip_prefix(stem)?.strip_prefix('_')?;
+            match rest.parse() {
+                Ok(n) => Some((None, n)),
+                Err(_) => Some((Some(part(rest)?), 0)),
+            }
+        };
+        let mut found: Vec<_> = self.0.iter().filter_map(|(name, path)| Some((after(name)?, *path))).collect();
+        found.sort();
+        found.into_iter().map(|f| f.1).collect()
+    }
+
+    fn chain(&self, line: &str) -> Option<Vec<String>> {
+        let steps: Vec<Vec<&str>> = line.split(" then ").map(|s| self.stem(s)).collect();
+        (!steps.iter().any(Vec::is_empty)).then(|| steps.concat().into_iter().take(MAX_CLIPS).map(str::to_string).collect())
     }
 }
 
-/// `clips` are the hero's clips, `abilities` the names of the hero's abilities if known.
-pub fn preview_actions(mut clips: Vec<String>, abilities: &[String]) -> Vec<PreviewAction> {
-    clips.sort();
-    clips.dedup();
-    let clips: Vec<Clip> = clips
+/// `paths` are the clips of a hero, `abilities` the English names of the hero's abilities, if known.
+pub fn hero_actions(paths: &[String], abilities: &[String]) -> Vec<HeroAction> {
+    let clips = Clips(paths.iter().map(|p| (clip_name(p), p.as_str())).filter(|(name, path)| !is_layer(path, name)).collect());
+    let mut shown = BTreeSet::new();
+    let mut out: Vec<HeroAction> = MOVES
         .iter()
-        .filter(|p| !p.contains(".vnmclip+"))
-        .map(|path| {
-            let name = clip_stem(path);
-            Clip { path, name, words: name.split('_').collect() }
-        })
-        .filter(|c| !c.words.iter().any(|w| matches!(*w, "aim" | "add" | "additive" | "null")))
+        .filter_map(|m| Some(HeroAction { id: m.id.into(), about: About::Move, clips: m.tries.lines().find_map(|l| clips.chain(l))? }))
+        .filter(|a| shown.insert(a.clips.clone()))
         .collect();
-    let mut out = movements(&clips);
     out.extend(ability_actions(&clips, abilities));
-    out.truncate(MAX_ACTIONS);
     out
 }
 
-fn movements(clips: &[Clip]) -> Vec<PreviewAction> {
-    let find = |wanted: &str| {
-        let ending = |c: &&Clip| !c.words.contains(&"ability") && c.name.strip_suffix(wanted).is_some_and(|before| before.ends_with('_'));
-        clips.iter().find(|c| c.name == wanted).or_else(|| clips.iter().find(ending)).map(|c| c.path.to_string())
-    };
-    let mut seen = BTreeSet::new();
-    let mut out = vec![];
-    for (id, variants) in MOVEMENTS {
-        let chain = variants.iter().find_map(|v| Some(std::iter::once(find(v[0])?).chain(v[1..].iter().filter_map(|n| find(n))).collect::<Vec<_>>()));
-        if let Some(clips) = chain.filter(|c| seen.insert(c.clone())) {
-            out.push(PreviewAction { id: id.to_string(), kind: PreviewActionKind::Movement, clips, ability: None });
-        }
-    }
-    out
+/// One clip of an ability: its parts and the state words left after the ability's name.
+struct Piece<'a> {
+    path: &'a str,
+    parts: Vec<Part>,
+    states: Vec<&'a str>,
 }
 
-fn letters(s: &str) -> String {
+fn plain(s: &str) -> String {
     s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
 }
 
-/// The ability a clip belongs to, how many words of the clip's name that takes and the ability's own name.
-fn family<'n>(words: &[&str], names: &'n [(String, &'n String)]) -> Option<(String, usize, Option<&'n String>)> {
-    let mark = words.iter().position(|w| *w == "ability");
-    let start = mark.map_or(0, |m| m + 1);
-    let mark_text = if mark.is_some() { "ability_" } else { "" };
-    for end in (start + 1..=start + 3).rev() {
-        // without the mark there must be something after the name: a bare word may mean anything
-        if end > words.len() || mark.is_none() && end == words.len() {
-            continue;
-        }
-        let joined = letters(&words[start..end].concat());
-        if let Some((_, name)) = names.iter().find(|(n, _)| *n == joined) {
-            return Some((format!("{mark_text}{}", words[start..end].join("_")), end, Some(name)));
-        }
+fn ability_actions(clips: &Clips, abilities: &[String]) -> Vec<HeroAction> {
+    // a short name would be found inside other words
+    let known: BTreeMap<String, &String> = abilities.iter().map(|a| (plain(a), a)).filter(|(p, _)| p.len() > 3).collect();
+    let mut by_name: BTreeMap<String, (Option<String>, Vec<Piece>)> = BTreeMap::new();
+    for (name, path) in &clips.0 {
+        let words: Vec<&str> = name.split('_').collect();
+        let marked = words.iter().position(|w| *w == "ability").map(|at| &words[at + 1..]);
+        let words = marked.unwrap_or(&words);
+        // the longest beginning that spells an ability of this hero; without the mark it needs something after it
+        let longest = if marked.is_some() { words.len() } else { words.len() - 1 };
+        let spelled = (1..=longest).rev().find_map(|n| Some((n, known.get(&plain(&words[..n].concat()))?.to_string())));
+        let (len, ability) = match spelled {
+            Some((n, a)) => (n, Some(a)),
+            None if marked.is_none() || words.is_empty() => continue,
+            None => {
+                // `inair_stomp`: a state in front is a part of the name
+                let front = words.iter().take_while(|w| is_state(w)).count() % words.len();
+                (front + 1 + words[front + 1..].iter().take_while(|w| part(w).is_none() && !is_state(w)).count(), None)
+            }
+        };
+        let rest = &words[len..];
+        let entry = by_name.entry(words[..len].join("_")).or_default();
+        entry.0 = entry.0.take().or(ability);
+        entry.1.push(Piece { path, parts: rest.iter().filter_map(|w| part(w)).collect(), states: rest.iter().copied().filter(|w| is_state(w)).collect() });
     }
-    if mark.is_none() || start == words.len() {
-        return None;
-    }
-    let end = start + 1 + words[start + 1..].iter().take_while(|w| phase(w).is_none() && !VARIANTS.contains(w)).count();
-    Some((format!("{mark_text}{}", words[start..end].join("_")), end, None))
-}
-
-fn ability_actions(clips: &[Clip], abilities: &[String]) -> Vec<PreviewAction> {
-    let names: Vec<(String, &String)> = abilities.iter().map(|a| (letters(a), a)).filter(|(l, _)| l.chars().count() >= 4).collect();
-    let mut families: BTreeMap<String, (Option<&String>, Vec<Part>)> = BTreeMap::new();
-    for clip in clips {
-        if let Some((key, used, name)) = family(&clip.words, &names) {
-            let f = families.entry(key).or_default();
-            f.0 = f.0.or(name);
-            f.1.push(Part { clip, tail: &clip.words[used..] });
-        }
-    }
-    families
+    by_name
         .into_iter()
-        .filter_map(|(key, (name, parts))| {
-            let clips = sequence(parts)?;
-            Some(PreviewAction { id: format!("ability:{}", key.trim_start_matches("ability_")), kind: PreviewActionKind::Ability, clips, ability: name.cloned() })
+        .filter_map(|(name, (ability, pieces))| {
+            let clips = in_order(pieces);
+            (!clips.is_empty()).then(|| HeroAction { id: format!("ability:{name}"), about: About::Ability(ability), clips })
         })
         .collect()
 }
 
-/// The parts of one ability in the order they are played.
-fn sequence(mut parts: Vec<Part>) -> Option<Vec<String>> {
-    parts.retain(|p| !p.in_air() && !p.tail.iter().any(|w| LEFT_OUT.contains(w)));
-    let steady = parts.iter().any(|p| !p.has("stand") && (p.has("loop") || p.has("idle")));
-    if steady {
-        parts.retain(|p| !p.has("stand"));
+/// One clip for every part of the ability. The plainest ones win: a hero who just stands and does it.
+fn in_order(mut pieces: Vec<Piece>) -> Vec<String> {
+    let trouble = |p: &Piece| p.states.iter().map(|w| if ["stand", "ground", "n", "forward", "center"].contains(w) { 1 } else { 4 }).sum::<u32>();
+    pieces.sort_by_key(|p| (trouble(p), p.path.len(), p.path));
+    // what is done in a run or in the air is shown only when there is nothing else
+    let calm = pieces.first().map_or(0, |p| trouble(p).max(3));
+    let mut chosen: BTreeMap<Vec<Part>, &str> = BTreeMap::new();
+    for p in pieces.iter().filter(|p| trouble(p) <= calm) {
+        // a clip named just like the ability is the ability itself
+        let when = if p.parts.is_empty() { vec![Part::Hold, Part::Act] } else { p.parts.clone() };
+        chosen.entry(when).or_insert(p.path);
     }
-    // parts made for several directions: one direction is enough
-    let best = DIRECTIONS
-        .iter()
-        .rev()
-        .filter(|d| parts.iter().any(|p| p.direction() == Some(d)))
-        .max_by_key(|d| {
-            let with: Vec<_> = parts.iter().filter(|p| p.direction().is_none_or(|x| x == **d)).filter_map(Part::place).collect();
-            (with.iter().collect::<BTreeSet<_>>().len(), with.len())
-        });
-    parts.retain(|p| p.direction().is_none_or(|d| Some(&d) == best));
-    let mut placed: Vec<_> = parts.iter().filter_map(|p| Some((p.place()?, p.clip.words.len(), p.clip.path))).collect();
-    placed.sort();
-    placed.dedup_by_key(|p| p.0);
-    placed.truncate(MAX_PREVIEW_SEQUENCE_CLIPS);
-    (!placed.is_empty()).then(|| placed.into_iter().map(|p| p.2.to_string()).collect())
+    chosen.into_values().take(MAX_CLIPS).map(str::to_string).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn actions(names: &[&str], abilities: &[&str]) -> Vec<(String, String)> {
+        let paths: Vec<String> = names.iter().map(|n| format!("models/h/clips/{n}.vnmclip_c")).collect();
+        let abilities: Vec<String> = abilities.iter().map(|a| a.to_string()).collect();
+        hero_actions(&paths, &abilities).into_iter().map(|a| (a.id, a.clips.iter().map(|c| clip_name(c)).collect::<Vec<_>>().join(" "))).collect()
+    }
+    fn is(id: &str, clips: &str) -> (String, String) {
+        (id.into(), clips.into())
+    }
+
+    #[test]
+    fn parts_of_a_movement_are_found_and_put_in_order() {
+        let got = actions(&["slide_getup", "slide_loop", "slide_start", "melee_quick_2", "melee_quick_1", "slide_aim_up", "melee_hit", "melee_start", "melee_hit_down"], &[]);
+        assert_eq!(got, [is("slide", "slide_start slide_loop slide_getup"), is("quick_melee", "melee_quick_1 melee_quick_2"), is("charged_melee", "melee_start melee_hit")]);
+    }
+
+    #[test]
+    fn the_same_clip_is_not_shown_twice() {
+        assert_eq!(actions(&["out_of_combat_stand_idle"], &[]), [is("idle", "out_of_combat_stand_idle")]);
+    }
+
+    #[test]
+    fn an_ability_is_shown_standing_when_it_can_be() {
+        let got = actions(&["ability_queen_start", "ability_queen_crouch_idle", "ability_queen_stand_idle", "ability_queen_end", "ability_stomp_in_air_start"], &[]);
+        assert_eq!(got, [is("ability:queen", "ability_queen_start ability_queen_stand_idle ability_queen_end"), is("ability:stomp", "ability_stomp_in_air_start")]);
+    }
+
+    #[test]
+    fn a_known_ability_needs_no_mark() {
+        let paths = ["models/h/clips/power_slash_start.vnmclip_c".to_string(), "models/h/clips/other_start.vnmclip_c".to_string()];
+        let got = hero_actions(&paths, &["Power Slash".into()]);
+        assert_eq!(got.len(), 1);
+        assert_eq!((got[0].id.as_str(), &got[0].about), ("ability:power_slash", &About::Ability(Some("Power Slash".into()))));
+    }
 }

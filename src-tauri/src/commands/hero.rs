@@ -12,19 +12,19 @@ fn err<E: std::fmt::Display>(e: E) -> String {
 }
 
 /// The model the game's own hero table names (`scripts/heroes.vdata`), so it follows game updates.
-fn game_models(base: &source2_model::vpk_extract::VpkArchive, code: &str) -> Vec<String> {
+fn game_models(base: &kae_source2::vpk_extract::VpkArchive, code: &str) -> Vec<String> {
     let from_game = (|| {
-        let bytes = base.extract_entry("scripts/heroes.vdata_c").ok()?;
-        let res = source2_model::Resource::parse(bytes).ok()?;
-        let data = source2_model::kv3::parse(res.block_bytes("DATA")?).ok()?;
-        let path = data.get(&format!("hero_{code}"))?.get("m_strModelName")?.as_string()?.to_string();
+        let bytes = base.read_file("scripts/heroes.vdata_c").ok()?;
+        let res = kae_source2::Resource::parse(bytes).ok()?;
+        let data = kae_source2::kv3::parse(res.section_bytes("DATA")?).ok()?;
+        let path = data.get(&format!("hero_{code}"))?.get("m_strModelName")?.string()?.to_string();
         Some(format!("{}_c", path.to_ascii_lowercase()))
     })();
     from_game.into_iter().collect()
 }
 
 /// The base game's model path of a hero.
-pub fn base_model(base: &source2_model::vpk_extract::VpkArchive, code: &str) -> Option<String> {
+pub fn base_model(base: &kae_source2::vpk_extract::VpkArchive, code: &str) -> Option<String> {
     game_models(base, code).into_iter().next()
 }
 
@@ -71,8 +71,8 @@ fn touches_hero(entries: &[String], codes: &[String]) -> bool {
 
 /// The game's archive, the mod's archive when one is asked for (it falls back to the game's files), and the
 /// model entry to draw: the mod's own model, or the game's when the mod only swaps materials and textures.
-fn open_hero(citadel: &Path, addons: &Path, hero: &str, codes: &[String], addon: Option<&str>) -> Result<(Arc<source2_model::vpk_extract::VpkArchive>, Option<source2_model::vpk_extract::VpkArchive>, String), String> {
-    use source2_model::vpk_extract::VpkArchive;
+fn open_hero(citadel: &Path, addons: &Path, hero: &str, codes: &[String], addon: Option<&str>) -> Result<(Arc<kae_source2::vpk_extract::VpkArchive>, Option<kae_source2::vpk_extract::VpkArchive>, String), String> {
+    use kae_source2::vpk_extract::VpkArchive;
     let code = hero.trim_start_matches("hero_").to_ascii_lowercase();
     if code.is_empty() || !code.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
         return Err("bad_hero".into());
@@ -84,7 +84,8 @@ fn open_hero(citadel: &Path, addons: &Path, hero: &str, codes: &[String], addon:
     let own = match addon {
         None => None,
         Some(name) => {
-            if name.contains(['/', '\\']) || name.contains("..") {
+            let plain = crate::install::pak_order::bare(name);
+            if plain.contains(['/', '\\']) || plain.contains("..") {
                 return Err("bad_addon".into());
             }
             let mut path = addons.join(name);
@@ -94,10 +95,10 @@ fn open_hero(citadel: &Path, addons: &Path, hero: &str, codes: &[String], addon:
             if !path.is_file() {
                 return Err("addon_missing".into());
             }
-            Some(VpkArchive::open(Path::new(&path)).map_err(err)?.with_fallbacks(vec![base.clone()]))
+            Some(VpkArchive::open(Path::new(&path)).map_err(err)?.then_look_in(vec![base.clone()]))
         }
     };
-    let entries = own.as_ref().unwrap_or(&*base).list_entries();
+    let entries = own.as_ref().unwrap_or(&*base).file_names();
     let model = match pick_model(&entries, &names, wanted.clone()) {
         Some(m) => m,
         // A mod that only swaps textures or materials of the hero carries no model: the game's own model is
@@ -117,9 +118,9 @@ fn open_hero(citadel: &Path, addons: &Path, hero: &str, codes: &[String], addon:
 pub fn render(citadel: &Path, addons: &Path, hero: &str, codes: &[String], addon: Option<&str>) -> Result<Vec<u8>, String> {
     let (base, own, model) = open_hero(citadel, addons, hero, codes, addon)?;
     let archive = own.as_ref().unwrap_or(&*base);
-    let out = source2_model::decode_model_glb_from_archive(archive, &model).map_err(err)?;
+    let out = kae_source2::model_as_glb(archive, &model).map_err(err)?;
     // stand the hero in the game's idle pose instead of the stiff bind pose; the plain model is the fallback
-    let out = source2_model::pose_model_still(out, &base, archive, &model);
+    let out = kae_source2::stand_still(out, &base, archive, &model);
     Ok(out.glb)
 }
 
@@ -190,25 +191,24 @@ fn clean_hero(hero: &str) -> Result<String, String> {
 pub async fn hero_animations(state: State<'_, AppState>, hero: String, ability_names: Vec<String>) -> Result<Vec<AnimChoice>, String> {
     let g = game(&state)?;
     tokio::task::spawn_blocking(move || -> Result<Vec<AnimChoice>, String> {
-        use source2_model::nm_anim::{self, PreviewActionKind};
-        use source2_model::vpk_extract::VpkArchive;
+        use kae_source2::nm_anim::{self, About};
+        use kae_source2::vpk_extract::VpkArchive;
         let code = clean_hero(&hero)?;
         let base = VpkArchive::open(&g.citadel_dir.join("pak01_dir.vpk")).map_err(err)?;
         let model = base_model(&base, &code).ok_or("no_base_model")?;
-        let listing = base.list_entries();
-        let paths = nm_anim::model_clip_paths(&base, &model, &listing);
-        Ok(nm_anim::preview_actions(paths, &ability_names)
+        let paths = nm_anim::clips_of_model(&base, &model);
+        Ok(nm_anim::hero_actions(&paths, &ability_names)
             .into_iter()
             .map(|a| {
-                let (kind, label) = match a.kind {
-                    PreviewActionKind::Movement => ("movement", a.id.clone()),
-                    PreviewActionKind::Ability => {
+                let (kind, label, ability) = match a.about {
+                    About::Move => ("movement", a.id.clone(), None),
+                    About::Ability(ability) => {
                         let name = a.id.trim_start_matches("ability:").replace('_', " ");
                         let mut chars = name.chars();
-                        ("ability", chars.next().map_or_else(String::new, |f| f.to_uppercase().collect::<String>() + chars.as_str()))
+                        ("ability", chars.next().map_or_else(String::new, |f| f.to_uppercase().collect::<String>() + chars.as_str()), ability)
                     }
                 };
-                AnimChoice { id: a.id, kind, label, clips: a.clips, ability: a.ability }
+                AnimChoice { id: a.id, kind, label, clips: a.clips, ability }
             })
             .collect())
     })
@@ -223,8 +223,8 @@ pub async fn hero_animation(state: State<'_, AppState>, hero: String, codes: Opt
     let g = game(&state)?;
     let (addons_dir, addon) = super::try_on::locate(&state.app_dir, &g.addons_dir, addon)?;
     tokio::task::spawn_blocking(move || -> Result<tracks::AnimTracks, String> {
-        use source2_model::{nm_anim, skeleton, Resource};
-        if clip_paths.is_empty() || clip_paths.len() > nm_anim::MAX_PREVIEW_SEQUENCE_CLIPS {
+        use kae_source2::{nm_anim, skeleton, Resource};
+        if clip_paths.is_empty() || clip_paths.len() > nm_anim::MAX_CLIPS {
             return Err("bad_clips".into());
         }
         if clip_paths.iter().any(|p| !p.ends_with(".vnmclip_c") || p.contains("..")) {
@@ -232,11 +232,11 @@ pub async fn hero_animation(state: State<'_, AppState>, hero: String, codes: Opt
         }
         let (base, own, model) = open_hero(&g.citadel_dir, &addons_dir, &hero, &codes.unwrap_or_default(), addon.as_deref())?;
         let archive = own.as_ref().unwrap_or(&*base);
-        let resource = Resource::parse(archive.extract_entry(&model).map_err(err)?).map_err(err)?;
-        let skeleton = skeleton::parse_model_skeleton(&resource).map_err(err)?.ok_or("no_skeleton")?;
+        let resource = Resource::parse(archive.read_file(&model).map_err(err)?).map_err(err)?;
+        let skeleton = skeleton::read_skeleton(&resource).map_err(err)?.ok_or("no_skeleton")?;
         let mut clips = Vec::with_capacity(clip_paths.len());
         for path in &clip_paths {
-            let animation = nm_anim::load_nm_animation_from_archive(archive, path).map_err(err)?;
+            let animation = nm_anim::load_animation(archive, path).map_err(err)?;
             clips.push(animation);
         }
         tracks::build(&skeleton, &clips)
@@ -259,15 +259,14 @@ fn playable(stem: &str) -> bool {
 pub async fn hero_clips(state: State<'_, AppState>, hero: String) -> Result<Vec<String>, String> {
     let g = game(&state)?;
     tokio::task::spawn_blocking(move || -> Result<Vec<String>, String> {
-        use source2_model::vpk_extract::VpkArchive;
+        use kae_source2::vpk_extract::VpkArchive;
         let code = hero.trim_start_matches("hero_").to_ascii_lowercase();
         if code.is_empty() || !code.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
             return Err("bad_hero".into());
         }
         let base = VpkArchive::open(&g.citadel_dir.join("pak01_dir.vpk")).map_err(err)?;
         let model = game_models(&base, &code).into_iter().next().ok_or("no_base_model")?;
-        let listing = base.list_entries();
-        let mut out: Vec<String> = source2_model::nm_anim::model_clip_paths(&base, &model, &listing)
+        let mut out: Vec<String> = kae_source2::nm_anim::clips_of_model(&base, &model)
             .iter()
             .filter_map(|p| p.rsplit('/').next())
             .filter_map(|f| f.strip_suffix(".vnmclip_c"))
@@ -304,18 +303,18 @@ fn prune(dir: &Path, keep: usize, max_bytes: u64) {
 #[cfg(test)]
 mod tests {
     /// Key-values as JSON, for the dumps below.
-    fn json(v: &source2_model::kv3::KvValue) -> serde_json::Value {
-        use source2_model::kv3::KvValue as K;
+    fn json(v: &kae_source2::kv3::Kv) -> serde_json::Value {
+        use kae_source2::kv3::Kv as K;
         match v {
-            K::Null => serde_json::Value::Null,
+            K::Nothing => serde_json::Value::Null,
             K::Bool(x) => (*x).into(),
             K::Int(x) => (*x).into(),
             K::UInt(x) => (*x).into(),
-            K::Float(x) => (*x).into(),
-            K::String(x) => x.as_str().into(),
-            K::Binary(x) => format!("{} bytes", x.len()).into(),
-            K::Array(x) => x.iter().map(json).collect(),
-            K::Object(x) => x.iter().map(|(k, v)| (k.clone(), json(v))).collect(),
+            K::Real(x) => (*x).into(),
+            K::Text(x) => x.as_str().into(),
+            K::Bytes(x) => format!("{} bytes", x.len()).into(),
+            K::List(x) => x.iter().map(json).collect(),
+            K::Map(x) => x.iter().map(|(k, v)| (k.clone(), json(v))).collect(),
         }
     }
 
@@ -364,17 +363,17 @@ mod tests {
     #[ignore]
     fn dump_model() {
         let citadel = std::path::Path::new("D:/SteamLibrary/steamapps/common/Deadlock/game/citadel");
-        let a = source2_model::vpk_extract::VpkArchive::open(&citadel.join("pak01_dir.vpk")).unwrap();
-        let b = a.extract_entry("scripts/heroes.vdata_c").unwrap();
-        let res = source2_model::Resource::parse(b).unwrap();
-        let v = source2_model::kv3::parse(res.block_bytes("DATA").unwrap()).unwrap();
+        let a = kae_source2::vpk_extract::VpkArchive::open(&citadel.join("pak01_dir.vpk")).unwrap();
+        let b = a.read_file("scripts/heroes.vdata_c").unwrap();
+        let res = kae_source2::Resource::parse(b).unwrap();
+        let v = kae_source2::kv3::parse(res.section_bytes("DATA").unwrap()).unwrap();
         std::fs::write("D:/ref/heroes_vdata.json", serde_json::to_string_pretty(&json(&v)).unwrap()).unwrap();
     }
 
     #[test]
     #[ignore]
     fn survey() {
-        use source2_model::vpk_extract::VpkArchive;
+        use kae_source2::vpk_extract::VpkArchive;
         use std::collections::BTreeMap;
         let dir = std::path::Path::new("D:/SteamLibrary/steamapps/common/Deadlock/game/citadel/addons");
         for a in crate::library::scan::scan_addons(dir).unwrap() {
@@ -385,10 +384,10 @@ mod tests {
             let Ok(arc) = VpkArchive::open(&a.path) else { continue };
             let mut formats: BTreeMap<String, usize> = BTreeMap::new();
             let mut failed = 0;
-            for e in arc.list_entries().iter().filter(|e| e.ends_with(".vtex_c") && e.contains("models/")) {
-                let Ok(bytes) = arc.extract_entry(e) else { continue };
-                let Ok(res) = source2_model::Resource::parse(bytes) else { failed += 1; continue };
-                match source2_model::VtexHeader::parse(&res) {
+            for e in arc.file_names().iter().filter(|e| e.ends_with(".vtex_c") && e.contains("models/")) {
+                let Ok(bytes) = arc.read_file(e) else { continue };
+                let Ok(res) = kae_source2::Resource::parse(bytes) else { failed += 1; continue };
+                match kae_source2::VtexHeader::parse(&res) {
                     Ok(h) => {
                         let ok = h.decode_level(&res.data, 0).is_ok();
                         *formats.entry(format!("{:?}{}", h.format, if ok { "" } else { "(FAIL)" })).or_default() += 1;
@@ -433,18 +432,18 @@ mod tests {
     #[test]
     #[ignore]
     fn paradox() {
-        use source2_model::vpk_extract::VpkArchive;
+        use kae_source2::vpk_extract::VpkArchive;
         let arc = VpkArchive::open(std::path::Path::new("D:/SteamLibrary/steamapps/common/Deadlock/game/citadel/addons/pak34_dir.vpk")).unwrap();
-        for e in arc.list_entries() {
+        for e in arc.file_names() {
             let hit = ["pentagram", "rune_glow", "headglass", "horns"].iter().any(|k| e.contains(k));
             if !hit { continue; }
             let name = e.rsplit('/').next().unwrap().to_string();
-            let res = source2_model::Resource::parse(arc.extract_entry(&e).unwrap()).unwrap();
+            let res = kae_source2::Resource::parse(arc.read_file(&e).unwrap()).unwrap();
             if e.ends_with(".vmat_c") {
-                let v = source2_model::kv3::parse(res.block_bytes("DATA").unwrap()).unwrap();
+                let v = kae_source2::kv3::parse(res.section_bytes("DATA").unwrap()).unwrap();
                 std::fs::write(format!("D:/ref/pd_{name}.json"), serde_json::to_string_pretty(&json(&v)).unwrap()).unwrap();
             } else if e.ends_with(".vtex_c") {
-                let h = source2_model::VtexHeader::parse(&res).unwrap();
+                let h = kae_source2::VtexHeader::parse(&res).unwrap();
                 if let Ok(d) = h.decode_level(&res.data, 0) {
                     std::fs::write(format!("D:/ref/pd_{name}.{}x{}.rgba", d.width, d.height), &d.rgba).unwrap();
                     println!("PD {name} {}x{}", d.width, d.height);
@@ -481,13 +480,13 @@ mod tests {
     #[test]
     #[ignore]
     fn tex_header() {
-        use source2_model::vpk_extract::VpkArchive;
+        use kae_source2::vpk_extract::VpkArchive;
         let dir = std::path::Path::new("D:/SteamLibrary/steamapps/common/Deadlock/game/citadel/addons");
         for (file, needle) in [("pak34_dir.vpk", "chrono_gun_v2_vmat_g_tcolor"), ("pak34_dir.vpk", "headglass_vmat_g_tcolor"), ("pak27_dir.vpk", "watcher_face_vmat_g_tcolor"), ("pak42_dir.vpk", "t_r2t1lucymd10011face01_d"), ("pak38_dir.vpk", "gun_color")] {
             let arc = VpkArchive::open(&dir.join(file)).unwrap();
-            for e in arc.list_entries().iter().filter(|e| e.contains(needle) && e.ends_with(".vtex_c")).take(2) {
-                let res = source2_model::Resource::parse(arc.extract_entry(e).unwrap()).unwrap();
-                let h = source2_model::VtexHeader::parse(&res).unwrap();
+            for e in arc.file_names().iter().filter(|e| e.contains(needle) && e.ends_with(".vtex_c")).take(2) {
+                let res = kae_source2::Resource::parse(arc.read_file(e).unwrap()).unwrap();
+                let h = kae_source2::VtexHeader::parse(&res).unwrap();
                 let mut unc = 0;
                 for l in 0..h.num_mip_levels.max(1) as u32 {
                     unc += h.format.mip_byte_size((h.width as u32 >> l).max(1), (h.height as u32 >> l).max(1)).unwrap_or(0);
@@ -501,13 +500,12 @@ mod tests {
     #[test]
     #[ignore]
     fn clip_names() {
-        use source2_model::vpk_extract::VpkArchive;
+        use kae_source2::vpk_extract::VpkArchive;
         let citadel = std::path::Path::new("D:/SteamLibrary/steamapps/common/Deadlock/game/citadel");
         let base = VpkArchive::open(&citadel.join("pak01_dir.vpk")).unwrap();
-        let listing = base.list_entries();
         for code in ["lash", "tengu", "orion"] {
             let model = super::game_models(&base, code).remove(0);
-            let clips = source2_model::nm_anim::model_clip_paths(&base, &model, &listing);
+            let clips = kae_source2::nm_anim::clips_of_model(&base, &model);
             let names: Vec<&str> = clips.iter().map(|c| c.rsplit('/').next().unwrap()).collect();
             println!("NAMES {code} {} clips: {}", names.len(), names.join(" "));
         }
@@ -516,15 +514,15 @@ mod tests {
     #[test]
     #[ignore]
     fn skel_cmp() {
-        use source2_model::vpk_extract::VpkArchive;
+        use kae_source2::vpk_extract::VpkArchive;
         use std::collections::HashMap;
         let citadel = std::path::Path::new("D:/SteamLibrary/steamapps/common/Deadlock/game/citadel");
         let base = VpkArchive::open(&citadel.join("pak01_dir.vpk")).unwrap();
         let modp = VpkArchive::open(&citadel.join("guddion_compat/pak01_dir.vpk")).unwrap();
         let path = "models/heroes_wip/inferno/inferno.vmdl_c";
         let load = |a: &VpkArchive| {
-            let res = source2_model::Resource::parse(a.extract_entry(path).unwrap()).unwrap();
-            source2_model::skeleton::parse_model_skeleton(&res).unwrap().unwrap()
+            let res = kae_source2::Resource::parse(a.read_file(path).unwrap()).unwrap();
+            kae_source2::skeleton::read_skeleton(&res).unwrap().unwrap()
         };
         let (g, m) = (load(&base), load(&modp));
         println!("SK bones game={} mod={}", g.bones.len(), m.bones.len());
@@ -541,15 +539,15 @@ mod tests {
         for (name, &i) in &mi {
             let Some(&j) = gi.get(name) else { continue };
             let (a, b) = (&m.bones[i], &g.bones[j]);
-            let pn = |s: &source2_model::skeleton::Skeleton, b: &source2_model::skeleton::Bone| if b.parent < 0 { "-".to_string() } else { s.bones[b.parent as usize].name.clone() };
+            let pn = |s: &kae_source2::skeleton::Skeleton, b: &kae_source2::skeleton::Bone| if b.parent < 0 { "-".to_string() } else { s.bones[b.parent as usize].name.clone() };
             if pn(&m, a) != pn(&g, b) { parent_diff += 1; if parent_diff <= 5 { println!("SK parent {name}: mod={} game={}", pn(&m, a), pn(&g, b)); } }
-            let dr: f32 = a.bind_rot.iter().zip(&b.bind_rot).map(|(x, y)| (x - y).abs()).sum();
-            let dp: f32 = a.bind_pos.iter().zip(&b.bind_pos).map(|(x, y)| (x - y).abs()).sum();
-            if dr > 0.05 { rot_diff += 1; if rot_diff <= 8 { println!("SK rot {name}: mod={:?} game={:?}", a.bind_rot, b.bind_rot); } }
-            if dp > 0.5 { pos_diff += 1; if pos_diff <= 8 { println!("SK pos {name}: mod={:?} game={:?}", a.bind_pos, b.bind_pos); } }
+            let dr: f32 = a.turn.iter().zip(&b.turn).map(|(x, y)| (x - y).abs()).sum();
+            let dp: f32 = a.place.iter().zip(&b.place).map(|(x, y)| (x - y).abs()).sum();
+            if dr > 0.05 { rot_diff += 1; if rot_diff <= 8 { println!("SK rot {name}: mod={:?} game={:?}", a.turn, b.turn); } }
+            if dp > 0.5 { pos_diff += 1; if pos_diff <= 8 { println!("SK pos {name}: mod={:?} game={:?}", a.place, b.place); } }
         }
         println!("SK parent_diff={parent_diff} rot_diff={rot_diff} pos_diff={pos_diff}");
-        println!("SK root mod={:?} game={:?}", (&m.bones[0].name, m.bones[0].bind_rot), (&g.bones[0].name, g.bones[0].bind_rot));
+        println!("SK root mod={:?} game={:?}", (&m.bones[0].name, m.bones[0].turn), (&g.bones[0].name, g.bones[0].turn));
     }
 
     #[test]
@@ -567,7 +565,7 @@ mod tests {
             println!("WG mesh{i} {} {prims:?}", m["name"]);
         }
         for (i, m) in j["materials"].as_array().unwrap().iter().enumerate() {
-            let fx = &m["extras"]["source2Effect"];
+            let fx = &m["extras"]["kaeMaterial"];
             let pick = |o: &serde_json::Value, pat: &[&str]| o.as_object().map(|o| o.iter().filter(|(k, _)| pat.iter().any(|p| k.to_ascii_lowercase().contains(p))).map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(",")).unwrap_or_default();
             let flags = fx["flags"].as_object().map(|o| o.iter().filter(|(k, _)| k.starts_with("F_")).map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(",")).unwrap_or_default();
             println!("WG mat{i} {} alpha={} base={} emissive={} emStr={} emTex={} cull2={}\n     flags={flags}\n     vec={}\n     float={}",
@@ -580,9 +578,9 @@ mod tests {
     #[ignore]
     fn hero_flags() {
         let citadel = std::path::Path::new("D:/SteamLibrary/steamapps/common/Deadlock/game/citadel");
-        let base = source2_model::vpk_extract::VpkArchive::open(&citadel.join("pak01_dir.vpk")).unwrap();
-        let res = source2_model::Resource::parse(base.extract_entry("scripts/heroes.vdata_c").unwrap()).unwrap();
-        let data = source2_model::kv3::parse(res.block_bytes("DATA").unwrap()).unwrap();
+        let base = kae_source2::vpk_extract::VpkArchive::open(&citadel.join("pak01_dir.vpk")).unwrap();
+        let res = kae_source2::Resource::parse(base.read_file("scripts/heroes.vdata_c").unwrap()).unwrap();
+        let data = kae_source2::kv3::parse(res.section_bytes("DATA").unwrap()).unwrap();
         let j = json(&data);
         for (k, v) in j.as_object().unwrap() {
             if !k.starts_with("hero_") { continue; }
@@ -594,11 +592,11 @@ mod tests {
     #[test]
     #[ignore]
     fn shader_list() {
-        use source2_model::vpk_extract::VpkArchive;
+        use kae_source2::vpk_extract::VpkArchive;
         let game = std::path::Path::new("D:/SteamLibrary/steamapps/common/Deadlock/game");
         for f in ["citadel/shaders_vulkan_dir.vpk", "core/shaders_vulkan_dir.vpk", "citadel/shaders_pc_dir.vpk"] {
             let arc = VpkArchive::open(&game.join(f)).unwrap();
-            let all = arc.list_entries();
+            let all = arc.file_names();
             println!("SH {f} entries={}", all.len());
             for e in all.iter().filter(|e| e.to_ascii_lowercase().contains("pbr")).take(40) {
                 println!("SH   {e}");
@@ -609,15 +607,15 @@ mod tests {
     #[test]
     #[ignore]
     fn rem_tex() {
-        use source2_model::vpk_extract::VpkArchive;
+        use kae_source2::vpk_extract::VpkArchive;
         let citadel = std::path::Path::new("D:/SteamLibrary/steamapps/common/Deadlock/game/citadel");
         for (label, file) in [("GAME", "pak01_dir.vpk"), ("MOD", "addons/pak27_dir.vpk")] {
             let arc = VpkArchive::open(&citadel.join(file)).unwrap();
-            for e in arc.list_entries().iter().filter(|e| e.ends_with(".vtex_c") && e.contains("familiar") || e.ends_with(".vtex_c") && e.contains("watcher")) {
+            for e in arc.file_names().iter().filter(|e| e.ends_with(".vtex_c") && e.contains("familiar") || e.ends_with(".vtex_c") && e.contains("watcher")) {
                 if !(e.contains("rough") || e.contains("color") || e.contains("normal")) { continue; }
-                let Ok(bytes) = arc.extract_entry(e) else { continue };
-                let Ok(res) = source2_model::Resource::parse(bytes) else { continue };
-                let Ok(h) = source2_model::VtexHeader::parse(&res) else { continue };
+                let Ok(bytes) = arc.read_file(e) else { continue };
+                let Ok(res) = kae_source2::Resource::parse(bytes) else { continue };
+                let Ok(h) = kae_source2::VtexHeader::parse(&res) else { continue };
                 let Ok(d) = h.decode_level(&res.data, 0) else { continue };
                 let n = (d.width * d.height) as usize;
                 let mut st = [(255u8, 0u8, 0u64); 4];
@@ -633,15 +631,15 @@ mod tests {
     #[test]
     #[ignore]
     fn rem_mats() {
-        use source2_model::vpk_extract::VpkArchive;
+        use kae_source2::vpk_extract::VpkArchive;
         let citadel = std::path::Path::new("D:/SteamLibrary/steamapps/common/Deadlock/game/citadel");
         for (label, file) in [("GAME", "pak01_dir.vpk"), ("MOD", "addons/pak27_dir.vpk")] {
             let arc = VpkArchive::open(&citadel.join(file)).unwrap();
-            for e in arc.list_entries().iter().filter(|e| e.ends_with(".vmat_c") && e.contains("familiar") && e.contains("heroes")).take(40) {
-                let Ok(bytes) = arc.extract_entry(e) else { continue };
-                let Ok(res) = source2_model::Resource::parse(bytes) else { continue };
-                let Some(b) = res.block_bytes("DATA") else { continue };
-                let Ok(v) = source2_model::kv3::parse(b) else { continue };
+            for e in arc.file_names().iter().filter(|e| e.ends_with(".vmat_c") && e.contains("familiar") && e.contains("heroes")).take(40) {
+                let Ok(bytes) = arc.read_file(e) else { continue };
+                let Ok(res) = kae_source2::Resource::parse(bytes) else { continue };
+                let Some(b) = res.section_bytes("DATA") else { continue };
+                let Ok(v) = kae_source2::kv3::parse(b) else { continue };
                 let j = json(&v);
                 let tex: Vec<String> = j["m_textureParams"].as_array().map(|a| a.iter().map(|t| format!("{}={}", t["m_name"].as_str().unwrap_or(""), t["m_pValue"].as_str().unwrap_or("").rsplit('/').next().unwrap_or(""))).collect()).unwrap_or_default();
                 let fl: Vec<String> = j["m_floatParams"].as_array().map(|a| a.iter().map(|t| format!("{}={}", t["m_name"].as_str().unwrap_or(""), t["m_flValue"])).collect()).unwrap_or_default();
@@ -654,7 +652,7 @@ mod tests {
     #[test]
     #[ignore]
     fn all_mods() {
-        use source2_model::vpk_extract::VpkArchive;
+        use kae_source2::vpk_extract::VpkArchive;
         let citadel = std::path::Path::new("D:/SteamLibrary/steamapps/common/Deadlock/game/citadel");
         let addons = citadel.join("addons");
         let mut files: Vec<String> = std::fs::read_dir(&addons).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).filter(|n| n.to_ascii_lowercase().contains(".vpk") && n.contains(&std::env::var("ALL_FILTER").unwrap_or_default())).collect();
@@ -667,11 +665,11 @@ mod tests {
                     continue;
                 }
             };
-            let mut codes: Vec<String> = arc.list_entries().iter().filter(|e| e.starts_with("models/heroes")).filter_map(|e| e.split('/').nth(2).map(str::to_string)).collect();
+            let mut codes: Vec<String> = arc.file_names().iter().filter(|e| e.starts_with("models/heroes")).filter_map(|e| e.split('/').nth(2).map(str::to_string)).collect();
             codes.sort();
             codes.dedup();
             if codes.is_empty() {
-                let all = arc.list_entries();
+                let all = arc.file_names();
                 let models: Vec<&String> = all.iter().filter(|e| e.ends_with(".vmdl_c")).take(12).collect();
                 println!("ALL {f} NO_HERO_MODEL entries={} vmdl={models:?} first={:?}", all.len(), all.iter().take(8).collect::<Vec<_>>());
             }

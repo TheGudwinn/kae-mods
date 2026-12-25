@@ -1,5 +1,5 @@
 //! Turning the game's materials into what glTF can show, with the rest kept as notes for the viewer.
-use crate::kv3::KvValue;
+use crate::kv3::Kv;
 use crate::math::direction;
 use crate::nm_anim::compiled;
 use crate::resource::Resource;
@@ -71,13 +71,13 @@ fn first<'v, T>(list: &'v [(&str, T)], names: &[&str]) -> Option<&'v T> {
 }
 
 impl<'a> Params<'a> {
-    fn read(kv: &'a KvValue) -> Self {
-        fn each<'a, T>(kv: &'a KvValue, list: &str, value: impl Fn(&'a KvValue) -> Option<T>) -> Vec<(&'a str, T)> {
+    fn read(kv: &'a Kv) -> Self {
+        fn each<'a, T>(kv: &'a Kv, list: &str, value: impl Fn(&'a Kv) -> Option<T>) -> Vec<(&'a str, T)> {
             kv.list(list).iter().filter_map(|p| Some((p.text("m_name")?, value(p)?))).collect()
         }
         Self {
             shader: kv.text("m_shaderName").unwrap_or_default().to_ascii_lowercase(),
-            ints: each(kv, "m_intParams", |p| p.get("m_nValue")?.as_i64()),
+            ints: each(kv, "m_intParams", |p| p.get("m_nValue")?.whole()),
             floats: each(kv, "m_floatParams", |p| p.number("m_flValue")),
             vectors: each(kv, "m_vectorParams", |p| p.get("m_value")?.floats()),
             textures: each(kv, "m_textureParams", |p| p.text("m_pValue").filter(|t| !t.is_empty()).map(compiled)),
@@ -92,37 +92,15 @@ impl<'a> Params<'a> {
         first(&self.textures, names).map(String::as_str)
     }
 
-    /// The texture with the picture itself, by its name and path; the last of equally good ones.
+    /// The picture itself. Every material of the game's heroes keeps it in `g_tColor` or `g_tColor1`.
     fn color_texture(&self) -> Option<&str> {
-        self.textures.iter().map(|(name, path)| (color_score(name, path), path.as_str())).filter(|c| c.0 > 0).max_by_key(|c| c.0).map(|c| c.1)
+        self.texture(&["g_tColor", "g_tColor1"])
     }
-}
-
-pub fn color_score(name: &str, path: &str) -> i32 {
-    let (name, path) = (name.to_ascii_lowercase(), path.to_ascii_lowercase());
-    let has = |s: &str, words: &[&str]| words.iter().any(|w| s.contains(w));
-    if matches!(name.as_str(), "g_tcolor" | "g_tcolor1" | "g_talbedo" | "g_tbasecolor") {
-        return 1000;
-    }
-    if has(&name, &["transmiss", "npr", "specular"]) {
-        return 0;
-    }
-    let mut score = 0;
-    if has(&name, &["color", "albedo", "base"]) {
-        score += 120;
-    }
-    if has(&path, &["color", "albedo"]) {
-        score += 80;
-    }
-    if has(&name, &["normal", "rough", "metal", "mask", "ao", "illum", "tint"]) || has(&path, &["normal", "rough", "metal", "mask", "_ao", "illum"]) {
-        score -= 220;
-    }
-    score
 }
 
 /// The level of a texture that is small enough to show, or its only one, whatever the size. Kinds the viewer has no use for are left out.
 fn load(archive: &VpkArchive, path: &str) -> Option<DecodedTexture> {
-    let bytes = archive.extract_entry(path).ok().filter(|b| b.len() <= MAX_TEXTURE_FILE)?;
+    let bytes = archive.read_file(path).ok().filter(|b| b.len() <= MAX_TEXTURE_FILE)?;
     let res = Resource::parse(bytes).ok()?;
     let head = VtexHeader::parse(&res).ok()?;
     if head.depth > 1 || head.flags & LAYERED != 0 || !(1..=16).contains(&head.num_mip_levels) || head.format.is_picture_file() {
@@ -190,7 +168,7 @@ fn pack_orm(occlusion: Channel, roughness: Channel, metal: Channel) -> Option<De
     for y in 0..h {
         for x in 0..w {
             let one = |c: Channel, missing: u8| c.map_or(missing, |(t, i)| nearest(t, x, y, w, h)[i]);
-            rgba.extend([one(occlusion, 255), one(roughness, 220), one(metal, 255), 255]);
+            rgba.extend([one(occlusion, 255), one(roughness, 200), one(metal, 255), 255]);
         }
     }
     Some(DecodedTexture { width: w, height: h, rgba })
@@ -202,7 +180,7 @@ fn rgb(v: &[f32; 4]) -> [f32; 3] {
 
 /// Reads a `.vmat`; nothing when it or its picture cannot be shown.
 pub fn read_material(archive: &VpkArchive, path: &str) -> Option<Material> {
-    let kv = Resource::parse(archive.extract_entry(&compiled(path)).ok()?).ok()?.kv("DATA").ok()?;
+    let kv = Resource::parse(archive.read_file(&compiled(path)).ok()?).ok()?.kv("DATA").ok()?;
     let p = Params::read(&kv);
     let color_path = p.color_texture()?;
     let color = load(archive, color_path)?;
@@ -285,7 +263,7 @@ pub fn read_material(archive: &VpkArchive, path: &str) -> Option<Material> {
         factor,
         metallic,
         emissive_factor: emissive.as_ref().map(|_| glow_tint.map(|c| c * glow_scale.min(1.0))),
-        emissive_strength: glow_scale.clamp(1.0, 2.5),
+        emissive_strength: glow_scale.clamp(1.0, 2.0),
         emissive,
         alpha,
         double_sided: named(&p.ints, "F_RENDER_BACKFACES") == Some(&1),
@@ -328,6 +306,6 @@ fn extras(p: &Params, path: &str, color_path: &str) -> Map<String, Value> {
         "flags": notes(&p.ints, |v| Some(json!(v))),
         "textures": notes(&p.textures, |v| (v.len() <= MAX_PATH).then(|| json!(v))),
     });
-    out.insert("source2Effect".into(), effect);
+    out.insert("kaeMaterial".into(), effect);
     out
 }

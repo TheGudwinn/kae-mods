@@ -2,7 +2,7 @@
 //! Buffer layouts and packed normals follow ValveResourceFormat (MIT, see NOTICE-ValveResourceFormat.txt).
 use crate::bytes::{array, f32_at, size_at, slice, u16_at, u32_at};
 use crate::error::{Result, Source2Error};
-use crate::kv3::KvValue;
+use crate::kv3::Kv;
 use crate::math::{Vec3, direction, point_to_gltf};
 use crate::resource::Resource;
 use std::cmp::Ordering;
@@ -135,16 +135,16 @@ impl Buffers {
     }
 
     /// Buffers in blocks of the model's file, listed in its key-values.
-    pub fn from_list(res: &Resource, mesh: &KvValue) -> Result<Self> {
+    pub fn from_list(res: &Resource, mesh: &Kv) -> Result<Self> {
         let mut out = Self::default();
-        let read = |b: &KvValue, vertices: bool| -> Result<(usize, usize, Vec<u8>)> {
+        let read = |b: &Kv, vertices: bool| -> Result<(usize, usize, Vec<u8>)> {
             let (count, size) = (b.index("m_nElementCount").ok_or_else(|| bad("a buffer has no size"))?, b.index("m_nElementSizeInBytes").ok_or_else(|| bad("a buffer has no size"))?);
             if b.flag("m_bCompressedZSTD") || b.flag("m_bCompressedZ3") || b.flag("m_bMeshoptIndexSequence") {
                 return Err(Source2Error::UnsupportedFormat("the packing of a model's buffers".into()));
             }
             let raw = match b.get("m_pData") {
-                Some(KvValue::Binary(raw)) => raw,
-                _ => b.index("m_nBlockIndex").and_then(|i| res.bytes_of(res.blocks.get(i)?)).ok_or_else(|| bad("a buffer is missing"))?,
+                Some(Kv::Bytes(raw)) => raw,
+                _ => b.index("m_nBlockIndex").and_then(|i| res.bytes_in(res.blocks.get(i)?)).ok_or_else(|| bad("a buffer is missing"))?,
             };
             let packed = b.get("m_bMeshoptCompressed").map_or(Some(raw.len()) != count.checked_mul(size), |_| b.flag("m_bMeshoptCompressed"));
             Ok((count, size, unpack(raw, count, size, packed, vertices)?))
@@ -156,11 +156,11 @@ impl Buffers {
                 .iter()
                 .filter_map(|f| {
                     let name = match f.get("m_pSemanticName")? {
-                        KvValue::String(s) => s.clone(),
-                        KvValue::Binary(b) => String::from_utf8_lossy(b).trim_end_matches('\0').to_string(),
+                        Kv::Text(s) => s.clone(),
+                        Kv::Bytes(b) => String::from_utf8_lossy(b).trim_end_matches('\0').to_string(),
                         _ => return None,
                     };
-                    Some(Field { name: name.to_ascii_uppercase(), index: f.get("m_nSemanticIndex")?.as_u32()?, format: f.get("m_Format")?.as_u32()?, offset: f.index("m_nOffset")? })
+                    Some(Field { name: name.to_ascii_uppercase(), index: f.get("m_nSemanticIndex")?.small()?, format: f.get("m_Format")?.small()?, offset: f.index("m_nOffset")? })
                 })
                 .collect();
             out.vertex.push(VertexBuffer { count, stride, fields, data });
@@ -308,18 +308,18 @@ pub struct PieceSkin {
     pub weights: Vec<[f32; 8]>,
 }
 
-fn draw_calls(mesh: &KvValue) -> impl Iterator<Item = &KvValue> {
+fn draw_calls(mesh: &Kv) -> impl Iterator<Item = &Kv> {
     mesh.list("m_sceneObjects").iter().flat_map(|o| o.list("m_drawCalls"))
 }
 
 /// A part taken out of the model keeps its draw calls but draws nothing.
-pub fn draws_nothing(mesh: &KvValue) -> bool {
+pub fn draws_nothing(mesh: &Kv) -> bool {
     let mut calls = draw_calls(mesh).peekable();
-    calls.peek().is_some() && calls.all(|c| c.get("m_nIndexCount").and_then(|n| n.as_i64()) == Some(0))
+    calls.peek().is_some() && calls.all(|c| c.get("m_nIndexCount").and_then(|n| n.whole()) == Some(0))
 }
 
 /// The mesh's pieces in drawing order. `bones` turns its bone numbers into the model's.
-pub fn read_mesh(mesh: &KvValue, buffers: &Buffers, bones: Option<&[u16]>) -> Result<Vec<Piece>> {
+pub fn read_mesh(mesh: &Kv, buffers: &Buffers, bones: Option<&[u16]>) -> Result<Vec<Piece>> {
     let equal = mesh.get("m_skeleton").and_then(|s| s.index("m_nBoneWeightCount")).filter(|n| (1..=8).contains(n));
     let reader = PieceReader { buffers, bones, equal };
     let mut pieces = vec![];
@@ -341,15 +341,15 @@ struct PieceReader<'a> {
 }
 
 impl PieceReader<'_> {
-    fn piece(&self, call: &KvValue) -> Result<Option<Piece>> {
-        let handle = |b: &KvValue| b.index("m_hBuffer");
+    fn piece(&self, call: &Kv) -> Result<Option<Piece>> {
+        let handle = |b: &Kv| b.index("m_hBuffer");
         let Some(index) = call.get("m_indexBuffer").and_then(handle).and_then(|i| self.buffers.index.get(i)) else { return Ok(None) };
         // the buffers the call names first, then the others
         let mut order: Vec<usize> = call.list("m_vertexBuffers").iter().filter_map(handle).filter(|i| *i < self.buffers.vertex.len()).collect();
         order.sort();
         order.dedup();
         order.extend((0..self.buffers.vertex.len()).filter(|i| !call.list("m_vertexBuffers").iter().any(|b| handle(b) == Some(*i))));
-        let int = |key: &str| call.get(key).and_then(|v| v.as_i64()).unwrap_or(0);
+        let int = |key: &str| call.get(key).and_then(|v| v.whole()).unwrap_or(0);
         let start = usize::try_from(int("m_nStartIndex")).unwrap_or(0).min(index.count);
         let count = usize::try_from(int("m_nIndexCount")).unwrap_or(0).min(index.count - start);
         let base = int("m_nBaseVertex");

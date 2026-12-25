@@ -16,7 +16,7 @@ mod vtex;
 pub mod vtex_write;
 
 pub use error::{Result, Source2Error};
-pub use model::{ModelGlb, decode_model_glb_from_archive};
-pub use pose::pose_model_still;
-pub use resource::{Resource, ResourceBlock};
+pub use model::{HeroGlb, model_as_glb};
+pub use pose::stand_still;
+pub use resource::{Resource, Section};
 pub use vtex::{DecodedTexture, VtexFormat, VtexHeader};

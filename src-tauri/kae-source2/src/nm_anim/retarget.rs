@@ -1,7 +1,7 @@
 //! Putting a clip's pose on a model whose bones are arranged differently.
-use super::clip::NmAnimation;
+use super::clip::Animation;
 use crate::math::{Mat4, compose, decompose, inverse, mat_mul, matrix_of, position};
-use crate::skeleton::{BoneTransform, Skeleton, in_model_space};
+use crate::skeleton::{Placement, Skeleton, in_model_space};
 use std::collections::HashMap;
 
 /// Where a model's bone gets its pose from.
@@ -44,17 +44,17 @@ fn sources(clip_bones: &[String], skeleton: &Skeleton) -> Vec<Source> {
 }
 
 /// For every bone of the model, whether the clip moves it.
-pub fn retargeted_bones(clip_bones: &[String], skeleton: &Skeleton) -> Vec<bool> {
+pub fn moved_bones(clip_bones: &[String], skeleton: &Skeleton) -> Vec<bool> {
     sources(clip_bones, skeleton).iter().map(|s| *s != Source::Bind).collect()
 }
 
 /// The pose of the model's bones, each relative to its parent.
-pub fn retarget_nm_pose(animation: &NmAnimation, pose: &[BoneTransform], skeleton: &Skeleton) -> Vec<BoneTransform> {
-    let clip = in_model_space(&animation.skeleton.parent_indices, |i| pose.get(i).map_or(crate::math::IDENTITY, matrix_of));
-    let sources = sources(&animation.skeleton.bone_names, skeleton);
+pub fn put_on_model(animation: &Animation, pose: &[Placement], skeleton: &Skeleton) -> Vec<Placement> {
+    let clip = in_model_space(&animation.skeleton.parents, |i| pose.get(i).map_or(crate::math::IDENTITY, matrix_of));
+    let sources = sources(&animation.skeleton.bones, skeleton);
     let bones = &skeleton.bones;
     let mut placed: Vec<Option<Mat4>> = vec![None; bones.len()];
-    let mut out = vec![BoneTransform::IDENTITY; bones.len()];
+    let mut out = vec![Placement::IDENTITY; bones.len()];
     for start in 0..bones.len() {
         // parents first, whatever the order in the file
         let mut chain = vec![];
@@ -69,13 +69,13 @@ pub fn retarget_nm_pose(animation: &NmAnimation, pose: &[BoneTransform], skeleto
             let above = parent.and_then(|p| placed[p]);
             let under = |local: &Mat4| above.map_or(*local, |p| mat_mul(&p, local));
             let at = match sources[i] {
-                Source::Bind => under(&bone.local_bind_matrix),
+                Source::Bind => under(&bone.from_parent),
                 Source::Clip(c) => clip[c],
                 Source::Twin(c, x) => {
-                    let moved = mat_mul(&mat_mul(&clip[c], &skeleton.inverse_bind_matrices[x]), &bone.model_bind_matrix);
+                    let moved = mat_mul(&mat_mul(&clip[c], &skeleton.to_bone[x]), &bone.in_model);
                     match parent {
                         Some(p) if matches!(sources[p], Source::Twin(..)) => {
-                            let kept = under(&bone.local_bind_matrix);
+                            let kept = under(&bone.from_parent);
                             compose(position(&kept), decompose(&moved).rotation, decompose(&kept).scale)
                         }
                         _ => moved,

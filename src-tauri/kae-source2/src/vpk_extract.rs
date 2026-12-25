@@ -32,7 +32,7 @@ pub struct VpkArchive {
     index: HashMap<String, usize>,
     /// Where the data kept in the file itself starts and how much of it there is.
     own_data: (u64, u64),
-    fallbacks: Vec<Arc<VpkArchive>>,
+    next: Vec<Arc<VpkArchive>>,
 }
 
 fn damaged(m: impl Into<String>) -> Source2Error {
@@ -80,17 +80,17 @@ impl VpkArchive {
         for (i, e) in entries.iter().enumerate() {
             index.entry(key(&e.name).into_owned()).or_insert(i);
         }
-        Ok(Self { path: path.to_path_buf(), entries, index, own_data: (data_start, data_len), fallbacks: vec![] })
+        Ok(Self { path: path.to_path_buf(), entries, index, own_data: (data_start, data_len), next: vec![] })
     }
 
     /// Archives to look in, in this order, for files this one does not have.
-    pub fn with_fallbacks(mut self, fallbacks: Vec<Arc<VpkArchive>>) -> Self {
-        self.fallbacks = fallbacks;
+    pub fn then_look_in(mut self, next: Vec<Arc<VpkArchive>>) -> Self {
+        self.next = next;
         self
     }
 
     /// The archive's own files, in the order they are listed in it.
-    pub fn list_entries(&self) -> Vec<String> {
+    pub fn file_names(&self) -> Vec<String> {
         self.entries.iter().map(|e| e.name.clone()).collect()
     }
 
@@ -98,20 +98,20 @@ impl VpkArchive {
         self.entries.iter().map(|e| e.name.as_str())
     }
 
-    /// Whether the archive itself has the file; the fallbacks do not count.
-    pub fn contains_entry(&self, path: &str) -> bool {
+    /// Whether the archive itself has the file; the next do not count.
+    pub fn has_file(&self, path: &str) -> bool {
         self.index.contains_key(&*key(path))
     }
 
-    /// The file's bytes. A file that is here but damaged is an error, the fallbacks are not asked then.
-    pub fn extract_entry(&self, path: &str) -> Result<Vec<u8>> {
+    /// The file's bytes. A file that is here but damaged is an error, the next are not asked then.
+    pub fn read_file(&self, path: &str) -> Result<Vec<u8>> {
         self.find(&key(path)).unwrap_or_else(|| Err(Source2Error::NotFound(path.into())))
     }
 
     fn find(&self, key: &str) -> Option<Result<Vec<u8>>> {
         match self.index.get(key) {
             Some(i) => Some(self.read(&self.entries[*i])),
-            None => self.fallbacks.iter().find_map(|f| f.find(key)),
+            None => self.next.iter().find_map(|f| f.find(key)),
         }
     }
 

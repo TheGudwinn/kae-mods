@@ -6,7 +6,7 @@ license-file = "../../LICENSE"
 description = "Reads the Source 2 files of Deadlock: archives, resources, key-values, textures, models and animations"
 
 [lib]
-name = "source2_model"
+name = "kae_source2"
 
 [dependencies]
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }

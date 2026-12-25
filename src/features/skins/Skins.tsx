@@ -3,7 +3,7 @@ import { useHeroPortraits } from "../../lib/portraits";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { call, type AddonContent, type InstalledMod } from "../../lib/api";
-import type { ForeignGroup } from "../../lib/foreign";
+import { groupTitle, type ForeignGroup } from "../../lib/foreign";
 import { skinsByHero, type Skin } from "../../lib/heroSkins";
 import { defaultKey, randomSkins, togglePool } from "../../lib/randomskins";
 import type { CachedMod } from "../../lib/modcache";
@@ -64,6 +64,13 @@ export default function Skins({ mods, groups, known, contents, gameFound, onTogg
       stale = true;
     };
   }, [i18n.language]);
+  const addonTitles = useMemo(() => {
+    const bare = (n: string) => n.replace(/\.disabled$/i, "");
+    return Object.fromEntries([
+      ...groups.flatMap((g) => g.files.map((f) => [bare(f.name), groupTitle(g, known, t)] as const)),
+      ...(mods ?? []).flatMap((m) => m.files.map((f) => [bare(f.name), m.name] as const)),
+    ]);
+  }, [groups, mods, known, t]);
   // hero portraits for the list (a hero without one just shows the name)
   const heroPic = useHeroPortraits();
   const portrait = (name: string) => heroPic(name);
@@ -182,7 +189,7 @@ export default function Skins({ mods, groups, known, contents, gameFound, onTogg
         <aside className="skins-preview block">
           <h3 className="block-title">{t("skins.preview")}</h3>
           <p className="note">{shownSkin ? shownSkin.title : t("skins.default")}</p>
-          {hero && <HeroViewer hero={hero.codes[0]} codes={shownSkin ? [shownSkin.code, ...hero.codes] : hero.codes} addon={shownSkin?.file ?? null} />}
+          {hero && <HeroViewer hero={hero.codes[0]} codes={shownSkin ? [shownSkin.code, ...hero.codes] : hero.codes} addon={shownSkin?.file ?? null} addonTitles={addonTitles} />}
         </aside>
         <section className="skins-center">
           {hero && (

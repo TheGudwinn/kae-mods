@@ -150,6 +150,52 @@ pub fn run_checks(state: State<'_, AppState>) -> Result<Vec<Finding>, String> {
     Ok(checks::run_checks(&game(&state)?))
 }
 
+/// Whether there is room for more than 99 switched-on files.
+#[tauri::command(async)]
+pub fn second_folder(state: State<'_, AppState>) -> bool {
+    state.game().ok().flatten().is_some_and(|g| crate::install::pak_order::extra_dir(&g.addons_dir).is_dir())
+}
+
+#[tauri::command]
+pub async fn set_second_folder(state: State<'_, AppState>, on: bool) -> Result<(), String> {
+    let _guard = state.busy.lock().await;
+    if game_running().await {
+        return Err("game_running".into());
+    }
+    if crate::game::vanilla::active(&state.app_dir) {
+        return Err("vanilla_active".into()); // gameinfo.gi is about to be put back
+    }
+    let g = game(&state)?;
+    let d = dirs(&state);
+    if !on {
+        let own = super::library::own_mods(&state).await?;
+        let (first, d) = (g.clone(), dirs(&state));
+        let moves = tokio::task::spawn_blocking(move || {
+            let journal = Journal::open(&d.journal);
+            let ctx = Ctx { game: &first, staging: &d.staging, backups: &d.backups, journal: &journal, limits: Limits::default() };
+            let batch = crate::install::installer::room_batch();
+            crate::install::installer::leave_second_folder(&ctx, &batch, &own).map_err(|e| {
+                let _ = journal.rollback_batch(&batch);
+                if matches!(e, crate::install::error::InstallError::TooManySlots(_)) { "second_folder_in_use".into() } else { err(e) }
+            })
+        })
+        .await
+        .map_err(err)??;
+        super::library::apply_moves(&state, &moves).await?;
+        // a file somebody else put there is not ours to move
+        if std::fs::read_dir(crate::install::pak_order::extra_dir(&g.addons_dir)).is_ok_and(|mut f| f.next().is_some()) {
+            return Err("second_folder_foreign".into());
+        }
+    }
+    tokio::task::spawn_blocking(move || {
+        let journal = Journal::open(&d.journal);
+        let ctx = Ctx { game: &g, staging: &d.staging, backups: &d.backups, journal: &journal, limits: Limits::default() };
+        checks::set_second_folder(&ctx, on).map_err(err)
+    })
+    .await
+    .map_err(err)?
+}
+
 /// The reason the switched-on mods would not load, or nothing. Quick: asked at start and before every launch.
 #[tauri::command(async)]
 pub fn mods_blocked(state: State<'_, AppState>) -> Result<Option<Finding>, String> {

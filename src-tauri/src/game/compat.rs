@@ -485,6 +485,9 @@ pub struct RepairReport {
 
 /// Load-slot number in a file name like `pak34_dir.vpk` or `625513_pak05_dir.vpk`; lower wins by assumption.
 fn slot(file_name: &str) -> u32 {
+    if crate::install::pak_order::bare(file_name) != file_name {
+        return crate::install::pak_order::slot_of(file_name).map_or(198, u32::from);
+    }
     file_name.split("_pak").nth(1).or_else(|| file_name.strip_prefix("pak")).and_then(|r| r.get(..2)).and_then(|d| d.parse().ok()).unwrap_or(99)
 }
 

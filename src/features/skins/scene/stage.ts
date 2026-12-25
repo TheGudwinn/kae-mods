@@ -40,11 +40,11 @@ export function createStage(canvasHost: HTMLElement): Stage {
   pmrem.dispose();
   scene.environment = environment.texture;
 
-  const hemi = new THREE.HemisphereLight(0xe9eef9, 0x242022, 0.35);
-  const key = new THREE.DirectionalLight(0xfff1dc, 1.1);
-  key.position.set(2.8, 4.2, 3.6);
-  const rim = new THREE.DirectionalLight(0xff4965, 0.6);
-  rim.position.set(-3.5, 2.4, -2.4);
+  const hemi = new THREE.HemisphereLight(0xf4f4f6, 0x2c2c32, 0.35);
+  const key = new THREE.DirectionalLight(0xfff8ee, 1.1);
+  key.position.set(3, 5, 3);
+  const rim = new THREE.DirectionalLight(0xb8c8ff, 0.6);
+  rim.position.set(-4, 3, -3);
   scene.add(hemi, key, rim);
 
   // a hero is about 80 units tall; the viewer puts the camera where the model needs it
@@ -55,7 +55,7 @@ export function createStage(canvasHost: HTMLElement): Stage {
   // the outline needs the stencil, bright parts need more than 8 bits for the glow
   const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, stencilBuffer: true });
   const composer = new EffectComposer(renderer, target);
-  const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.3, 0.3, 1.2);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.25, 0.4, 1.1);
   const smaa = new SMAAPass(1, 1);
   const passes = [new RenderPass(scene, camera), bloom, new OutputPass(), smaa];
   for (const pass of passes) composer.addPass(pass);

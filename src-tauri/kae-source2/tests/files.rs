@@ -1,22 +1,22 @@
 //! Archives, resources, textures and clips: what is written comes back, damage never panics.
 mod common;
 use common::*;
-use source2_model::kv3::KvValue::{self, *};
-use source2_model::nm_anim::{load_nm_animation_from_archive, retarget_nm_pose, retargeted_bones};
-use source2_model::skeleton::parse_model_skeleton;
-use source2_model::{Resource, Source2Error, VtexHeader, vpk_extract::VpkArchive};
+use kae_source2::kv3::Kv::{self, *};
+use kae_source2::nm_anim::{load_animation, put_on_model, moved_bones};
+use kae_source2::skeleton::read_skeleton;
+use kae_source2::{Resource, Source2Error, VtexHeader, vpk_extract::VpkArchive};
 use std::sync::Arc;
 
 #[test]
 fn archive_finds_files_whatever_the_case_and_asks_the_fallback() {
     let first = Temp::new("a_dir.vpk", &vpk(&[("maps/One.txt", b"one".to_vec())]));
     let second = Temp::new("b_dir.vpk", &vpk(&[("maps/one.txt", b"other".to_vec()), ("maps/two.txt", b"two".to_vec())]));
-    let a = VpkArchive::open(first.path()).unwrap().with_fallbacks(vec![Arc::new(VpkArchive::open(second.path()).unwrap())]);
-    assert_eq!(a.list_entries(), ["maps/One.txt"]);
-    assert_eq!(a.extract_entry("MAPS\\one.TXT").unwrap(), b"one");
-    assert_eq!(a.extract_entry("maps/two.txt").unwrap(), b"two");
-    assert!(a.contains_entry("maps/one.txt") && !a.contains_entry("maps/two.txt"));
-    assert!(matches!(a.extract_entry("maps/three.txt"), Err(Source2Error::NotFound(_))));
+    let a = VpkArchive::open(first.path()).unwrap().then_look_in(vec![Arc::new(VpkArchive::open(second.path()).unwrap())]);
+    assert_eq!(a.file_names(), ["maps/One.txt"]);
+    assert_eq!(a.read_file("MAPS\\one.TXT").unwrap(), b"one");
+    assert_eq!(a.read_file("maps/two.txt").unwrap(), b"two");
+    assert!(a.has_file("maps/one.txt") && !a.has_file("maps/two.txt"));
+    assert!(matches!(a.read_file("maps/three.txt"), Err(Source2Error::NotFound(_))));
 }
 
 #[test]
@@ -26,7 +26,7 @@ fn damaged_archives_do_not_panic() {
         let file = Temp::new("damaged_dir.vpk", &b);
         if let Ok(a) = VpkArchive::open(file.path()) {
             assert!(i > 0);
-            a.list_entries().iter().for_each(|e| drop(a.extract_entry(e)));
+            a.file_names().iter().for_each(|e| drop(a.read_file(e)));
         }
     }
 }
@@ -35,9 +35,9 @@ fn damaged_archives_do_not_panic() {
 fn resource_blocks_are_found_and_damage_is_an_error() {
     let good = resource(&[("DATA", vec![1, 2, 3]), ("RERL", vec![9; 20])]);
     let r = Resource::parse(good.clone()).unwrap();
-    assert_eq!(r.block_bytes("DATA"), Some(&[1, 2, 3][..]));
-    assert_eq!(r.block_bytes("RERL").unwrap().len(), 20);
-    assert!(r.block("ABCD").is_none());
+    assert_eq!(r.section_bytes("DATA"), Some(&[1, 2, 3][..]));
+    assert_eq!(r.section_bytes("RERL").unwrap().len(), 20);
+    assert!(r.section("ABCD").is_none());
     for n in 0..good.len() {
         assert!(Resource::parse(good[..n].to_vec()).is_err(), "cut at {n}");
     }
@@ -93,7 +93,7 @@ fn damaged_textures_do_not_panic() {
 
 /// Two bones; the second turns by 90 degrees around the game's vertical axis and the first moves by 10.
 fn clip_files() -> Vec<(&'static str, Vec<u8>)> {
-    let range = |start: f32, length: f32| object([("m_flRangeStart", Float(start.into())), ("m_flRangeLength", Float(length.into()))]);
+    let range = |start: f32, length: f32| object([("m_flRangeStart", Real(start.into())), ("m_flRangeLength", Real(length.into()))]);
     let track = |x: (f32, f32), turn: [f32; 4], moves: bool| {
         object([
             ("m_translationRangeX", range(x.0, x.1)),
@@ -111,31 +111,31 @@ fn clip_files() -> Vec<(&'static str, Vec<u8>)> {
     let clip = object([
         ("m_skeleton", text("a/s.vnmskel")),
         ("m_nNumFrames", Int(2)),
-        ("m_flDuration", Float(1.0)),
+        ("m_flDuration", Real(1.0)),
         ("m_bIsAdditive", Bool(false)),
-        ("m_compressedPoseData", Binary(words.iter().flat_map(|w| w.to_le_bytes()).collect())),
-        ("m_compressedPoseOffsets", Array(vec![Int(0), Int(3)])),
-        ("m_trackCompressionSettings", Array(vec![track((0.0, 10.0), [0., 0., 0., 1.], true), track((5.0, 0.0), [0., 0., h, h], false)])),
+        ("m_compressedPoseData", Bytes(words.iter().flat_map(|w| w.to_le_bytes()).collect())),
+        ("m_compressedPoseOffsets", List(vec![Int(0), Int(3)])),
+        ("m_trackCompressionSettings", List(vec![track((0.0, 10.0), [0., 0., 0., 1.], true), track((5.0, 0.0), [0., 0., h, h], false)])),
     ]);
     let rest = floats(&[0., 0., 0., 1., 0., 0., 0., 1.]);
     let skeleton = object([
         ("m_ID", text("s")),
-        ("m_boneIDs", Array(vec![text("root"), text("arm")])),
-        ("m_parentIndices", Array(vec![Int(-1), Int(0)])),
-        ("m_parentSpaceReferencePose", Array(vec![rest.clone(), rest])),
+        ("m_boneIDs", List(vec![text("root"), text("arm")])),
+        ("m_parentIndices", List(vec![Int(-1), Int(0)])),
+        ("m_parentSpaceReferencePose", List(vec![rest.clone(), rest])),
     ]);
-    let file = |v: &KvValue| resource(&[("DATA", kv3(v))]);
+    let file = |v: &Kv| resource(&[("DATA", kv3(v))]);
     vec![("a/c.vnmclip_c", file(&clip)), ("a/s.vnmskel_c", file(&skeleton))]
 }
 
 fn model() -> Vec<u8> {
     let turn = floats(&[0., 0., 0., 1.]);
     let skeleton = object([
-        ("m_boneName", Array(vec![text("root"), text("ARM"), text("hat"), text("arm_001")])),
-        ("m_nParent", Array(vec![Int(-1), Int(0), Int(1), Int(0)])),
-        ("m_nFlag", Array(vec![Int(0); 4])),
-        ("m_bonePosParent", Array(vec![floats(&[0.; 3]), floats(&[5., 0., 0.]), floats(&[1., 0., 0.]), floats(&[5., 0., 0.])])),
-        ("m_boneRotParent", Array(vec![turn; 4])),
+        ("m_boneName", List(vec![text("root"), text("ARM"), text("hat"), text("arm_001")])),
+        ("m_nParent", List(vec![Int(-1), Int(0), Int(1), Int(0)])),
+        ("m_nFlag", List(vec![Int(0); 4])),
+        ("m_bonePosParent", List(vec![floats(&[0.; 3]), floats(&[5., 0., 0.]), floats(&[1., 0., 0.]), floats(&[5., 0., 0.])])),
+        ("m_boneRotParent", List(vec![turn; 4])),
         ("m_boneScaleParent", floats(&[1.; 4])),
     ]);
     resource(&[("DATA", kv3(&object([("m_modelSkeleton", skeleton)])))])
@@ -150,17 +150,17 @@ fn a_clip_moves_the_bones_of_a_model() {
     let file = Temp::new("clip_dir.vpk", &vpk(&clip_files()));
     let archive = VpkArchive::open(file.path()).unwrap();
     // the path comes without the ending of compiled files too
-    let a = load_nm_animation_from_archive(&archive, "a/c.vnmclip").unwrap();
-    assert_eq!((a.clip.frame_count, a.skeleton.bone_names.len()), (2, 2));
+    let a = load_animation(&archive, "a/c.vnmclip").unwrap();
+    assert_eq!((a.clip.frame_count, a.skeleton.bones.len()), (2, 2));
     let half = a.sample_pose(0.5, false).unwrap();
     assert!(near(&half[0].translation, &[5., 0., 0.]), "{half:?}");
     assert!(near(&a.sample_pose(9.0, false).unwrap()[0].translation, &[10., 0., 0.]));
     assert!(near(&a.sample_pose(1.25, true).unwrap()[0].translation, &[2.5, 0., 0.]));
     assert!(a.sample_frame(2).is_err() && a.sample_pose(f32::NAN, true).is_err());
 
-    let skeleton = parse_model_skeleton(&Resource::parse(model()).unwrap()).unwrap().unwrap();
-    assert_eq!(retargeted_bones(&a.skeleton.bone_names, &skeleton), [true, true, false, true]);
-    let pose = retarget_nm_pose(&a, &half, &skeleton);
+    let skeleton = read_skeleton(&Resource::parse(model()).unwrap()).unwrap().unwrap();
+    assert_eq!(moved_bones(&a.skeleton.bones, &skeleton), [true, true, false, true]);
+    let pose = put_on_model(&a, &half, &skeleton);
     let h = std::f32::consts::FRAC_1_SQRT_2;
     assert!(near(&pose[0].translation, &[5., 0., 0.]));
     // up is Y now
@@ -174,24 +174,24 @@ fn a_clip_moves_the_bones_of_a_model() {
 #[test]
 fn damaged_clips_and_skeletons_do_not_panic() {
     let files = clip_files();
-    let skeleton = parse_model_skeleton(&Resource::parse(model()).unwrap()).unwrap().unwrap();
+    let skeleton = read_skeleton(&Resource::parse(model()).unwrap()).unwrap().unwrap();
     for which in 0..2 {
         for b in damaged(&files[which].1, 150, 700) {
             let mut files = files.clone();
             files[which].1 = b;
             let file = Temp::new("damaged_clip_dir.vpk", &vpk(&files));
             let archive = VpkArchive::open(file.path()).unwrap();
-            let Ok(a) = load_nm_animation_from_archive(&archive, "a/c.vnmclip_c") else { continue };
+            let Ok(a) = load_animation(&archive, "a/c.vnmclip_c") else { continue };
             if let Ok(pose) = a.sample_pose(0.3, true) {
-                let mut pose = retarget_nm_pose(&a, &pose, &skeleton);
-                skeleton.pin_procedural_cloth_roots(&mut pose);
+                let mut pose = put_on_model(&a, &pose, &skeleton);
+                skeleton.hold_loose_cloth(&mut pose);
             }
         }
     }
     let good = model();
     for b in damaged(&good, good.len(), 5000) {
         if let Ok(r) = Resource::parse(b) {
-            parse_model_skeleton(&r).ok();
+            read_skeleton(&r).ok();
         }
     }
 }

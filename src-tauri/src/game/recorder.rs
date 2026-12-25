@@ -14,8 +14,17 @@ use windows::Win32::System::{Com::*, Com::StructuredStorage::PROPVARIANT, Perfor
 use windows::Win32::System::WinRT::{Direct3D11::*, Graphics::Capture::IGraphicsCaptureItemInterop};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
-const FPS: u32 = 60;
-const BITRATE: u32 = 20_000_000;
+/// How much work the recording may be.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Quality { fps: u32, bitrate: u32 }
+impl Default for Quality { fn default() -> Self { Self { fps: 60, bitrate: 20_000_000 } } }
+impl Quality {
+    /// Half the pictures and half the memory.
+    pub const LIGHT: Quality = Quality { fps: 30, bitrate: 10_000_000 };
+}
+/// While the game is minimized its last picture is written this much more rarely: enough for a clip that reaches
+/// into that time to have no hole, and next to no work.
+const IDLE: i64 = 10;
 const RATE: u32 = 48_000;
 /// Seconds always kept: two minutes of a clip and a little more.
 const KEEP: i64 = 140;
@@ -69,17 +78,17 @@ impl IMFSampleGrabberSinkCallback_Impl for Grab_Impl {
     }
 }
 
-fn video_type(sub: &GUID, w: u32, h: u32) -> Result<IMFMediaType> { unsafe {
+fn video_type(sub: &GUID, w: u32, h: u32, q: Quality) -> Result<IMFMediaType> { unsafe {
     let m = MFCreateMediaType()?;
     m.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Video)?;
     m.SetGUID(&MF_MT_SUBTYPE, sub)?;
     m.SetUINT64(&MF_MT_FRAME_SIZE, pair(w, h))?;
-    m.SetUINT64(&MF_MT_FRAME_RATE, pair(FPS, 1))?;
+    m.SetUINT64(&MF_MT_FRAME_RATE, pair(q.fps, 1))?;
     m.SetUINT64(&MF_MT_PIXEL_ASPECT_RATIO, pair(1, 1))?;
     m.SetUINT32(&MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive.0 as u32)?;
     m.SetUINT32(&MF_MT_VIDEO_NOMINAL_RANGE, MFNominalRange_16_235.0 as u32)?;
     m.SetUINT32(&MF_MT_YUV_MATRIX, MFVideoTransferMatrix_BT709.0 as u32)?;
-    if *sub == MFVideoFormat_H264 { m.SetUINT32(&MF_MT_AVG_BITRATE, BITRATE)?; m.SetUINT32(&MF_MT_MPEG2_PROFILE, 100)?; }
+    if *sub == MFVideoFormat_H264 { m.SetUINT32(&MF_MT_AVG_BITRATE, q.bitrate)?; m.SetUINT32(&MF_MT_MPEG2_PROFILE, 100)?; }
     Ok(m)
 } }
 fn audio_type(sub: &GUID) -> Result<IMFMediaType> { unsafe {
@@ -101,8 +110,8 @@ fn audio_type(sub: &GUID) -> Result<IMFMediaType> { unsafe {
 } }
 
 /// A writer whose compressed output lands in the ring.
-fn encoder(out: &IMFMediaType, input: &IMFMediaType, ring: Ring, video: bool, dm: Option<&IMFDXGIDeviceManager>) -> Result<(IMFSinkWriter, bool)> { unsafe {
-    let cb: IMFSampleGrabberSinkCallback = Grab { ring, video }.into();
+fn encoder(out: &IMFMediaType, input: &IMFMediaType, ring: Ring, video: Option<Quality>, dm: Option<&IMFDXGIDeviceManager>) -> Result<(IMFSinkWriter, bool)> { unsafe {
+    let cb: IMFSampleGrabberSinkCallback = Grab { ring, video: video.is_some() }.into();
     let act = MFCreateSampleGrabberSinkActivate(out, &cb)?;
     act.SetUINT32(&MF_SAMPLEGRABBERSINK_IGNORE_CLOCK, 1)?;
     let sink: IMFMediaSink = act.ActivateObject()?;
@@ -113,15 +122,15 @@ fn encoder(out: &IMFMediaType, input: &IMFMediaType, ring: Ring, video: bool, dm
     if let Some(d) = dm { a.SetUnknown(&MF_SINK_WRITER_D3D_MANAGER, d)?; }
     let w = MFCreateSinkWriterFromMediaSink(&sink, &a)?;
     let mut p = None; MFCreateAttributes(&mut p, 4)?; let p = p.ok_or(E_POINTER)?;
-    if video {
-        p.SetUINT32(&CODECAPI_AVEncMPVGOPSize, FPS)?;
+    if let Some(q) = video {
+        p.SetUINT32(&CODECAPI_AVEncMPVGOPSize, q.fps)?;
         p.SetUINT32(&CODECAPI_AVEncMPVDefaultBPictureCount, 0)?;
     }
     w.SetInputMediaType(0, input, &p)?;
     w.BeginWriting()?;
     // a graphics card without an encoder leaves the work to the processor, which the player should know
     let mut hardware = false;
-    if let (true, Ok(ex)) = (video, w.cast::<IMFSinkWriterEx>()) {
+    if let (true, Ok(ex)) = (video.is_some(), w.cast::<IMFSinkWriterEx>()) {
         for i in 0..4 {
             let (mut cat, mut t) = (GUID::zeroed(), None);
             if ex.GetTransformForStream(0, i, Some(&mut cat), &mut t).is_err() { break }
@@ -147,7 +156,7 @@ unsafe extern "system" fn each(h: HWND, l: LPARAM) -> BOOL { unsafe {
     true.into()
 } }
 
-fn video(hwnd: HWND, ring: Ring, stop: &AtomicBool, info: &Mutex<Info>) -> Result<()> { unsafe {
+fn video(hwnd: HWND, ring: Ring, stop: &AtomicBool, info: &Mutex<Info>, q: Quality) -> Result<()> { unsafe {
     let (mut dev, mut ctx) = (None, None);
     D3D11CreateDevice(None, D3D_DRIVER_TYPE_HARDWARE, HMODULE::default(), D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_VIDEO_SUPPORT, None, D3D11_SDK_VERSION, Some(&mut dev), None, Some(&mut ctx))?;
     let (dev, ctx) = (dev.ok_or(E_POINTER)?, ctx.ok_or(E_POINTER)?);
@@ -164,9 +173,9 @@ fn video(hwnd: HWND, ring: Ring, stop: &AtomicBool, info: &Mutex<Info>) -> Resul
     let session = pool.CreateCaptureSession(&item)?;
     // both are missing on older Windows: a frame is drawn around the window there and more pictures arrive than needed
     let _ = session.SetIsBorderRequired(false);
-    let _ = session.SetMinUpdateInterval(TimeSpan { Duration: 10_000_000 / FPS as i64 - 20_000 });
-    let nv12 = video_type(&MFVideoFormat_NV12, w, h)?;
-    let (writer, hardware) = encoder(&video_type(&MFVideoFormat_H264, w, h)?, &nv12, ring, true, Some(&dm))?;
+    let _ = session.SetMinUpdateInterval(TimeSpan { Duration: 10_000_000 / q.fps as i64 - 20_000 });
+    let nv12 = video_type(&MFVideoFormat_NV12, w, h, q)?;
+    let (writer, hardware) = encoder(&video_type(&MFVideoFormat_H264, w, h, q)?, &nv12, ring, Some(q), Some(&dm))?;
     { let mut i = lock(info); i.size = (w, h); i.hardware = hardware; }
     let mut raw = std::ptr::null_mut(); MFCreateVideoSampleAllocatorEx(&IMFVideoSampleAllocatorEx::IID, &mut raw)?;
     let alloc = IMFVideoSampleAllocatorEx::from_raw(raw);
@@ -175,7 +184,7 @@ fn video(hwnd: HWND, ring: Ring, stop: &AtomicBool, info: &Mutex<Info>) -> Resul
     a.SetUINT32(&MF_SA_D3D11_BINDFLAGS, D3D11_BIND_RENDER_TARGET.0 as u32)?;
     alloc.InitializeSampleAllocatorEx(4, 16, &a, &nv12)?;
     let vdev: ID3D11VideoDevice = dev.cast()?; let vctx: ID3D11VideoContext = ctx.cast()?;
-    let desc = D3D11_VIDEO_PROCESSOR_CONTENT_DESC { InputFrameFormat: D3D11_VIDEO_FRAME_FORMAT_PROGRESSIVE, InputFrameRate: DXGI_RATIONAL { Numerator: FPS, Denominator: 1 }, InputWidth: sw, InputHeight: sh, OutputFrameRate: DXGI_RATIONAL { Numerator: FPS, Denominator: 1 }, OutputWidth: w, OutputHeight: h, Usage: D3D11_VIDEO_USAGE_OPTIMAL_SPEED };
+    let desc = D3D11_VIDEO_PROCESSOR_CONTENT_DESC { InputFrameFormat: D3D11_VIDEO_FRAME_FORMAT_PROGRESSIVE, InputFrameRate: DXGI_RATIONAL { Numerator: q.fps, Denominator: 1 }, InputWidth: sw, InputHeight: sh, OutputFrameRate: DXGI_RATIONAL { Numerator: q.fps, Denominator: 1 }, OutputWidth: w, OutputHeight: h, Usage: D3D11_VIDEO_USAGE_OPTIMAL_SPEED };
     let en = vdev.CreateVideoProcessorEnumerator(&desc)?; let vp = vdev.CreateVideoProcessor(&en, 0)?;
     // RGB full range in, BT.709 studio range out
     let cs_out = D3D11_VIDEO_PROCESSOR_COLOR_SPACE { _bitfield: (1 << 2) | (1 << 4) };
@@ -186,9 +195,10 @@ fn video(hwnd: HWND, ring: Ring, stop: &AtomicBool, info: &Mutex<Info>) -> Resul
     let mut iv = None;
     vdev.CreateVideoProcessorInputView(&held, &en, &D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC { FourCC: 0, ViewDimension: D3D11_VPIV_DIMENSION_TEXTURE2D, Anonymous: Default::default() }, Some(&mut iv))?;
     session.StartCapture()?;
-    let step = 10_000_000 / FPS as i64;
+    let usual = 10_000_000 / q.fps as i64;
     let mut next = now(); let mut have = false;
     while !stop.load(Relaxed) {
+        let step = if IsIconic(hwnd).as_bool() { usual * IDLE } else { usual };
         let left = next - now();
         if left > 0 { std::thread::sleep(Duration::from_nanos(left as u64 * 100)); }
         if now() - next > step * 3 { next = now(); }
@@ -240,7 +250,7 @@ fn audio(pid: u32, ring: Ring, stop: &AtomicBool) -> Result<()> { unsafe {
     let fmt = WAVEFORMATEX { wFormatTag: 1, nChannels: 2, nSamplesPerSec: RATE, nAvgBytesPerSec: RATE * 4, nBlockAlign: 4, wBitsPerSample: 16, cbSize: 0 };
     client.Initialize(AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_LOOPBACK | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM, 2_000_000, 0, &fmt, None)?;
     let cap: IAudioCaptureClient = client.GetService()?;
-    let (writer, _) = encoder(&audio_type(&MFAudioFormat_AAC)?, &audio_type(&MFAudioFormat_PCM)?, ring, false, None)?;
+    let (writer, _) = encoder(&audio_type(&MFAudioFormat_AAC)?, &audio_type(&MFAudioFormat_PCM)?, ring, None, None)?;
     let write = |t: i64, d: &[u8]| -> Result<()> {
         let b = MFCreateMemoryBuffer(d.len() as u32)?; let mut p = std::ptr::null_mut(); b.Lock(&mut p, None, None)?;
         std::ptr::copy_nonoverlapping(d.as_ptr(), p, d.len()); b.Unlock()?; b.SetCurrentLength(d.len() as u32)?;
@@ -266,12 +276,12 @@ fn audio(pid: u32, ring: Ring, stop: &AtomicBool) -> Result<()> { unsafe {
     client.Stop()?; let _ = writer.Finalize(); Ok(())
 } }
 
-fn cut(path: &str, (w, h): (u32, u32), v: &[Packet], a: &[Packet], from: i64, to: i64) -> Result<()> { unsafe {
+fn cut(path: &str, (w, h): (u32, u32), q: Quality, v: &[Packet], a: &[Packet], from: i64, to: i64) -> Result<()> { unsafe {
     let start = v.iter().rposition(|p| p.key && p.t <= from).or_else(|| v.iter().position(|p| p.key)).ok_or(E_FAIL)?;
     let t0 = v[start].t;
     let head = &v[start].data; let mut seq = vec![];
     for u in units(&head[..head.len().min(4096)]) { if matches!(head[u.0] & 31, 7 | 8) { seq.extend([0, 0, 0, 1]); seq.extend(&head[u.0..u.1]); } }
-    let vt = video_type(&MFVideoFormat_H264, w, h)?; vt.SetBlob(&MF_MT_MPEG_SEQUENCE_HEADER, &seq)?;
+    let vt = video_type(&MFVideoFormat_H264, w, h, q)?; vt.SetBlob(&MF_MT_MPEG_SEQUENCE_HEADER, &seq)?;
     let at = audio_type(&MFAudioFormat_AAC)?;
     let mut o = None; MFCreateAttributes(&mut o, 1)?; let o = o.ok_or(E_POINTER)?; o.SetUINT32(&MF_SINK_WRITER_DISABLE_THROTTLING, 1)?;
     let wr = MFCreateSinkWriterFromURL(&HSTRING::from(path), None, &o)?;
@@ -321,24 +331,25 @@ pub struct Recorder {
     stop: Arc<AtomicBool>,
     info: Arc<Mutex<Info>>,
     threads: Vec<std::thread::JoinHandle<()>>,
+    quality: Quality,
     /// Unix time minus the clock of the recording, in 100 ns.
     shift: i64,
 }
 
 impl Recorder {
-    pub fn start(w: Window) -> Self {
+    pub fn start(w: Window, quality: Quality) -> Self {
         let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| (d.as_nanos() / 100) as i64);
         let shift = unix - now();
         let (v, a, stop, info) = (Ring::default(), Ring::default(), Arc::new(AtomicBool::new(false)), Arc::new(Mutex::new(Info { sound: true, ..Info::default() })));
         let picture = { let (r, s, i) = (v.clone(), stop.clone(), info.clone()); std::thread::spawn(move || {
-            if let Err(e) = system().and_then(|_| video(HWND(w.hwnd as *mut _), r, &s, &i)) { lock(&i).error = Some(e.to_string()); }
+            if let Err(e) = system().and_then(|_| video(HWND(w.hwnd as *mut _), r, &s, &i, quality)) { lock(&i).error = Some(e.to_string()); }
             s.store(true, Relaxed);
         }) };
         // no sound is not a reason to lose the picture
         let sound = { let (r, s, i) = (a.clone(), stop.clone(), info.clone()); std::thread::spawn(move || {
             if system().and_then(|_| audio(w.pid, r, &s)).is_err() { lock(&i).sound = false; }
         }) };
-        Self { video: v, audio: a, stop, info, threads: vec![picture, sound], shift }
+        Self { video: v, audio: a, stop, info, threads: vec![picture, sound], quality, shift }
     }
 
     /// False after an error or when the size of the window changed: what is recorded can still be cut.
@@ -349,14 +360,20 @@ impl Recorder {
     pub fn running(&self) -> bool { !self.stop.load(Relaxed) }
     pub fn info(&self) -> Info { lock(&self.info).clone() }
 
+    /// Everything recorded up to now, to cut a clip from while the recording goes on. Copies of pointers only.
+    pub fn taken(&self) -> Taken {
+        let copy = |r: &Ring| lock(r).iter().cloned().collect();
+        Taken { video: copy(&self.video), audio: copy(&self.audio), size: lock(&self.info).size, quality: self.quality, shift: self.shift }
+    }
+}
+
+pub struct Taken { video: Vec<Packet>, audio: Vec<Packet>, size: (u32, u32), quality: Quality, shift: i64 }
+
+impl Taken {
     /// Writes the part between two moments (Unix time in milliseconds) to an mp4. What is not recorded is left out.
     pub fn cut(&self, path: &std::path::Path, from: u64, to: u64) -> std::result::Result<(), String> {
         let at = |ms: u64| ms as i64 * 10_000 - self.shift;
-        // copies of pointers only: the recording goes on while the file is written
-        let v: Vec<Packet> = lock(&self.video).iter().cloned().collect();
-        let a: Vec<Packet> = lock(&self.audio).iter().cloned().collect();
-        let size = lock(&self.info).size;
-        system().and_then(|_| cut(&path.to_string_lossy(), size, &v, &a, at(from), at(to))).map_err(|e| e.to_string())
+        system().and_then(|_| cut(&path.to_string_lossy(), self.size, self.quality, &self.video, &self.audio, at(from), at(to))).map_err(|e| e.to_string())
     }
 }
 
@@ -387,9 +404,9 @@ mod tests {
     #[test]
     fn nothing_recorded_gives_an_error_and_no_clip() {
         let dir = tempfile::tempdir().unwrap();
-        let r = Recorder { video: Ring::default(), audio: Ring::default(), stop: Arc::default(), info: Arc::default(), threads: vec![], shift: 0 };
+        let r = Recorder { video: Ring::default(), audio: Ring::default(), stop: Arc::default(), info: Arc::default(), threads: vec![], quality: Quality::default(), shift: 0 };
         let p = dir.path().join("x.mp4");
-        assert!(r.cut(&p, 0, 1).is_err());
+        assert!(r.taken().cut(&p, 0, 1).is_err());
         assert!(!p.exists());
     }
 
@@ -397,13 +414,13 @@ mod tests {
     #[test]
     #[ignore]
     fn live_record() {
-        let r = Recorder::start(find_game().expect("the game is not open"));
+        let r = Recorder::start(find_game().expect("the game is not open"), Quality::default());
         let ms = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64;
         let t = ms();
         std::thread::sleep(Duration::from_secs(10));
         println!("{:?} running={}", r.info(), r.running());
         let p = std::path::PathBuf::from(std::env::var("KAE_CLIP_DIR").unwrap()).join("live.mp4");
-        r.cut(&p, t + 3000, t + 8000).unwrap();
+        r.taken().cut(&p, t + 3000, t + 8000).unwrap();
         println!("{} KB", p.metadata().unwrap().len() / 1024);
     }
 }

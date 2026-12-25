@@ -22,7 +22,9 @@ export type Skin = {
 
 const slotOf = (name: string) => {
   const m = /pak(\d+)_dir/i.exec(name);
-  return m ? Number(m[1]) : 99;
+  if (!m) return 99;
+  // the second folder comes after the first
+  return Number(m[1]) + (name.startsWith("../") ? 99 : 0);
 };
 const plain = (n: string) => n.replace(/\.disabled$/i, "");
 

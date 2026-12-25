@@ -9,10 +9,18 @@
 //! UNVERIFIED: which slot wins when two VPKs contain the same file. We assume the LOWER slot wins
 //! (position 0 = highest priority -> slot 01). Verify on a real game before relying on it.
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::{OnceLock, RwLock};
 
 pub const PREFIX: &str = "ddmm";
+/// How many files the game reads from one folder.
 pub const MAX_SLOTS: usize = 99;
+/// The second mods folder, next to `addons`. It exists only while the player has asked for more than 99 mods, and
+/// comes after `addons` in the search paths: its slots are 100..198.
+pub const EXTRA_FOLDER: &str = "kae_addons2";
+pub const EXTRA_SEARCH_PATH: &str = "citadel/kae_addons2";
+/// Files there are recorded with this in front, seen from `addons`. An older launcher still finds them that way.
+const EXTRA: &str = "../kae_addons2/";
 pub const DISABLED_SUFFIX: &str = ".disabled";
 
 /// File name (enabled form) -> database id of the mod, for every file this app installed.
@@ -29,6 +37,44 @@ pub fn set_owned(files: HashMap<String, i64>) {
     }
 }
 
+pub fn extra_dir(addons: &Path) -> PathBuf {
+    addons.with_file_name(EXTRA_FOLDER)
+}
+
+/// How many slots there are: 99, or 198 with the second folder.
+pub fn max_slots(addons: &Path) -> usize {
+    if extra_dir(addons).is_dir() { 2 * MAX_SLOTS } else { MAX_SLOTS }
+}
+
+/// The recorded name of a file of either folder.
+pub fn recorded_name(path: &Path) -> String {
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    if path.parent().is_some_and(|p| p.ends_with(EXTRA_FOLDER)) { format!("{EXTRA}{name}") } else { name }
+}
+
+/// The name without the folder.
+pub fn bare(name: &str) -> &str {
+    name.strip_prefix(EXTRA).unwrap_or(name)
+}
+
+/// A recorded name as part of another file's name.
+pub fn flat(name: &str) -> String {
+    name.strip_prefix(EXTRA).map_or_else(|| name.to_string(), |n| format!("x2-{n}"))
+}
+
+/// Recorded names of all files of both folders.
+pub fn names_in(addons: &Path) -> std::io::Result<Vec<String>> {
+    let mut out = Vec::new();
+    for dir in [addons.to_path_buf(), extra_dir(addons)] {
+        match std::fs::read_dir(&dir) {
+            Ok(rd) => out.extend(rd.flatten().map(|e| recorded_name(&dir.join(e.file_name())))),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(out)
+}
+
 fn base_of(name: &str) -> &str {
     name.strip_suffix(DISABLED_SUFFIX).unwrap_or(name)
 }
@@ -38,7 +84,10 @@ fn owned_id(name: &str) -> Option<i64> {
 }
 
 pub fn addon_name(_mod_id: i64, slot: u8) -> String {
-    format!("pak{slot:02}_dir.vpk")
+    match slot as usize {
+        s if s > MAX_SLOTS => format!("{EXTRA}pak{:02}_dir.vpk", s - MAX_SLOTS),
+        s => format!("pak{s:02}_dir.vpk"),
+    }
 }
 
 pub fn disabled_name(name: &str) -> String {
@@ -58,7 +107,11 @@ pub fn is_ours(file_name: &str) -> bool {
 
 /// Name (without `.disabled`) of a switched-off file of ours that gave its slot away. It remembers the slot it had.
 pub fn parked_name(mod_id: i64, name: &str) -> String {
-    format!("kae{mod_id}_{name}")
+    // always in `addons`, whichever folder it was in
+    match slot_of(name) {
+        Some(s) if s as usize > MAX_SLOTS => format!("kae{mod_id}_pak{s}_dir.vpk"),
+        _ => format!("kae{mod_id}_{name}"),
+    }
 }
 
 fn unparked(name: &str) -> Option<&str> {
@@ -72,7 +125,8 @@ pub fn is_parked(name: &str) -> bool {
 
 /// The slot a file has, or had before it was parked: its place in the list.
 pub fn home_slot(name: &str) -> Option<u8> {
-    slot_of(unparked(name).unwrap_or(name))
+    let Some(n) = unparked(name) else { return slot_of(name) };
+    n.strip_prefix("pak")?.strip_suffix("_dir.vpk")?.parse().ok().filter(|s| (1..=2 * MAX_SLOTS as u8).contains(s))
 }
 
 /// Load slot in a file name: `pak07_dir.vpk`, `ddmm42_pak07_dir.vpk`, `123_pak07_dir.vpk.disabled`.
@@ -80,6 +134,9 @@ pub fn home_slot(name: &str) -> Option<u8> {
 pub fn slot_of(file_name: &str) -> Option<u8> {
     if is_parked(file_name) {
         return None;
+    }
+    if let Some(n) = file_name.strip_prefix(EXTRA) {
+        return slot_of(n).map(|s| s + MAX_SLOTS as u8);
     }
     let base = base_of(file_name).strip_suffix("_dir.vpk")?;
     let digits = base.rsplit_once("_pak").map(|(_, d)| d).or_else(|| base.strip_prefix("pak"))?;
@@ -95,8 +152,8 @@ pub fn mod_id_of(file_name: &str) -> Option<i64> {
 }
 
 /// Lowest free slot given the slots already used.
-pub fn first_free_slot(used: &[u8]) -> Option<u8> {
-    (1..=MAX_SLOTS as u8).find(|s| !used.contains(s))
+pub fn first_free_slot(used: &[u8], max: usize) -> Option<u8> {
+    (1..=max as u8).find(|s| !used.contains(s))
 }
 
 /// Slot for a priority position (0 = highest priority).
@@ -138,8 +195,8 @@ mod tests {
         assert_eq!(slot_of("other.vpk"), None);
         assert_eq!(mod_id_of("ddmm42_pak07_dir.vpk.disabled"), Some(42));
         assert_eq!(mod_id_of("659083_pak67_dir.vpk"), None);
-        assert_eq!(first_free_slot(&[1, 2, 4]), Some(3));
-        assert_eq!(first_free_slot(&[]), Some(1));
+        assert_eq!(first_free_slot(&[1, 2, 4], MAX_SLOTS), Some(3));
+        assert_eq!(first_free_slot(&[], MAX_SLOTS), Some(1));
     }
 
     #[test]
@@ -149,6 +206,20 @@ mod tests {
         assert_eq!((slot_of(&p), home_slot(&p)), (None, Some(7)));
         assert!(!is_parked("pak07_dir.vpk") && !is_parked("42_pak07_dir.vpk") && !is_parked("kaeX_pak07_dir.vpk"));
         assert_eq!(home_slot("pak07_dir.vpk"), Some(7));
+    }
+
+    #[test]
+    fn the_second_folder_continues_the_numbering() {
+        assert_eq!((addon_name(1, 99), addon_name(1, 100)), ("pak99_dir.vpk".into(), "../kae_addons2/pak01_dir.vpk".into()));
+        for s in [1, 99, 100, 198] {
+            assert_eq!(slot_of(&disabled_name(&addon_name(1, s))), Some(s));
+            let parked = parked_name(7, &addon_name(1, s));
+            assert_eq!((home_slot(&parked), slot_of(&parked), parked.contains('/')), (Some(s), None, false));
+        }
+        let addons = Path::new("game").join("citadel").join("addons");
+        assert_eq!(recorded_name(&addons.join(addon_name(1, 120))), addon_name(1, 120));
+        assert_eq!(recorded_name(&extra_dir(&addons).join("pak21_dir.vpk")), addon_name(1, 120));
+        assert_eq!(recorded_name(&addons.join("pak21_dir.vpk")), "pak21_dir.vpk");
     }
 
     #[test]

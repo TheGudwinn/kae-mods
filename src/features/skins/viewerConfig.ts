@@ -28,9 +28,9 @@ export const BG_COLOR: Record<Bg, number> = { dark: 0x09090b, slate: 0x1b1b1e, l
 
 /** Light intensities per preset: [environment, key, rim, fill]. */
 export const LIGHTS: Record<LightPreset, [number, number, number, number]> = {
-  studio: [1, 2.6, 1.2, 2.4],
-  soft: [1.5, 1.4, 0.6, 3.2],
-  dramatic: [0.3, 3.6, 2.4, 0.8],
+  studio: [1, 2.5, 1, 2.2],
+  soft: [1.4, 1.5, 0.5, 3],
+  dramatic: [0.3, 3.5, 2, 0.7],
 };
 
 const KEY = "kea.viewer";

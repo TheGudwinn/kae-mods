@@ -1,7 +1,7 @@
 //! Turns the game's clips into keyframes for the 3D view: a few clips in a row, on the bones of one model.
 use serde::Serialize;
-use source2_model::nm_anim::{MAX_PREVIEW_SEQUENCE_CLIPS, NmAnimation, retarget_nm_pose, retargeted_bones};
-use source2_model::skeleton::Skeleton;
+use kae_source2::nm_anim::{MAX_CLIPS, Animation, put_on_model, moved_bones};
+use kae_source2::skeleton::Skeleton;
 
 const MAX_BONES: usize = 2048;
 const MAX_SECONDS: f32 = 30.0;
@@ -30,16 +30,16 @@ pub struct BoneTrack {
     pub scales: Vec<f32>,
 }
 
-pub fn build(skeleton: &Skeleton, clips: &[NmAnimation]) -> Result<AnimTracks, String> {
-    if clips.is_empty() || clips.len() > MAX_PREVIEW_SEQUENCE_CLIPS {
+pub fn build(skeleton: &Skeleton, clips: &[Animation]) -> Result<AnimTracks, String> {
+    if clips.is_empty() || clips.len() > MAX_CLIPS {
         return Err("bad_clips".into());
     }
     if clips.iter().any(|c| c.clip.additive) {
         return Err("additive_clip".into());
     }
-    let mut wanted: Vec<bool> = skeleton.bones.iter().map(|b| b.is_procedural_cloth_root()).collect();
+    let mut wanted: Vec<bool> = skeleton.bones.iter().map(|b| b.is_loose_cloth()).collect();
     for clip in clips {
-        let moved = retargeted_bones(&clip.skeleton.bone_names, skeleton);
+        let moved = moved_bones(&clip.skeleton.bones, skeleton);
         if !moved.contains(&true) {
             return Err("skeleton_mismatch".into());
         }
@@ -69,8 +69,8 @@ pub fn build(skeleton: &Skeleton, clips: &[NmAnimation]) -> Result<AnimTracks, S
         for i in 0..count {
             let at = if i + 1 == count { length } else { length * i as f32 / (count - 1) as f32 };
             let pose = clip.sample_pose(at, false).map_err(|_| "bad_transform")?;
-            let mut pose = retarget_nm_pose(clip, &pose, skeleton);
-            skeleton.pin_procedural_cloth_roots(&mut pose);
+            let mut pose = put_on_model(clip, &pose, skeleton);
+            skeleton.hold_loose_cloth(&mut pose);
             for (track, bone) in tracks.iter_mut().zip(&bones) {
                 let t = &pose[*bone];
                 if !t.translation.iter().chain(&t.rotation).chain(&t.scale).all(|v| v.is_finite()) {
@@ -120,15 +120,15 @@ mod files;
 mod tests {
     use super::files::*;
     use super::*;
-    use source2_model::Resource;
-    use source2_model::kv3::KvValue::{Array, Binary, Bool, Float, Int};
-    use source2_model::nm_anim::{PreviewActionKind, load_nm_animation_from_archive, model_clip_paths, preview_actions};
-    use source2_model::skeleton::parse_model_skeleton;
-    use source2_model::vpk_extract::VpkArchive;
+    use kae_source2::Resource;
+    use kae_source2::kv3::Kv::{List, Bytes, Bool, Real, Int};
+    use kae_source2::nm_anim::{About, load_animation, clips_of_model, hero_actions};
+    use kae_source2::skeleton::read_skeleton;
+    use kae_source2::vpk_extract::VpkArchive;
 
     /// `root` goes from 0 to 10 along X at an even pace; `arm` hangs on it and stands still.
-    fn clip(name: &str, bones: [&str; 2], frames: usize, seconds: f32) -> NmAnimation {
-        let range = |start: f32, length: f32| object([("m_flRangeStart", Float(start.into())), ("m_flRangeLength", Float(length.into()))]);
+    fn clip(name: &str, bones: [&str; 2], frames: usize, seconds: f32) -> Animation {
+        let range = |start: f32, length: f32| object([("m_flRangeStart", Real(start.into())), ("m_flRangeLength", Real(length.into()))]);
         let track = |start: f32, length: f32| {
             object([
                 ("m_translationRangeX", range(start, length)),
@@ -145,41 +145,41 @@ mod tests {
         let clip = object([
             ("m_skeleton", text("a/s.vnmskel")),
             ("m_nNumFrames", Int(frames as i64)),
-            ("m_flDuration", Float(seconds.into())),
+            ("m_flDuration", Real(seconds.into())),
             ("m_bIsAdditive", Bool(false)),
-            ("m_compressedPoseData", Binary(words.flat_map(|w| w.to_le_bytes()).collect())),
-            ("m_compressedPoseOffsets", Array((0..frames).map(|f| Int(f as i64 * 3)).collect())),
-            ("m_trackCompressionSettings", Array(vec![track(0.0, 10.0), track(5.0, 0.0)])),
+            ("m_compressedPoseData", Bytes(words.flat_map(|w| w.to_le_bytes()).collect())),
+            ("m_compressedPoseOffsets", List((0..frames).map(|f| Int(f as i64 * 3)).collect())),
+            ("m_trackCompressionSettings", List(vec![track(0.0, 10.0), track(5.0, 0.0)])),
         ]);
         let rest = floats(&[0., 0., 0., 1., 0., 0., 0., 1.]);
         let skeleton = object([
             ("m_ID", text("s")),
-            ("m_boneIDs", Array(bones.map(text).to_vec())),
-            ("m_parentIndices", Array(vec![Int(-1), Int(0)])),
-            ("m_parentSpaceReferencePose", Array(vec![rest.clone(), rest])),
+            ("m_boneIDs", List(bones.map(text).to_vec())),
+            ("m_parentIndices", List(vec![Int(-1), Int(0)])),
+            ("m_parentSpaceReferencePose", List(vec![rest.clone(), rest])),
         ]);
         let file = |v| resource(&[("DATA", kv3(v))]);
         let archive = Temp::new(&format!("tracks_{name}_dir.vpk"), &vpk(&[("a/c.vnmclip_c", file(&clip)), ("a/s.vnmskel_c", file(&skeleton))]));
-        load_nm_animation_from_archive(&VpkArchive::open(archive.path()).unwrap(), "a/c.vnmclip_c").unwrap()
+        load_animation(&VpkArchive::open(archive.path()).unwrap(), "a/c.vnmclip_c").unwrap()
     }
 
-    fn body(name: &str, frames: usize, seconds: f32) -> NmAnimation {
+    fn body(name: &str, frames: usize, seconds: f32) -> Animation {
         clip(name, ["root", "arm"], frames, seconds)
     }
 
     /// Bones as (name, parent, flags, X from the parent).
     fn model(bones: &[(&str, i64, i64, f32)]) -> Skeleton {
-        let list = |f: &dyn Fn(&(&str, i64, i64, f32)) -> source2_model::kv3::KvValue| Array(bones.iter().map(f).collect());
+        let list = |f: &dyn Fn(&(&str, i64, i64, f32)) -> kae_source2::kv3::Kv| List(bones.iter().map(f).collect());
         let skeleton = object([
             ("m_boneName", list(&|b| text(b.0))),
             ("m_nParent", list(&|b| Int(b.1))),
             ("m_nFlag", list(&|b| Int(b.2))),
             ("m_bonePosParent", list(&|b| floats(&[b.3, 0., 0.]))),
             ("m_boneRotParent", list(&|_| floats(&[0., 0., 0., 1.]))),
-            ("m_boneScaleParent", list(&|_| Float(1.0))),
+            ("m_boneScaleParent", list(&|_| Real(1.0))),
         ]);
         let file = resource(&[("DATA", kv3(&object([("m_modelSkeleton", skeleton)])))]);
-        parse_model_skeleton(&Resource::parse(file).unwrap()).unwrap().unwrap()
+        read_skeleton(&Resource::parse(file).unwrap()).unwrap().unwrap()
     }
 
     const CLOTH: i64 = 0x8;
@@ -239,12 +239,12 @@ mod tests {
     #[test]
     fn every_refusal() {
         let (hero, good) = (hero(), body("good", 2, 1.0));
-        let with = |change: &dyn Fn(&mut NmAnimation)| {
+        let with = |change: &dyn Fn(&mut Animation)| {
             let mut a = good.clone();
             change(&mut a);
             a
         };
-        let error = |s: &Skeleton, clips: &[NmAnimation]| build(s, clips).unwrap_err();
+        let error = |s: &Skeleton, clips: &[Animation]| build(s, clips).unwrap_err();
         assert_eq!(error(&hero, &[]), "bad_clips");
         assert_eq!(error(&hero, &vec![good.clone(); 9]), "bad_clips");
         assert!(build(&hero, &vec![good.clone(); 8]).is_ok());
@@ -261,10 +261,10 @@ mod tests {
         assert_eq!(error(&hero, &vec![with(&|a| a.clip.duration_seconds = 15.0); 2]), "too_long");
 
         let mut broken = hero.clone();
-        broken.bones[1].local_bind_matrix[12] = f32::NAN;
+        broken.bones[1].from_parent[12] = f32::NAN;
         assert!(build(&broken, &[good.clone()]).is_ok(), "a bone without a track does not matter");
         let mut broken = model(&[("root", -1, 0, 0.), ("cape", 0, CLOTH, 2.), ("piece", -1, LOOSE, 3.)]);
-        broken.bones[2].model_bind_matrix[12] = f32::NAN;
+        broken.bones[2].in_model[12] = f32::NAN;
         assert_eq!(error(&broken, &[good.clone()]), "bad_transform");
 
         let names: Vec<String> = (0..2048).map(|i| format!("piece{i}")).collect();
@@ -295,11 +295,11 @@ mod tests {
         let Some(pak) = pak.filter(|p: &std::path::PathBuf| p.is_file()) else { return eprintln!("skipped: the game is not here") };
         let game = VpkArchive::open(&pak).unwrap();
         let model = "models/heroes_staging/astro/astro.vmdl_c";
-        let skeleton = parse_model_skeleton(&Resource::parse(game.extract_entry(model).unwrap()).unwrap()).unwrap().unwrap();
-        let actions = preview_actions(model_clip_paths(&game, model, &game.list_entries()), &[]);
+        let skeleton = read_skeleton(&Resource::parse(game.read_file(model).unwrap()).unwrap()).unwrap().unwrap();
+        let actions = hero_actions(&clips_of_model(&game, model), &[]);
         let mut built = 0;
-        for action in actions.iter().filter(|a| a.id == "run" || a.id == "jump" || a.kind == PreviewActionKind::Ability) {
-            let clips: Vec<_> = action.clips.iter().map(|c| load_nm_animation_from_archive(&game, c).unwrap()).collect();
+        for action in actions.iter().filter(|a| a.id == "run" || a.id == "jump" || a.about != About::Move) {
+            let clips: Vec<_> = action.clips.iter().map(|c| load_animation(&game, c).unwrap()).collect();
             let out = match build(&skeleton, &clips) {
                 Ok(out) => out,
                 Err(e) => {

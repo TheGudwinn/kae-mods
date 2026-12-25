@@ -1,6 +1,6 @@
 mod common;
 use common::*;
-use source2_model::kv3::{KvValue::*, parse};
+use kae_source2::kv3::{Kv::*, parse};
 
 /// Type 19 is a 32-bit number among the 4-byte values, not an 8-byte one.
 #[test]
@@ -13,7 +13,7 @@ fn float32_is_read_from_its_four_bytes() {
     by4.extend(1u32.to_le_bytes()); // name of the second
     let by8 = 2.5f64.to_le_bytes();
     let block = kv3_v4(&[], &[], &by4, &by8, b"small\0big\0", &[9, 19, 5], &[]);
-    assert_eq!(parse(&block).unwrap(), object([("small", Float(1.1f32 as f64)), ("big", Float(2.5))]));
+    assert_eq!(parse(&block).unwrap(), object([("small", Real(1.1f32 as f64)), ("big", Real(2.5))]));
 }
 
 #[test]
@@ -21,25 +21,25 @@ fn short_lists_of_float32_keep_their_order() {
     // type 24: the count is one byte, the items share a type
     let by4 = [&0u32.to_le_bytes()[..], &0.25f32.to_le_bytes(), &(-3f32).to_le_bytes(), &1e-7f32.to_le_bytes()].concat();
     let block = kv3_v4(&[3], &[], &by4, &[], b"", &[24, 19], &[]);
-    assert_eq!(parse(&block).unwrap(), Array([0.25f32, -3.0, 1e-7].map(|v| Float(v as f64)).to_vec()));
+    assert_eq!(parse(&block).unwrap(), List([0.25f32, -3.0, 1e-7].map(|v| Real(v as f64)).to_vec()));
 }
 
 #[test]
 fn narrow_whole_numbers() {
     let by4 = [&0u32.to_le_bytes()[..], &5u32.to_le_bytes(), &(-7i32).to_le_bytes(), &u32::MAX.to_le_bytes()].concat();
     let block = kv3_v4(&[0xff], &(-2i16).to_le_bytes(), &by4, &[], b"", &[8, 11, 12, 20, 22, 16], &[]);
-    assert_eq!(parse(&block).unwrap(), Array(vec![Int(-7), UInt(u32::MAX.into()), Int(-2), Int(-1), Int(1)]));
+    assert_eq!(parse(&block).unwrap(), List(vec![Int(-7), UInt(u32::MAX.into()), Int(-2), Int(-1), Int(1)]));
 }
 
-fn everything() -> source2_model::kv3::KvValue {
+fn everything() -> kae_source2::kv3::Kv {
     object([
-        ("nothing", Null),
+        ("nothing", Nothing),
         ("yes", Bool(true)),
         ("no", Bool(false)),
         ("name", text("Пример")),
-        ("bytes", Binary(vec![1, 2, 3, 4, 5])),
-        ("empty", Binary(vec![])),
-        ("list", Array(vec![Int(-5), UInt(u64::MAX), Float(0.1), object([("deep", Array(vec![]))])])),
+        ("bytes", Bytes(vec![1, 2, 3, 4, 5])),
+        ("empty", Bytes(vec![])),
+        ("list", List(vec![Int(-5), UInt(u64::MAX), Real(0.1), object([("deep", List(vec![]))])])),
     ])
 }
 

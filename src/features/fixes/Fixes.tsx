@@ -7,7 +7,7 @@ import { groupTitle, type ForeignGroup } from "../../lib/foreign";
 import type { CachedMod } from "../../lib/modcache";
 import { ackPatch, findSuspects, usePatchAcked } from "../../lib/patch";
 import { humanizeError } from "../../lib/format";
-import { isFixable, isModelFault, repairTitle, type Compat } from "../../lib/compat";
+import { isFixable, isModelFault, modRepairs, repairTitle, type Compat } from "../../lib/compat";
 
 type Props = {
   game: unknown;
@@ -40,6 +40,10 @@ function CompatPanel({ compat, nameOf }: { compat: Compat; nameOf: (file: string
   const busy = scanning || repairing;
 
   const fixable = rep?.findings.some(isFixable) ?? false;
+  const rows = rep ? modRepairs(rep, nameOf) : [];
+  const broken = rows.filter((r) => r.state === "needs").length;
+  // what is wrong with our own package or between mods, not with one mod
+  const general = rep?.findings.filter((f) => !(isModelFault(f.kind) && f.mods.length > 0)) ?? [];
 
   return (
     <section className="block">
@@ -64,7 +68,7 @@ function CompatPanel({ compat, nameOf }: { compat: Compat; nameOf: (file: string
       {rep && fixable && (
         <div className="row">
           <button className="btn" disabled={busy} onClick={() => void compat.repair()}>
-            {t("fixes.compat.repair")}
+            {broken > 0 ? t("fixes.compat.repairMods", { count: broken }) : t("fixes.compat.repair")}
           </button>
           <span className="note">{t("fixes.compat.repairHint")}</span>
         </div>
@@ -76,41 +80,44 @@ function CompatPanel({ compat, nameOf }: { compat: Compat; nameOf: (file: string
               <span>{t("fixes.compat.clean")}</span>
             </div>
           )}
-          {rep.fixed.length > 0 && (
-            <div className="notice ok-notice" role="status">
-              <b>{t("fixes.compat.fixedMods", { count: rep.fixed.length })}</b>
-              <span>{rep.fixed.map((x) => nameOf(x.file)).join(" · ")}</span>
-            </div>
-          )}
           <ul className="finds">
-            {rep.findings.map((f) => (
+            {general.map((f) => (
               <li key={f.kind + f.model} className={`find find-${f.severity}`}>
                 <div className="find-main">
                   <div className="find-title">{t(`fixes.compat.${f.kind}`)}</div>
                   <p className="find-text">{t(`fixes.compat.${f.kind}_text`)}</p>
-                  <ul className="find-items">
-                    <li>{f.model}</li>
-                    {f.mods.length > 0 && <li>{f.mods.map(nameOf).join(" · ")}</li>}
-                  </ul>
+                  {f.mods.length > 0 && (
+                    <ul className="find-items">
+                      <li>{f.mods.map(nameOf).join(" · ")}</li>
+                    </ul>
+                  )}
                 </div>
-                {f.mods.length > 0 && isModelFault(f.kind) && (
-                  <button className="btn btn-sm" disabled={busy} title={t("library.keepOriginalHint")} onClick={() => void compat.keep(f.mods, true)}>
-                    {t("library.keepOriginal")}
-                  </button>
-                )}
               </li>
             ))}
-            {rep.kept.map((k) => (
-              <li key={`kept-${k.file}`} className="find">
+            {rows.map((r) => (
+              <li key={r.state + r.name} className={`find find-${r.state === "needs" ? "warn" : "info"}`}>
                 <div className="find-main">
-                  <div className="find-title">{t("library.cam_kept")}</div>
-                  <p className="find-text">{t("library.cam_kept_text")}</p>
-                  <ul className="find-items">
-                    <li>{nameOf(k.file)}</li>
-                  </ul>
+                  <div className="find-title">{r.name}</div>
+                  <p className="find-text">
+                    <b>{t(`fixes.compat.state_${r.state}`)}</b>
+                    {r.kinds.length > 0 && ` · ${r.kinds.map((k) => t(`fixes.compat.short_${k}`)).join(", ")}`}
+                  </p>
+                  <details className="compat-details">
+                    <summary>{t("fixes.moreInfo")}</summary>
+                    {r.kinds.map((k) => (
+                      <p key={k} className="note">
+                        {t(`fixes.compat.${k}_text`)}
+                      </p>
+                    ))}
+                    <ul className="find-items">
+                      {r.models.map((m) => (
+                        <li key={m}>{m}</li>
+                      ))}
+                    </ul>
+                  </details>
                 </div>
-                <button className="btn btn-sm" disabled={busy} onClick={() => void compat.keep([k.file], false)}>
-                  {t("library.allowRepair")}
+                <button className="btn btn-sm" disabled={busy} title={r.state === "kept" ? undefined : t("library.keepOriginalHint")} onClick={() => void compat.keep(r.files, r.state !== "kept")}>
+                  {t(r.state === "kept" ? "library.allowRepair" : "library.keepOriginal")}
                 </button>
               </li>
             ))}

@@ -1,25 +1,25 @@
 //! One clip: every frame is a run of 16-bit words, bone after bone, only for what moves.
 use super::library::compiled;
 use crate::error::{Result, Source2Error};
-use crate::kv3::KvValue;
+use crate::kv3::Kv;
 use crate::math::fused::{blend, quat_mul, rotation_to_gltf};
 use crate::math::{Quat, Vec3, point_to_gltf, scale_to_gltf};
 use crate::resource::Resource;
-use crate::skeleton::BoneTransform;
+use crate::skeleton::Placement;
 use crate::vpk_extract::VpkArchive;
 use std::f32::consts::SQRT_2;
 
 #[derive(Debug, Clone)]
-pub struct NmSkeleton {
+pub struct ClipSkeleton {
     pub name: String,
-    pub bone_names: Vec<String>,
-    pub parent_indices: Vec<i32>,
+    pub bones: Vec<String>,
+    pub parents: Vec<i32>,
     /// What an additive clip is added to, in the game's axes.
     reference: Vec<Local>,
 }
 
 #[derive(Debug, Clone)]
-pub struct NmClip {
+pub struct Clip {
     pub frame_count: usize,
     pub duration_seconds: f32,
     /// Holds changes to another pose instead of a pose.
@@ -32,9 +32,9 @@ pub struct NmClip {
 }
 
 #[derive(Debug, Clone)]
-pub struct NmAnimation {
-    pub skeleton: NmSkeleton,
-    pub clip: NmClip,
+pub struct Animation {
+    pub skeleton: ClipSkeleton,
+    pub clip: Clip,
 }
 
 /// A bone relative to its parent, in the game's axes.
@@ -54,7 +54,7 @@ impl Local {
 struct Span(f32, f32);
 
 impl Span {
-    fn read(v: &KvValue) -> Option<Self> {
+    fn read(v: &Kv) -> Option<Self> {
         Some(Self(v.number("m_flRangeStart")?, v.number("m_flRangeLength")?))
     }
 
@@ -75,7 +75,7 @@ struct Track {
 }
 
 impl Track {
-    fn read(v: &KvValue) -> Option<Self> {
+    fn read(v: &Kv) -> Option<Self> {
         Some(Self {
             place: [Span::read(v.get("m_translationRangeX")?)?, Span::read(v.get("m_translationRangeY")?)?, Span::read(v.get("m_translationRangeZ")?)?],
             scale: Span::read(v.get("m_scaleRange")?)?,
@@ -123,35 +123,35 @@ fn bad(m: impl Into<String>) -> Source2Error {
     Source2Error::Animation(m.into())
 }
 
-impl NmSkeleton {
-    fn read(v: &KvValue) -> Result<Self> {
-        let bone_names: Vec<String> = v.list("m_boneIDs").iter().filter_map(|b| b.as_string()).map(str::to_string).collect();
-        let parent_indices: Vec<i32> = v.list("m_parentIndices").iter().filter_map(|p| p.as_i64()?.try_into().ok()).collect();
+impl ClipSkeleton {
+    fn read(v: &Kv) -> Result<Self> {
+        let bones: Vec<String> = v.list("m_boneIDs").iter().filter_map(|b| b.string()).map(str::to_string).collect();
+        let parents: Vec<i32> = v.list("m_parentIndices").iter().filter_map(|p| p.whole()?.try_into().ok()).collect();
         let pose = v.list("m_parentSpaceReferencePose");
-        if bone_names.is_empty() || bone_names.len() != parent_indices.len() || bone_names.len() != pose.len() {
+        if bones.is_empty() || bones.len() != parents.len() || bones.len() != pose.len() {
             return Err(bad("the skeleton's lists differ in length"));
         }
         let reference = pose
             .iter()
             .map(|p| p.floats::<8>().map_or(Local::IDENTITY, |[x, y, z, scale, a, b, c, d]| Local { place: [x, y, z], turn: [a, b, c, d], scale }))
             .collect();
-        Ok(Self { name: v.text("m_ID").unwrap_or_default().to_string(), bone_names, parent_indices, reference })
+        Ok(Self { name: v.text("m_ID").unwrap_or_default().to_string(), bones, parents, reference })
     }
 }
 
-impl NmClip {
-    fn read(v: &KvValue) -> Result<Self> {
+impl Clip {
+    fn read(v: &Kv) -> Result<Self> {
         let frame_count = v.index("m_nNumFrames").filter(|n| *n > 0).ok_or_else(|| bad("the clip has no frames"))?;
         let duration_seconds = v.number("m_flDuration").filter(|d| d.is_finite() && *d >= 0.0).ok_or_else(|| bad("the clip has no duration"))?;
         let words = match v.get("m_compressedPoseData") {
-            Some(KvValue::Binary(b)) => b.as_chunks::<2>().0.iter().map(|w| u16::from_le_bytes(*w)).collect(),
-            Some(KvValue::Array(a)) => {
-                let bytes: Vec<u8> = a.iter().filter_map(|b| b.as_u64()).map(|b| b as u8).collect();
+            Some(Kv::Bytes(b)) => b.as_chunks::<2>().0.iter().map(|w| u16::from_le_bytes(*w)).collect(),
+            Some(Kv::List(a)) => {
+                let bytes: Vec<u8> = a.iter().filter_map(|b| b.unsigned()).map(|b| b as u8).collect();
                 bytes.as_chunks::<2>().0.iter().map(|w| u16::from_le_bytes(*w)).collect()
             }
             _ => vec![],
         };
-        let frames: Vec<usize> = v.list("m_compressedPoseOffsets").iter().filter_map(|o| Some(o.as_u32()? as usize)).collect();
+        let frames: Vec<usize> = v.list("m_compressedPoseOffsets").iter().filter_map(|o| Some(o.small()? as usize)).collect();
         if frames.len() != frame_count {
             return Err(bad("frames are missing"));
         }
@@ -173,7 +173,7 @@ impl NmClip {
     }
 }
 
-impl NmAnimation {
+impl Animation {
     fn raw_frame(&self, index: usize) -> impl Iterator<Item = Local> + '_ {
         let mut words = &self.clip.words[self.clip.frames[index]..];
         self.clip.tracks.iter().zip(&self.skeleton.reference).map(move |(track, rest)| {
@@ -186,7 +186,7 @@ impl NmAnimation {
     }
 
     /// Every bone relative to its parent, in glTF axes.
-    pub fn sample_frame(&self, index: usize) -> Result<Vec<BoneTransform>> {
+    pub fn sample_frame(&self, index: usize) -> Result<Vec<Placement>> {
         if index >= self.clip.frame_count {
             return Err(bad(format!("no frame {index}")));
         }
@@ -194,7 +194,7 @@ impl NmAnimation {
     }
 
     /// The pose at a moment, between two frames if need be. Outside the clip: its end, or the next round when `looping`.
-    pub fn sample_pose(&self, seconds: f32, looping: bool) -> Result<Vec<BoneTransform>> {
+    pub fn sample_pose(&self, seconds: f32, looping: bool) -> Result<Vec<Placement>> {
         let (last, length) = (self.clip.frame_count - 1, self.clip.duration_seconds);
         if !seconds.is_finite() {
             return Err(bad("not a moment in time"));
@@ -215,7 +215,7 @@ impl NmAnimation {
             .zip(self.raw_frame(from + 1))
             .map(|(a, b)| {
                 let (a, b) = (to_gltf(a), to_gltf(b));
-                BoneTransform {
+                Placement {
                     translation: std::array::from_fn(|i| mix(a.translation[i], b.translation[i])),
                     rotation: blend(a.rotation, b.rotation, t),
                     scale: std::array::from_fn(|i| mix(a.scale[i], b.scale[i])),
@@ -225,31 +225,31 @@ impl NmAnimation {
     }
 }
 
-fn to_gltf(l: Local) -> BoneTransform {
-    BoneTransform { translation: point_to_gltf(l.place), rotation: rotation_to_gltf(l.turn), scale: scale_to_gltf([l.scale; 3]) }
+fn to_gltf(l: Local) -> Placement {
+    Placement { translation: point_to_gltf(l.place), rotation: rotation_to_gltf(l.turn), scale: scale_to_gltf([l.scale; 3]) }
 }
 
 /// Reads a clip and the skeleton it was made for.
-pub fn load_nm_animation_from_archive(archive: &VpkArchive, path: &str) -> Result<NmAnimation> {
+pub fn load_animation(archive: &VpkArchive, path: &str) -> Result<Animation> {
     load_clip(&[archive], path)
 }
 
 /// The same, asking several archives in turn.
-pub(crate) fn load_clip(archives: &[&VpkArchive], path: &str) -> Result<NmAnimation> {
+pub(crate) fn load_clip(archives: &[&VpkArchive], path: &str) -> Result<Animation> {
     let kv = |path: &str| {
         let mut last = Err(Source2Error::NotFound(path.into()));
         for a in archives {
-            last = a.extract_entry(path);
+            last = a.read_file(path);
             if !matches!(last, Err(Source2Error::NotFound(_))) {
                 break;
             }
         }
         Resource::parse(last?)?.kv("DATA")
     };
-    let clip = NmClip::read(&kv(&compiled(path))?)?;
-    let skeleton = NmSkeleton::read(&kv(&compiled(&clip.skeleton_path))?)?;
-    if clip.tracks.len() != skeleton.bone_names.len() {
+    let clip = Clip::read(&kv(&compiled(path))?)?;
+    let skeleton = ClipSkeleton::read(&kv(&compiled(&clip.skeleton_path))?)?;
+    if clip.tracks.len() != skeleton.bones.len() {
         return Err(bad("the clip and its skeleton have different bones"));
     }
-    Ok(NmAnimation { skeleton, clip })
+    Ok(Animation { skeleton, clip })
 }

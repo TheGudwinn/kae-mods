@@ -277,8 +277,8 @@ fn foreign_slot(name: &str) -> Option<u8> {
 
 /// Where to try to put the new files of a mod, best first: its old place, after every used slot, the longest free
 /// gap (if they do not fit there, they fit nowhere). How many files there are is only known once it is unpacked.
-pub(super) fn places(first: Option<u8>, used: &[u8]) -> Vec<u8> {
-    let max = crate::install::pak_order::MAX_SLOTS as u8;
+pub(super) fn places(first: Option<u8>, used: &[u8], max: usize) -> Vec<u8> {
+    let max = max as u8;
     let run = |s: u8| (s..=max).take_while(|n| !used.contains(n)).count();
     let after = used.iter().copied().max().unwrap_or(0).saturating_add(1);
     let gap = (1..=max).rev().filter(|s| run(*s) > 0).max_by_key(|s| run(*s));
@@ -451,11 +451,11 @@ mod tests {
 
     #[test]
     fn new_files_find_a_free_place_even_when_the_last_slot_is_taken() {
-        assert_eq!(places(Some(5), &[1, 2, 9]), [5, 10], "its own place first");
+        assert_eq!(places(Some(5), &[1, 2, 9], 99), [5, 10], "its own place first");
         // 99 is taken: there is nothing after it, but 40..=42 are free
         let used: Vec<u8> = (1..=99).filter(|n| !(40..=42).contains(n) && *n != 7).collect();
-        assert_eq!(places(Some(7), &used), [7, 40]);
-        assert_eq!(places(None, &(1..=99).collect::<Vec<u8>>()), Vec::<u8>::new());
-        assert_eq!(places(None, &[]), [1]);
+        assert_eq!(places(Some(7), &used, 99), [7, 40]);
+        assert_eq!(places(None, &(1..=99).collect::<Vec<u8>>(), 99), Vec::<u8>::new());
+        assert_eq!(places(None, &[], 99), [1]);
     }
 }

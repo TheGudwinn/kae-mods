@@ -1,4 +1,4 @@
-//! Recoloured hero textures. What is kept is the recipe (which texture of which mod, how the colour changes), not
+//! Recoloured hero textures and ability effects. What is kept is the recipe (which texture of which mod, how the colour changes), not
 //! the picture: the textures are made from the installed files and put in a package of their own in the folder that
 //! `gameinfo.gi` lists before the mods. Mod files stay as their authors made them, no load slot is taken, and a mod
 //! that is updated, switched off or moved is followed by building the package again.
@@ -6,7 +6,7 @@ use super::compat::COMPAT_DIR;
 use crate::install::pak_order::{slot_of, DISABLED_SUFFIX};
 use crate::library::scan::ExistingAddon;
 use serde::{Deserialize, Serialize};
-use source2_model::{vpk_extract::VpkArchive, vtex_write};
+use kae_source2::{kv3, vpk_extract::VpkArchive, vtex_write, Resource};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
@@ -26,14 +26,20 @@ pub struct Tint {
     /// 1 = as it was, 0..=2.
     pub saturation: f32,
     pub brightness: f32,
+    /// Only colours around this hue (0..360 degrees); `None` = all of them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub only: Option<f32>,
 }
+
+/// Changes nothing.
+pub const AS_IS: Tint = Tint { hue: 0.0, saturation: 1.0, brightness: 1.0, only: None };
 
 impl Tint {
     /// Within the limits of the sliders; `None` when it changes nothing.
     pub fn clean(self) -> Option<Tint> {
         let within = |v: f32, lo: f32, hi: f32, or: f32| if v.is_finite() { v.clamp(lo, hi) } else { or };
-        let t = Tint { hue: within(self.hue, -180.0, 180.0, 0.0), saturation: within(self.saturation, 0.0, 2.0, 1.0), brightness: within(self.brightness, 0.0, 2.0, 1.0) };
-        (t != Tint { hue: 0.0, saturation: 1.0, brightness: 1.0 }).then_some(t)
+        let t = Tint { hue: within(self.hue, -180.0, 180.0, 0.0), saturation: within(self.saturation, 0.0, 2.0, 1.0), brightness: within(self.brightness, 0.0, 2.0, 1.0), only: self.only.filter(|h| h.is_finite()).map(|h| h.rem_euclid(360.0)) };
+        (Tint { only: None, ..t } != AS_IS).then_some(t)
     }
 }
 
@@ -48,6 +54,7 @@ pub enum Source {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Recolor {
+    /// The file: a texture (`.vtex_c`) or an effect (`.vpcf_c`).
     pub texture: String,
     pub from: Source,
     #[serde(flatten)]
@@ -82,27 +89,43 @@ pub fn same_source(kept: &Source, now: &Source) -> bool {
 }
 
 /// The addon whose copy of the texture the game shows, if any mod has one.
-fn winner<'a>(addons: &'a [ExistingAddon], texture: &str) -> Option<&'a ExistingAddon> {
+pub fn winner<'a>(addons: &'a [ExistingAddon], texture: &str) -> Option<&'a ExistingAddon> {
     addons.iter().filter(|a| !a.disabled && crc_in(a, texture).is_some()).min_by_key(|a| slot_of(&a.file_name).unwrap_or(u8::MAX))
+}
+
+enum Make {
+    Paint(Tint),
+    /// The bytes of this file as they are.
+    Copy(String),
 }
 
 pub struct Job {
     texture: String,
-    tint: Tint,
+    make: Make,
     /// The addon to take the texture from; `None` = the game.
     file: Option<PathBuf>,
     sign: String,
 }
 
 impl Job {
+    /// `to` in the package is the file `of` of an addon or, without one, of the game.
+    pub fn copy(to: &str, of: &str, addon: Option<PathBuf>, sign: String) -> Job {
+        Job { texture: to.into(), make: Make::Copy(of.into()), file: addon, sign }
+    }
+
     pub fn texture(&self) -> &str {
         &self.texture
     }
 }
 
+/// Changes with every update of the game.
+pub fn stamp(game_pak: &Path) -> String {
+    std::fs::metadata(game_pak).map(|m| format!("{}:{:?}", m.len(), m.modified().ok())).unwrap_or_default()
+}
+
 /// The recipes that show right now: those whose own texture is the one the game would draw.
 pub fn jobs(recipes: &[Recolor], addons: &[ExistingAddon], owners: &Owners, game_pak: &Path) -> Vec<Job> {
-    let stamp = std::fs::metadata(game_pak).map(|m| format!("{}:{:?}", m.len(), m.modified().ok())).unwrap_or_default();
+    let stamp = stamp(game_pak);
     let mut out: BTreeMap<String, Job> = BTreeMap::new();
     for r in recipes {
         let top = winner(addons, &r.texture);
@@ -114,8 +137,8 @@ pub fn jobs(recipes: &[Recolor], addons: &[ExistingAddon], owners: &Owners, game
             Source::Game => stamp.clone(),
             Source::Mod { crc, .. } => format!("{crc:08x}"),
         };
-        let sign = format!("{WRITER}|{from}|{}|{}|{}", r.tint.hue, r.tint.saturation, r.tint.brightness);
-        out.insert(r.texture.clone(), Job { texture: r.texture.clone(), tint: r.tint, file: top.map(|a| a.path.clone()), sign });
+        let sign = format!("{WRITER}|{from}|{}|{}|{}", r.tint.hue, r.tint.saturation, r.tint.brightness) + &r.tint.only.map(|h| format!("|{h}")).unwrap_or_default();
+        out.insert(r.texture.clone(), Job { texture: r.texture.clone(), make: Make::Paint(r.tint), file: top.map(|a| a.path.clone()), sign });
     }
     out.into_values().collect()
 }
@@ -132,6 +155,24 @@ pub fn up_to_date(jobs: &[Job], built: &Built, package: &Path) -> bool {
     size == built.size && jobs.len() == built.signs.len() && jobs.iter().all(|j| built.signs.get(&j.texture) == Some(&j.sign))
 }
 
+/// The file with its colours changed.
+fn paint(path: &str, bytes: Vec<u8>, t: Tint) -> Result<Vec<u8>, String> {
+    let shift = |p| vtex_write::shift_only(p, t.only, t.hue, t.saturation, t.brightness);
+    if !path.ends_with(super::effects::EXT) {
+        return vtex_write::repaint(bytes, shift).map_err(|e| e.to_string());
+    }
+    let res = Resource::parse(bytes).map_err(|e| e.to_string())?;
+    let data = res.section_bytes("DATA").ok_or("no DATA block")?;
+    let changed = kv3::recolour(data, |[r, g, b]| {
+        let [r, g, b, _] = shift([r, g, b, 255]);
+        [r, g, b]
+    });
+    match changed.map_err(|e| e.to_string())? {
+        Some((new, ..)) => super::resource::replace_data_block(&res.data, &new),
+        None => Ok(res.data),
+    }
+}
+
 /// Makes the package; textures that did not change since the last one are taken from it. Empty bytes: nothing to
 /// show, no package is needed. Textures that could not be repainted are named with the reason and stay as they were.
 pub fn build(jobs: &[Job], built: &Built, package: &Path, game_pak: &Path) -> Result<(Vec<u8>, Built, Vec<(String, String)>), String> {
@@ -141,7 +182,7 @@ pub fn build(jobs: &[Job], built: &Built, package: &Path, game_pak: &Path) -> Re
     let mut skipped = Vec::new();
     for j in jobs {
         if built.signs.get(&j.texture) == Some(&j.sign) {
-            if let Some(b) = old.as_ref().and_then(|o| o.extract_entry(&j.texture).ok()) {
+            if let Some(b) = old.as_ref().and_then(|o| o.read_file(&j.texture).ok()) {
                 files.push((j.texture.clone(), b));
                 continue;
             }
@@ -150,10 +191,14 @@ pub fn build(jobs: &[Job], built: &Built, package: &Path, game_pak: &Path) -> Re
         if !open.contains_key(from) {
             open.insert(from, VpkArchive::open(from).map_err(|e| e.to_string())?);
         }
-        let t = j.tint;
-        match open[from].extract_entry(&j.texture).and_then(|b| vtex_write::repaint(b, |p| vtex_write::shift(p, t.hue, t.saturation, t.brightness))) {
+        let read = |path: &str| open[from].read_file(path).map_err(|e| e.to_string());
+        let made = match &j.make {
+            Make::Paint(tint) => read(&j.texture).and_then(|b| paint(&j.texture, b, *tint)),
+            Make::Copy(of) => read(of),
+        };
+        match made {
             Ok(b) => files.push((j.texture.clone(), b)),
-            Err(e) => skipped.push((j.texture.clone(), e.to_string())),
+            Err(e) => skipped.push((j.texture.clone(), e)),
         }
     }
     let refs: Vec<(&str, &[u8])> = files.iter().map(|(p, b)| (p.as_str(), b.as_slice())).collect();
@@ -169,7 +214,7 @@ mod tests {
     use crate::library::scan::scan_addons;
 
     const T: &str = "models/heroes_wip/a/materials/a_color.vtex_c";
-    const RED: Tint = Tint { hue: 120.0, saturation: 1.0, brightness: 1.0 };
+    const RED: Tint = Tint { hue: 120.0, ..AS_IS };
 
     /// A 4x4 RGBA texture of one colour.
     fn texture(px: [u8; 4]) -> Vec<u8> {
@@ -195,7 +240,7 @@ mod tests {
     }
 
     fn shown(package: &Path) -> Vec<u8> {
-        let b = VpkArchive::open(package).unwrap().extract_entry(T).unwrap();
+        let b = VpkArchive::open(package).unwrap().read_file(T).unwrap();
         b[b.len() - 4..].to_vec()
     }
 
@@ -244,9 +289,87 @@ mod tests {
         assert_eq!(jobs(&own, &all, &owners, &game).len(), 1);
     }
 
+    /// An effect with the one colour (10, 20, 30): `{ m_ConstantColor = [10, 20, 30] }`.
+    fn effect() -> Vec<u8> {
+        let mut body = vec![3u8, 10, 20, 30];
+        [1u32, 1, 0].iter().for_each(|n| body.extend(n.to_le_bytes()));
+        body.extend(b"m_ConstantColor\0\x09\x18\x17");
+        body.extend(0xffee_dd00u32.to_le_bytes());
+        let mut data = vec![0u8; 72];
+        for (at, n) in [(0, 0x4b_5633_04), (28, 4), (32, 3), (40, 19), (48, body.len() as u32)] {
+            data[at..at + 4].copy_from_slice(&n.to_le_bytes());
+        }
+        data.extend(body);
+        let mut out = Vec::new();
+        out.extend((28 + data.len() as u32).to_le_bytes());
+        out.extend([12u8, 0, 1, 0]);
+        out.extend(8u32.to_le_bytes());
+        out.extend(1u32.to_le_bytes());
+        out.extend(b"DATA");
+        out.extend(8u32.to_le_bytes());
+        out.extend((data.len() as u32).to_le_bytes());
+        out.extend(data);
+        out
+    }
+
+    #[test]
+    fn an_effect_is_recoloured_like_a_texture() {
+        const FX: &str = "particles/abilities/a/a_cast.vpcf_c";
+        let dir = tempfile::tempdir().unwrap();
+        let (addons, game, pkg) = (dir.path().join("addons"), dir.path().join("pak01_dir.vpk"), dir.path().join("pak02_dir.vpk"));
+        std::fs::create_dir_all(&addons).unwrap();
+        std::fs::write(&game, build_vpk(&[(FX, &effect())])).unwrap();
+        let recipe = [Recolor { texture: FX.into(), from: Source::Game, tint: RED }];
+        let all = scan_addons(&addons).unwrap();
+        let (bytes, _, skipped) = build(&jobs(&recipe, &all, &Owners::new(), &game), &Built::default(), &pkg, &game).unwrap();
+        assert!(skipped.is_empty(), "{skipped:?}");
+        std::fs::write(&pkg, bytes).unwrap();
+        let made = VpkArchive::open(&pkg).unwrap();
+        assert_eq!(super::super::effects::Files::new(&made, &all).colours(FX), Vec::<[u8; 3]>::new(), "too grey to count");
+        let res = Resource::parse(made.read_file(FX).unwrap()).unwrap();
+        let colour: Vec<_> = kv3::parse(res.section_bytes("DATA").unwrap()).unwrap().get("m_ConstantColor").unwrap().items().unwrap().iter().map(|v| v.whole().unwrap()).collect();
+        assert_eq!(colour, [30, 10, 20]);
+    }
+
+    /// `KAE_CITADEL`: recolours every ability of every hero, mods included, into a temporary package.
+    #[test]
+    #[ignore]
+    fn live_every_ability() {
+        use super::super::effects::{abilities, Files};
+        let citadel = PathBuf::from(std::env::var("KAE_CITADEL").unwrap());
+        let game = citadel.join("pak01_dir.vpk");
+        let base = VpkArchive::open(&game).unwrap();
+        let all = scan_addons(&citadel.join("addons")).unwrap();
+        let owners = Owners::new();
+        let files = Files::new(&base, &all);
+        let mut recipes = Vec::new();
+        for hero in std::env::var("KAE_HEROES").unwrap().split(',') {
+            for f in abilities(&files, hero).unwrap().into_iter().flat_map(|a| a.files) {
+                if !files.colours(&f).is_empty() {
+                    recipes.push(Recolor { from: source_in(winner(&all, &f), &owners, &f), texture: f, tint: RED });
+                }
+            }
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let pkg = dir.path().join("pak02_dir.vpk");
+        let jobs = jobs(&recipes, &all, &owners, &game);
+        let from_mods = jobs.iter().filter(|j| j.file.is_some()).count();
+        let (bytes, _, skipped) = build(&jobs, &Built::default(), &pkg, &game).unwrap();
+        println!("LIVE {} effects, {from_mods} from mods, skipped {skipped:?}, {} KB", jobs.len(), bytes.len() / 1024);
+        std::fs::write(&pkg, bytes).unwrap();
+        let made = VpkArchive::open(&pkg).unwrap();
+        for r in &recipes {
+            let res = Resource::parse(made.read_file(&r.texture).unwrap()).unwrap();
+            kv3::parse(res.section_bytes("DATA").unwrap()).unwrap();
+            assert_ne!(files.colours(&r.texture), Files::new(&made, &[]).colours(&r.texture), "{}", r.texture);
+        }
+    }
+
     #[test]
     fn a_tint_that_changes_nothing_is_no_recipe() {
-        assert_eq!(Tint { hue: 0.0, saturation: 1.0, brightness: 1.0 }.clean(), None);
-        assert_eq!(Tint { hue: 500.0, saturation: f32::NAN, brightness: 9.0 }.clean(), Some(Tint { hue: 180.0, saturation: 1.0, brightness: 2.0 }));
+        assert_eq!(AS_IS.clean(), None);
+        assert_eq!(Tint { only: Some(200.0), ..AS_IS }.clean(), None);
+        assert_eq!(Tint { hue: 5.0, only: Some(-10.0), ..AS_IS }.clean(), Some(Tint { hue: 5.0, only: Some(350.0), ..AS_IS }));
+        assert_eq!(Tint { hue: 500.0, saturation: f32::NAN, brightness: 9.0, only: None }.clean(), Some(Tint { hue: 180.0, brightness: 2.0, ..AS_IS }));
     }
 }

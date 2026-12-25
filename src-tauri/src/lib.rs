@@ -1,3 +1,4 @@
+pub mod background;
 pub mod commands;
 pub mod db;
 pub mod error;
@@ -49,17 +50,22 @@ pub fn run() {
     tauri::Builder::default()
         // first, so that a second start (a link clicked on the site) hands over to the running window
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.unminimize();
-                let _ = window.set_focus();
-            }
+            background::show(app);
         }))
         .plugin(tauri_plugin_deep_link::init())
         .manage(PendingLink::default())
+        .manage(background::Background::default())
+        .on_window_event(background::on_window_event)
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(move |app| {
+            // started with Windows: the interface shows the window again if the tray is switched off
+            if std::env::args().any(|a| a == background::HIDDEN) {
+                if let Some(w) = app.get_webview_window("main") {
+                    let _ = w.hide();
+                }
+            }
             // a development build must not take the scheme over from the installed launcher
             #[cfg(all(windows, not(debug_assertions)))]
             if let Err(e) = app.deep_link().register_all() {
@@ -92,6 +98,7 @@ pub fn run() {
             }
             app.manage(commands::AppState::new(net.clone(), gb.clone(), app_dir, loaded));
             commands::start_moments(app.handle());
+            tauri::async_runtime::spawn(background::watch(app.handle().clone()));
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move { commands::trim_backups(&handle.state::<commands::AppState>()).await });
             // Warm up the local database in the background so the first install is not delayed.
@@ -137,7 +144,17 @@ pub fn run() {
             commands::hero_animation,
             commands::recolor_state,
             commands::recolor_save,
+            commands::ability_colors,
+            commands::ability_colors_save,
+            commands::ability_sounds,
+            commands::ability_sounds_save,
+            commands::ability_sound_sample,
             commands::sync_recolors,
+            commands::second_folder,
+            commands::set_second_folder,
+            background::set_background,
+            background::autostart,
+            background::set_autostart,
             commands::enqueue_install,
             commands::list_queue,
             commands::pause_download,

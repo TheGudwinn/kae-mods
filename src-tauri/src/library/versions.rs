@@ -36,7 +36,7 @@ pub fn copy_of(entries: &[Entry], batch: &str) -> Option<Copy> {
     let mut replaced_at = 0;
     for e in entries.iter().filter(|e| e.batch == batch) {
         let Op::DeleteFile { path, backup } = &e.op else { continue };
-        let name = path.file_name()?.to_string_lossy().into_owned();
+        let name = crate::install::pak_order::recorded_name(path);
         if e.rolled_back || !name.to_ascii_lowercase().contains(".vpk") {
             return None;
         }

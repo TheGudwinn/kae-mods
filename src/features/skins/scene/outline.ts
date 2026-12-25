@@ -9,9 +9,9 @@ export type Outlines = {
   dispose(): void;
 };
 
-const WIDTH = 1.6;
+const WIDTH = 1.5;
 /** How far the shell stands behind the model, in line widths: keeps it out of folds. */
-const BEHIND = 6;
+const BEHIND = 5;
 const STENCIL = 1;
 /** After every piece of the model, so that the stencil is complete. */
 const ORDER = 1000;
@@ -44,9 +44,9 @@ function shellMaterial(source: THREE.MeshStandardMaterial, height: { value: numb
     stencilFunc: THREE.NotEqualStencilFunc,
   });
   if (tint) {
-    material.color.fromArray(tint).multiplyScalar(0.35);
+    material.color.fromArray(tint).multiplyScalar(0.3);
   } else {
-    material.color.setScalar(0.22);
+    material.color.setScalar(0.25);
     material.map = source.map;
     // lets the recolouring find it: the line takes the colour of the piece
     if (source.userData.colorTexture) material.userData.colorTexture = source.userData.colorTexture;

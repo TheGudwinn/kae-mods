@@ -119,6 +119,9 @@ struct Rec {
     files: Vec<WireFile>,
     #[serde(rename = "_aArchivedFiles", default)]
     old_files: Vec<WireFile>,
+    /// Pairs of a name and a link, but anything may be written there.
+    #[serde(rename = "_aRequirements", default)]
+    requirements: serde_json::Value,
 }
 
 #[derive(Deserialize)]
@@ -183,6 +186,22 @@ fn parse_list(body: &[u8], page: u32) -> Result<SearchPage, SourceError> {
     Ok(SearchPage { items: r.records.iter().map(summary).collect(), total: r.meta.count, page, has_more: !r.meta.complete, cached_at: None })
 }
 
+/// The requirements that lead to a mod or a sound of this catalog; the game itself and other sites are left out.
+fn needs(v: &serde_json::Value, own: &str) -> Vec<NeededMod> {
+    let mut out: Vec<NeededMod> = Vec::new();
+    for r in v.as_array().into_iter().flatten() {
+        let (Some(name), Some(url)) = (r.get(0).and_then(|n| n.as_str()), r.get(1).and_then(|u| u.as_str())) else { continue };
+        let Some(path) = url.trim().split_once("://").map(|(_, p)| p.trim_start_matches("www.")).and_then(|p| p.strip_prefix("gamebanana.com/")) else { continue };
+        let (prefix, rest) = if let Some(r) = path.strip_prefix("mods/") { ("", r) } else if let Some(r) = path.strip_prefix("sounds/") { ("s", r) } else { continue };
+        let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+        let id = format!("{prefix}{digits}");
+        if split_id(&id).is_some() && id != own && !out.iter().any(|n| n.id == id) {
+            out.push(NeededMod { id, name: name.trim().to_string() });
+        }
+    }
+    out
+}
+
 fn parse_details(body: &[u8]) -> Result<ModDetails, SourceError> {
     let r: Rec = serde_json::from_slice(body).map_err(|e| SourceError::Parse(e.to_string()))?;
     let file = |f: &WireFile| ModFile {
@@ -197,7 +216,9 @@ fn parse_details(body: &[u8]) -> Result<ModDetails, SourceError> {
     let files = r.files.iter().filter(|f| !f.archived).map(file).collect();
     let old_files = r.files.iter().filter(|f| f.archived).chain(&r.old_files).map(file).collect();
     let images = r.media.as_ref().map(|m| m.images.iter().filter_map(image_url).collect()).unwrap_or_default();
-    Ok(ModDetails { summary: summary(&r), description_html: r.text.clone(), downloads: r.downloads, images, files, old_files, cached_at: None })
+    let summary = summary(&r);
+    let needs = needs(&r.requirements, &summary.id);
+    Ok(ModDetails { summary, description_html: r.text.clone(), downloads: r.downloads, images, files, old_files, needs, cached_at: None })
 }
 
 fn parse_categories(body: &[u8]) -> Result<Vec<Category>, SourceError> {
@@ -408,6 +429,9 @@ mod tests {
         let d = parse_details(body).unwrap();
         assert_eq!(d.files.iter().map(|f| f.id.as_str()).collect::<Vec<_>>(), ["3"]);
         assert_eq!(d.old_files.iter().map(|f| f.id.as_str()).collect::<Vec<_>>(), ["2"]);
+        assert!(d.needs.is_empty());
+        let r = serde_json::json!([["Deadlock", "https://www.playdeadlock.com/"], ["Base", "https://gamebanana.com/mods/123"], ["Again", "https://gamebanana.com/mods/123/"], ["Hit", "https://gamebanana.com/sounds/7"], ["Self", "https://gamebanana.com/mods/1"], "text"]);
+        assert_eq!(needs(&r, "1").into_iter().map(|n| n.id).collect::<Vec<_>>(), ["123", "s7"]);
         assert!(parse_details(br#"{"_idRow":1,"_sName":"x"}"#).unwrap().old_files.is_empty());
     }
 

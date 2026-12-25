@@ -23,6 +23,10 @@ type Props = {
   /** Already waiting in the download queue (or downloading / installing). */
   queued: boolean;
   busy: boolean;
+  /** Whether a mod with this catalog number is installed. */
+  has: (id: string) => boolean;
+  /** Shows another mod in this window. */
+  onOpen: (mod: Mod) => void;
   onClose: () => void;
   /** `flagged`: the catalog's virus check did not pass or did not finish. */
   onInstall: (mod: Mod, fileId: string, flagged: boolean) => void;
@@ -30,7 +34,7 @@ type Props = {
   manage?: { state: GroupState; onToggle: () => void; onUpdate?: () => void; onLibrary: () => void };
 };
 
-export default function ModDrawer({ mod, installed, queued, busy, onClose, onInstall, manage }: Props) {
+export default function ModDrawer({ mod, installed, queued, busy, has, onOpen, onClose, onInstall, manage }: Props) {
   const { t } = useTranslation();
   const [d, setD] = useState<ModDetails | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -159,6 +163,26 @@ export default function ModDrawer({ mod, installed, queued, busy, onClose, onIns
               {t("drawer.openPage")}
             </button>
 
+            {!!d?.needs?.length && (
+              <>
+                <h3 className="modal-label">{t("drawer.needs")}</h3>
+                <ul className="files">
+                  {d.needs.map((n) => (
+                    <li className="file" key={n.id}>
+                      <div className="file-info">
+                        <div className="file-name">{n.name}</div>
+                        <div className="file-sub">{t(has(n.id) ? "drawer.needsHave" : "drawer.needsMissing")}</div>
+                      </div>
+                      <div className="file-act">
+                        <button type="button" className="btn" onClick={() => call<ModDetails>("mod_details", { id: n.id }).then((r) => onOpen(r.summary), (e) => setError(humanizeError(t, e)))}>
+                          {t("drawer.needsOpen")}
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
             <h3 className="modal-label">{t("drawer.files")}</h3>
             {error && <p className="note note-warn">{error}</p>}
             {!d && !error && <div className="files-skeleton" aria-hidden="true" />}

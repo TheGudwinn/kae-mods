@@ -5,9 +5,9 @@ mod clip;
 mod library;
 mod retarget;
 
-pub use actions::{MAX_PREVIEW_SEQUENCE_CLIPS, PreviewAction, PreviewActionKind, preview_actions};
-pub use clip::{NmAnimation, NmClip, NmSkeleton, load_nm_animation_from_archive};
+pub use actions::{MAX_CLIPS, About, HeroAction, hero_actions};
+pub use clip::{Animation, Clip, ClipSkeleton, load_animation};
 pub(crate) use clip::load_clip;
-pub use library::model_clip_paths;
-pub(crate) use library::{clip_stem, compiled, folder_of, model_clips};
-pub use retarget::{retarget_nm_pose, retargeted_bones};
+pub use library::clips_of_model;
+pub(crate) use library::{clip_name, compiled, folder, clips_among};
+pub use retarget::{put_on_model, moved_bones};

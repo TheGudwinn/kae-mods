@@ -127,7 +127,7 @@ impl Writer {
         });
         out["alphaCutoff"] = json!(if let Alpha::Mask(at) = m.alpha { at } else { 0.5 });
         let mut extras = m.extras.clone();
-        if let (Some(i), Some(effect)) = (mask, extras.get_mut("source2Effect")) {
+        if let (Some(i), Some(effect)) = (mask, extras.get_mut("kaeMaterial")) {
             effect["maskTexture"] = json!(i);
         }
         out["extras"] = extras.into();

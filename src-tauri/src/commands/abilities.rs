@@ -1,6 +1,6 @@
 //! The four signature abilities of a hero for the 3D preview: name and icon from the public asset API,
 //! and the game's animation that plays when the ability is cast.
-use source2_model::kv3::KvValue;
+use kae_source2::kv3::Kv;
 use super::library::game;
 use super::AppState;
 use serde::Serialize;
@@ -89,11 +89,11 @@ fn norm(s: &str) -> String {
     s.chars().filter(|c| c.is_ascii_alphanumeric()).map(|c| c.to_ascii_lowercase()).collect()
 }
 
-fn collect_strings(v: &KvValue, out: &mut Vec<String>) {
+fn collect_strings(v: &Kv, out: &mut Vec<String>) {
     match v {
-        KvValue::String(s) => out.push(norm(s)),
-        KvValue::Array(a) => a.iter().for_each(|x| collect_strings(x, out)),
-        KvValue::Object(o) => {
+        Kv::Text(s) => out.push(norm(s)),
+        Kv::List(a) => a.iter().for_each(|x| collect_strings(x, out)),
+        Kv::Map(o) => {
             for (k, x) in o {
                 out.push(norm(k));
                 collect_strings(x, out);
@@ -187,11 +187,10 @@ pub async fn hero_abilities(state: State<'_, AppState>, hero: String, lang: Stri
     let list = meta.get(&code).cloned().unwrap_or_default();
     let g = game(&state)?;
     tokio::task::spawn_blocking(move || -> Result<Vec<AbilitySlot>, String> {
-        use source2_model::vpk_extract::VpkArchive;
+        use kae_source2::vpk_extract::VpkArchive;
         let base = VpkArchive::open(&g.citadel_dir.join("pak01_dir.vpk")).map_err(|e| e.to_string())?;
         let model = super::hero::base_model(&base, &code).ok_or("no_base_model")?;
-        let listing = base.list_entries();
-        let clips: Vec<String> = source2_model::nm_anim::model_clip_paths(&base, &model, &listing)
+        let clips: Vec<String> = kae_source2::nm_anim::clips_of_model(&base, &model)
             .iter()
             .filter_map(|p| p.rsplit('/').next())
             .filter_map(|f| f.strip_suffix(".vnmclip_c"))
@@ -199,9 +198,9 @@ pub async fn hero_abilities(state: State<'_, AppState>, hero: String, lang: Stri
             .collect();
         // the ability data of the game: what each ability plays and sounds like
         let data = (|| {
-            let bytes = base.extract_entry("scripts/abilities.vdata_c").ok()?;
-            let res = source2_model::Resource::parse(bytes).ok()?;
-            source2_model::kv3::parse(res.block_bytes("DATA")?).ok()
+            let bytes = base.read_file("scripts/abilities.vdata_c").ok()?;
+            let res = kae_source2::Resource::parse(bytes).ok()?;
+            kae_source2::kv3::parse(res.section_bytes("DATA")?).ok()
         })();
         let abilities: Vec<(String, Vec<String>)> = list
             .iter()
@@ -225,12 +224,11 @@ mod tests {
     #[test]
     #[ignore]
     fn matching() {
-        use source2_model::vpk_extract::VpkArchive;
+        use kae_source2::vpk_extract::VpkArchive;
         let citadel = std::path::Path::new("D:/SteamLibrary/steamapps/common/Deadlock/game/citadel");
         let base = VpkArchive::open(&citadel.join("pak01_dir.vpk")).unwrap();
-        let listing = base.list_entries();
-        let res = source2_model::Resource::parse(base.extract_entry("scripts/abilities.vdata_c").unwrap()).unwrap();
-        let data = source2_model::kv3::parse(res.block_bytes("DATA").unwrap()).unwrap();
+        let res = kae_source2::Resource::parse(base.read_file("scripts/abilities.vdata_c").unwrap()).unwrap();
+        let data = kae_source2::kv3::parse(res.section_bytes("DATA").unwrap()).unwrap();
         let cases: [(&str, [&str; 4]); 3] = [
             ("lash", ["citadel_ability_lash_down_strike", "citadel_ability_lash", "ability_lash_flog", "citadel_ability_lash_ultimate"]),
             ("orion", ["ability_charged_shot", "ability_power_jump", "ability_immobilize_trap", "ability_guided_arrow"]),
@@ -238,7 +236,7 @@ mod tests {
         ];
         for (code, classes) in cases {
             let model = super::super::hero::base_model(&base, code).unwrap();
-            let clips: Vec<String> = source2_model::nm_anim::model_clip_paths(&base, &model, &listing).iter().filter_map(|p| p.rsplit('/').next()).filter_map(|f| f.strip_suffix(".vnmclip_c")).map(str::to_string).collect();
+            let clips: Vec<String> = kae_source2::nm_anim::clips_of_model(&base, &model).iter().filter_map(|p| p.rsplit('/').next()).filter_map(|f| f.strip_suffix(".vnmclip_c")).map(str::to_string).collect();
             let abilities: Vec<(String, Vec<String>)> = classes
                 .iter()
                 .map(|c| {

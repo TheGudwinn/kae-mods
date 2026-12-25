@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
-import Range from "../../components/Range";
 import Select from "../../components/Select";
+import TintSliders from "./TintSliders";
 import { NO_TINT, partLabels, sameTint, type Tint } from "./render/recolor";
 
 export type ColorPart = { texture: string; writable: boolean };
@@ -40,21 +40,7 @@ export default function ColorPanel({ parts, tints, part, onPart, onChange, dirty
         options={[{ value: "", label: t("skins.color.all") }, ...usable.map((x) => ({ value: x, label: labels[x], note: sameTint(tints[x] ?? NO_TINT, NO_TINT) ? undefined : t("skins.color.changed") }))]}
       />
       <p className="note vw-hint">{t(mixed ? "skins.color.mixed" : "skins.color.hint")}</p>
-      <label className="vw-row vw-slide vw-hue">
-        <span>{t("skins.color.hue")}</span>
-        <Range min={-180} max={180} step={1} value={now.hue} onChange={(hue) => patch({ hue })} />
-        <b>{Math.round(now.hue)}°</b>
-      </label>
-      <label className="vw-row vw-slide">
-        <span>{t("skins.color.saturation")}</span>
-        <Range min={0} max={2} step={0.01} value={now.saturation} onChange={(saturation) => patch({ saturation })} />
-        <b>{Math.round(now.saturation * 100)}%</b>
-      </label>
-      <label className="vw-row vw-slide">
-        <span>{t("skins.color.brightness")}</span>
-        <Range min={0} max={2} step={0.01} value={now.brightness} onChange={(brightness) => patch({ brightness })} />
-        <b>{Math.round(now.brightness * 100)}%</b>
-      </label>
+      <TintSliders now={now} onChange={patch} />
       {parts.length > usable.length && <p className="note vw-hint">{t("skins.color.locked", { count: parts.length - usable.length })}</p>}
       {error && (
         <p className="note vw-hint" role="alert">

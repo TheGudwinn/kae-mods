@@ -32,6 +32,8 @@ export type ModDetails = {
   files: ModFile[];
   /** Earlier versions the author archived. */
   old_files?: ModFile[];
+  /** Other mods the author says this one needs. */
+  needs?: { id: string; name: string }[];
   cached_at: number | null;
 };
 

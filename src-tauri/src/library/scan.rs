@@ -41,8 +41,15 @@ pub struct ExistingAddon {
     pub entries: Result<Vec<VpkFile>, String>,
 }
 
-/// List every addon VPK directory file (`*_dir.vpk`), including switched-off ones (`*.disabled`).
+/// List every addon VPK directory file (`*_dir.vpk`), including switched-off ones (`*.disabled`), in `addons` and
+/// then in our second folder.
 pub fn scan_addons(addons_dir: &Path) -> std::io::Result<Vec<ExistingAddon>> {
+    let mut all = scan_folder(addons_dir)?;
+    all.extend(scan_folder(&crate::install::pak_order::extra_dir(addons_dir))?);
+    Ok(all)
+}
+
+fn scan_folder(addons_dir: &Path) -> std::io::Result<Vec<ExistingAddon>> {
     let mut out = Vec::new();
     let rd = match std::fs::read_dir(addons_dir) {
         Ok(r) => r,
@@ -54,7 +61,7 @@ pub fn scan_addons(addons_dir: &Path) -> std::io::Result<Vec<ExistingAddon>> {
         if !ent.file_type()?.is_file() {
             continue;
         }
-        let file_name = ent.file_name().to_string_lossy().into_owned();
+        let file_name = crate::install::pak_order::recorded_name(&ent.path());
         let base = file_name.strip_suffix(DISABLED_SUFFIX).unwrap_or(&file_name);
         if !base.ends_with("_dir.vpk") {
             continue; // .dmm.json, chunk files, etc.

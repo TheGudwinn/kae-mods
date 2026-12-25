@@ -246,6 +246,7 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
           { id: "1", name: "qollock_405_16october.zip", size: 10116149, url: "", md5: "8901a2ab494ba23669b4f18533651830", av_clean: true },
           { id: "2", name: "alt_version.rar", size: 4412009, url: "", md5: null, av_clean: false },
         ],
+        needs: m.id === MODS[0].id ? [{ id: MODS[1].id, name: MODS[1].name }, { id: MODS[2].id, name: MODS[2].name }] : [],
         cached_at: null,
       };
       return r(d);
@@ -335,10 +336,18 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
       return r(((args?.textures as string[]) ?? []).map((texture) => ({ texture, hue: 0, saturation: 1, brightness: 1, writable: true })));
     case "recolor_save":
       return r({ changed: true, shown: ((args?.parts as { texture: string }[]) ?? []).map((p) => p.texture), skipped: [] });
+    case "ability_colors":
+      return r([[[20, 95, 255], [255, 0, 0], [40, 197, 229]], [[0, 84, 255], [234, 217, 178]], [], [[0, 127, 255], [255, 63, 204]]].map((colors, i) => ({ class: `ability_${i + 1}`, colors, hue: i === 1 ? 120 : 0, saturation: 1, brightness: 1 })));
+    case "ability_colors_save":
+      return r({ changed: true, shown: [], skipped: [] });
+    case "ability_sounds":
+      return r([["pak02_dir.vpk", "pak05_dir.vpk"], ["pak05_dir.vpk"], [], []].map((addons, i) => ({ class: `ability_${i + 1}`, count: i === 2 ? 0 : 5, addons, pick: i === 1 ? "game" : null })));
+    case "ability_sounds_save":
+      return r({ changed: true, shown: [], skipped: [] });
     case "sync_recolors":
       return r({ changed: false, shown: [], skipped: [] });
     case "scan_compat":
-      return r({ findings: [{ kind: "sound_tags_old", severity: "warn", model: "models/heroes_wip/necro/necro.vmdl_c", mods: ["pak05_dir.vpk"] }], fixed: [], kept: [{ file: "pak02_dir.vpk", models: ["models/heroes_wip/ivy/ivy.vmdl_c"] }], details: { mods_scanned: 4, hero_models: 1, models_looked_into: 1, mods_unreadable: [], skipped: [] } });
+      return r({ findings: [{ kind: "sound_tags_old", severity: "warn", model: "models/heroes_wip/necro/necro.vmdl_c", mods: ["pak05_dir.vpk"] }], fixed: [{ file: "pak07_dir.vpk", models: ["models/heroes_staging/archer/archer.vmdl_c"] }], kept: [{ file: "pak02_dir.vpk", models: ["models/heroes_wip/ivy/ivy.vmdl_c"] }], details: { mods_scanned: 4, hero_models: 1, models_looked_into: 1, mods_unreadable: [], skipped: [] } });
     case "describe_installed":
       return r(CONTENTS);
     case "portable_code":

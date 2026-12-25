@@ -99,6 +99,12 @@ pub struct ModFile {
     pub added: i64,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct NeededMod {
+    pub id: String,
+    pub name: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ModDetails {
     pub summary: ModSummary,
@@ -110,6 +116,9 @@ pub struct ModDetails {
     /// Earlier versions the author archived. Installed only when a 1-click link asks for one of them.
     #[serde(default)]
     pub old_files: Vec<ModFile>,
+    /// Other mods of the same catalog the author says this one needs.
+    #[serde(default)]
+    pub needs: Vec<NeededMod>,
     pub cached_at: Option<i64>,
 }
 

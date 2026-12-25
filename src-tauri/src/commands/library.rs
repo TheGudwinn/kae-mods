@@ -5,7 +5,7 @@ use crate::install::foreign::toggle_foreign;
 use crate::install::error::InstallError;
 use crate::install::installer::{install_mod as run_install, park_idle, place_moves, reorder_files, room_batch, seat, toggle_mod, uninstall_files, Ctx, Moves, OwnMod, ReorderItem};
 use crate::install::journal::{Entry, Journal};
-use crate::install::pak_order::{DISABLED_SUFFIX, first_free_slot, home_slot, is_parked, slot_of};
+use crate::install::pak_order::{DISABLED_SUFFIX, first_free_slot, home_slot, max_slots, is_parked, slot_of};
 use crate::library::describe::{describe, Content};
 use crate::library::foreign_id;
 use crate::library::identity_store::IdentityStore;
@@ -175,7 +175,7 @@ pub(super) async fn own_mods(state: &AppState) -> Result<Vec<OwnMod>, String> {
 pub(super) fn in_free_place<T>(ctx: &Ctx, own: &[OwnMod], first: Option<u8>, leaving: &[String], put: impl Fn(u8) -> Result<T, InstallError>) -> (Result<(T, u8), InstallError>, Moves) {
     use super::mod_updates::{places, used_slots};
     let mut moves = Vec::new();
-    let mut last = InstallError::TooManySlots(crate::install::pak_order::MAX_SLOTS);
+    let mut last = InstallError::TooManySlots(max_slots(&ctx.game.addons_dir));
     for round in 0..2 {
         if round == 1 {
             let batch = room_batch();
@@ -192,8 +192,8 @@ pub(super) fn in_free_place<T>(ctx: &Ctx, own: &[OwnMod], first: Option<u8>, lea
             Ok(u) => u,
             Err(e) => return (Err(InstallError::Journal(e)), moves),
         };
-        let first = first.or_else(|| first_free_slot(&used));
-        for slot in places(first, &used) {
+        let first = first.or_else(|| first_free_slot(&used, max_slots(&ctx.game.addons_dir)));
+        for slot in places(first, &used, max_slots(&ctx.game.addons_dir)) {
             match put(slot) {
                 Ok(v) => return (Ok((v, slot)), moves),
                 // a failed attempt leaves the folder as it was
@@ -546,7 +546,7 @@ pub async fn undo_range(state: State<'_, AppState>, from: u64, to: u64, kinds: V
 pub async fn reveal_addon(app: tauri::AppHandle, state: State<'_, AppState>, name: String) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
     let dir = game(&state)?.addons_dir;
-    if name.contains(['/', '\\']) || name == ".." {
+    if crate::install::pak_order::bare(&name).contains(['/', '\\']) || name == ".." {
         return Err("no_files".into());
     }
     let file = [dir.join(&name), dir.join(crate::install::pak_order::disabled_name(&name))].into_iter().find(|p| p.is_file()).ok_or("no_files")?;

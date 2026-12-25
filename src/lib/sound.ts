@@ -66,6 +66,8 @@ export function setSoundVolume(volume: number) {
   }
 }
 
+export const stopSound = () => audio?.pause();
+
 const subscribe = (f: () => void) => {
   listeners.add(f);
   return () => {

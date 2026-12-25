@@ -3,7 +3,7 @@ use crate::bytes::{array, size_at, u16_at};
 use crate::error::{Result, Source2Error};
 
 #[derive(Debug, Clone)]
-pub struct ResourceBlock {
+pub struct Section {
     pub name: String,
     /// From the start of the file.
     pub offset: usize,
@@ -13,7 +13,7 @@ pub struct ResourceBlock {
 #[derive(Debug, Clone)]
 pub struct Resource {
     pub data: Vec<u8>,
-    pub blocks: Vec<ResourceBlock>,
+    pub blocks: Vec<Section>,
 }
 
 const HEADER_VERSION: u16 = 12;
@@ -38,7 +38,7 @@ impl Resource {
                 let name: [u8; 4] = array(&data, at)?;
                 let offset = size_at(&data, at + 4)?.checked_add(at + 4)?;
                 let size = size_at(&data, at + 8)?;
-                (offset.checked_add(size)? <= data.len()).then(|| ResourceBlock { name: String::from_utf8_lossy(&name).into_owned(), offset, size })
+                (offset.checked_add(size)? <= data.len()).then(|| Section { name: String::from_utf8_lossy(&name).into_owned(), offset, size })
             };
             blocks.push(read().ok_or_else(|| Source2Error::Resource(format!("block {i} leaves the file")))?);
         }
@@ -46,20 +46,20 @@ impl Resource {
     }
 
     /// The first block with this name.
-    pub fn block(&self, name: &str) -> Option<&ResourceBlock> {
+    pub fn section(&self, name: &str) -> Option<&Section> {
         self.blocks.iter().find(|b| b.name == name)
     }
 
-    pub fn block_bytes(&self, name: &str) -> Option<&[u8]> {
-        self.bytes_of(self.block(name)?)
+    pub fn section_bytes(&self, name: &str) -> Option<&[u8]> {
+        self.bytes_in(self.section(name)?)
     }
 
-    pub(crate) fn bytes_of(&self, block: &ResourceBlock) -> Option<&[u8]> {
+    pub(crate) fn bytes_in(&self, block: &Section) -> Option<&[u8]> {
         crate::bytes::slice(&self.data, block.offset, block.size)
     }
 
     /// The main key-values of the file.
-    pub(crate) fn kv(&self, name: &str) -> Result<crate::kv3::KvValue> {
-        crate::kv3::parse(self.block_bytes(name).ok_or_else(|| Source2Error::Resource(format!("no {name} block")))?)
+    pub(crate) fn kv(&self, name: &str) -> Result<crate::kv3::Kv> {
+        crate::kv3::parse(self.section_bytes(name).ok_or_else(|| Source2Error::Resource(format!("no {name} block")))?)
     }
 }

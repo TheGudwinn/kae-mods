@@ -69,6 +69,7 @@ import Downloads from "./features/downloads/Downloads";
 import Performance from "./features/performance/Performance";
 import Fixes from "./features/fixes/Fixes";
 import Stats from "./features/stats/Stats";
+import { useBackground } from "./lib/background";
 import { usePresence } from "./lib/presence";
 import Leave from "./components/Leave";
 import Dialog from "./components/Dialog";
@@ -398,8 +399,10 @@ export default function App() {
       const r = withoutSkipped(await call<UpdateReport>("check_mod_updates"));
       setModReport(r);
       if (manual && r.updates.length === 0) setActivity({ kind: "ok", text: t("library.upToDate", { count: r.checked }), quiet: true });
+      return r;
     } catch (e) {
       if (manual) setActivity({ kind: "error", text: humanizeError(t, e) });
+      return null;
     } finally {
       setCheckingMods(false);
     }
@@ -412,6 +415,26 @@ export default function App() {
       void checkMods(false);
     }
   }, [installed, checkMods]);
+
+  useBackground({
+    installed,
+    busy: busy || running,
+    check: async () => {
+      const r = await checkMods(false);
+      return r && withoutPinned(r, pins);
+    },
+    onUpdated: (names) => {
+      setActivity({ kind: "ok", text: t("library.bulkUpdated", { count: names.length }), sub: names.join(", ") });
+      void refresh().then(() => checkMods(false));
+      setHistoryKey((k) => k + 1);
+    },
+    onReturned: () => {
+      setActivity({ kind: "ok", text: t("background.returned"), sub: t("background.returnedSub") });
+      void checkBlocked();
+      void refresh();
+      setHistoryKey((k) => k + 1);
+    },
+  });
 
   // the site learns what is installed, when the player is signed in there
   useLibrarySync(game ? installed : null, foreign, modReport);
@@ -1701,7 +1724,7 @@ export default function App() {
       </Leave>
       <Leave>{dmmOpen && <DmmImport onClose={() => setDmmOpen(false)} onImport={importDmm} />}</Leave>
       <Leave>{feedbackOpen && <Feedback build={game?.build_id ?? null} onClose={() => setFeedbackOpen(false)} />}</Leave>
-      {open && <ModDrawer mod={open} installed={installedIds.has(open.id)} queued={queuedModIds.has(open.id)} busy={busy} onClose={() => setOpen(null)} onInstall={installFile} manage={manageOf(open)} />}
+      {open && <ModDrawer mod={open} installed={installedIds.has(open.id)} queued={queuedModIds.has(open.id)} busy={busy} has={(id) => installedIds.has(id)} onOpen={setOpen} onClose={() => setOpen(null)} onInstall={installFile} manage={manageOf(open)} />}
       <Leave>{versionsOf && <VersionDialog mod={versionsOf} locked={running} onPick={(v, newest) => switchVersion(versionsOf, v, newest)} onClose={() => setVersionsOf(null)} />}</Leave>
       <Leave>
       {pick && (

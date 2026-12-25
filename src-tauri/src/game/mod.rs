@@ -9,6 +9,8 @@ pub mod perf;
 pub mod prefs;
 #[cfg(windows)]
 pub mod recorder;
+pub mod effects;
+pub mod sounds;
 pub mod recolor;
 pub mod resource;
 pub mod rig;

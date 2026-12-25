@@ -4,6 +4,8 @@ import i18n from "../../i18n";
 import { call, isTauri, type GameInstall, type HostReport, type ProxyMode, type SettingsView, type UpdateInfo } from "../../lib/api";
 import { humanizeError } from "../../lib/format";
 import GameOptions from "./GameOptions";
+import Background from "./Background";
+import MoreMods from "./MoreMods";
 import Presence from "./Presence";
 import { HAS_MINECRAFT } from "../../lib/edition";
 import McSettings from "./McSettings";
@@ -192,6 +194,7 @@ export default function Settings({ game, onSaved, onCheckUpdate, onDirty }: Prop
 
       <div className="settings" hidden={tab !== "general"}>
         <SiteAccount />
+        <Background />
         <Appearance />
       </div>
       <div className="settings" hidden={tab !== "apps"}>
@@ -380,6 +383,7 @@ export default function Settings({ game, onSaved, onCheckUpdate, onDirty }: Prop
 
       <div className="settings" hidden={tab !== "game"}>
         <GameOptions onDirty={setLaunchDirty} />
+        <MoreMods />
       </div>
 
       <section className="block" hidden={tab !== "general"}>

@@ -2,7 +2,7 @@ use super::error::InstallError;
 use super::extract::{detect_kind, extract_vpks, ArchiveKind, Limits};
 use super::gameinfo::{copy_atomic, ensure_addons_path, write_atomic, PatchResult};
 use super::journal::{content_hash, ensure_within, Journal, Op};
-use super::pak_order::{MAX_SLOTS, addon_name, disabled_name, home_slot, is_legacy, is_parked, parked_name, slot_of};
+use super::pak_order::{addon_name, disabled_name, flat, home_slot, is_legacy, is_parked, max_slots, MAX_SLOTS, names_in, parked_name, recorded_name, slot_of};
 use super::vpk::{read_vpk_index, VpkFile};
 use crate::library::scan::{find_duplicate, overlaps, scan_addons, Overlap};
 use crate::steam::locate::GameInstall;
@@ -94,8 +94,9 @@ fn install_in_batch(ctx: &Ctx, sources: &[&Path], mod_id: i64, first_slot: u8, b
             }
             parsed.push((v.clone(), info));
         }
-        if (first_slot as usize) + parsed.len() - 1 > super::pak_order::MAX_SLOTS {
-            return Err(InstallError::TooManySlots(super::pak_order::MAX_SLOTS));
+        let max = max_slots(&ctx.game.addons_dir);
+        if (first_slot as usize) + parsed.len() - 1 > max {
+            return Err(InstallError::TooManySlots(max));
         }
 
         // 2b. Check what is already installed: refuse exact duplicates, report overlaps.
@@ -193,7 +194,7 @@ fn uninstall_in_batch(ctx: &Ctx, batch: &str, addon_names: &[String]) -> Result<
             if !path.is_file() {
                 continue;
             }
-            let backup = ctx.backups.join(format!("{batch}_{candidate}"));
+            let backup = ctx.backups.join(format!("{batch}_{}", flat(&candidate)));
             std::fs::copy(&path, &backup)?;
             ctx.journal.record(batch, Op::DeleteFile { path: path.clone(), backup })?;
             std::fs::remove_file(&path)?;
@@ -307,10 +308,10 @@ pub fn seat(ctx: &Ctx, batch: &str, own: &[OwnMod], ids: &[i64]) -> Result<Moves
     }
     waiting.sort_by_key(|n| home_slot(n));
     let used = || -> Result<Vec<u8>, InstallError> {
-        let names = std::fs::read_dir(dir)?.flatten().map(|e| e.file_name().to_string_lossy().into_owned());
-        Ok(names.filter_map(|n| slot_of(&n)).collect())
+        Ok(names_in(dir)?.iter().filter_map(|n| slot_of(n)).collect())
     };
-    let free = |used: &[u8]| (1..=MAX_SLOTS as u8).filter(|s| !used.contains(s)).collect::<Vec<u8>>();
+    let max = max_slots(dir);
+    let free = |used: &[u8]| (1..=max as u8).filter(|s| !used.contains(s)).collect::<Vec<u8>>();
     let mut moves = Vec::new();
     let mut open = free(&used()?);
     if open.len() < waiting.len() {
@@ -318,7 +319,7 @@ pub fn seat(ctx: &Ctx, batch: &str, own: &[OwnMod], ids: &[i64]) -> Result<Moves
         open = free(&used()?);
     }
     if open.len() < waiting.len() {
-        return Err(InstallError::TooManySlots(MAX_SLOTS));
+        return Err(InstallError::TooManySlots(max));
     }
     for old in waiting {
         let slot = home_slot(old).filter(|s| open.contains(s)).unwrap_or(open[0]);
@@ -329,6 +330,28 @@ pub fn seat(ctx: &Ctx, batch: &str, own: &[OwnMod], ids: &[i64]) -> Result<Moves
         ctx.journal.record(batch, Op::Rename { from: from.clone(), to: to.clone() })?;
         std::fs::rename(&from, &to)?;
         moves.push((old.clone(), new));
+    }
+    Ok(moves)
+}
+
+/// Empties the second mods folder: switched-off files give their slots away, the others move to the last free
+/// slots of the first folder, in their order. The caller rolls the batch back on failure and stores the new names.
+pub fn leave_second_folder(ctx: &Ctx, batch: &str, own: &[OwnMod]) -> Result<Moves, InstallError> {
+    let dir = &ctx.game.addons_dir;
+    let mut moves = park_idle(ctx, batch, own, &[])?;
+    let used: Vec<u8> = names_in(dir)?.iter().filter_map(|n| slot_of(n)).collect();
+    let mut staying: Vec<&String> = own.iter().flat_map(|(_, f)| f).filter(|n| slot_of(n).is_some_and(|s| s as usize > MAX_SLOTS) && dir.join(n).is_file()).collect();
+    staying.sort_by_key(|n| slot_of(n));
+    let free: Vec<u8> = (1..=MAX_SLOTS as u8).filter(|s| !used.contains(s)).collect();
+    if free.len() < staying.len() {
+        return Err(InstallError::TooManySlots(MAX_SLOTS));
+    }
+    for (old, slot) in staying.iter().zip(&free[free.len() - staying.len()..]) {
+        let new = addon_name(0, *slot);
+        let (from, to) = (dir.join(old), dir.join(&new));
+        ctx.journal.record(batch, Op::Rename { from: from.clone(), to: to.clone() })?;
+        std::fs::rename(&from, &to)?;
+        moves.push(((*old).clone(), new));
     }
     Ok(moves)
 }
@@ -353,7 +376,7 @@ pub fn switch_build(ctx: &Ctx, label: &str, own: &[OwnMod], off: &[i64], on: &[i
 /// (old, new) stored names a batch of `park_idle`, `seat` or `switch_build` changed, read from the journal.
 pub fn place_moves(entries: &[super::journal::Entry], batch: &str) -> Moves {
     let name = |p: &Path| {
-        let n = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let n = recorded_name(p);
         n.strip_suffix(super::pak_order::DISABLED_SUFFIX).map(str::to_string).unwrap_or(n)
     };
     let renames = entries.iter().filter(|e| e.batch == batch).filter_map(|e| if let Op::Rename { from, to } = &e.op { Some((name(from), name(to))) } else { None });
@@ -426,7 +449,7 @@ const REORDER_TMP: &str = ".ddmm-reorder";
 /// (old, new) names (without `.disabled`) of the files a reorder batch moved, read from the journal, so every
 /// reorder can be told apart however many followed it.
 pub fn reorder_moves(entries: &[super::journal::Entry], batch: &str) -> Vec<(String, String)> {
-    let name = |p: &Path| p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let name = recorded_name;
     let plain = |n: String| n.strip_suffix(super::pak_order::DISABLED_SUFFIX).map(str::to_string).unwrap_or(n);
     let renames: Vec<(&PathBuf, &PathBuf)> = entries.iter().filter(|e| e.batch == batch).filter_map(|e| if let Op::Rename { from, to } = &e.op { Some((from, to)) } else { None }).collect();
     // every file moves twice: to a temporary name, then to its place

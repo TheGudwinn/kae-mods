@@ -23,13 +23,15 @@ pub struct Config {
     pub kills: bool,
     pub deaths: bool,
     pub assists: bool,
+    /// 30 pictures a second and half the memory, for a weak computer.
+    pub light: bool,
     /// Where clips go. Chosen by the player: videos are large.
     pub folder: Option<PathBuf>,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Self { on: false, kills: true, deaths: false, assists: false, folder: None }
+        Self { on: false, kills: true, deaths: false, assists: false, light: false, folder: None }
     }
 }
 
@@ -96,13 +98,14 @@ pub struct MomentsState {
 
 /// Enabled addons with our script, and whether each is the version of this app. The mod is tiny, so large files are not opened.
 fn our_mods(addons: &Path) -> Vec<(String, bool)> {
-    let files = std::fs::read_dir(addons).into_iter().flatten().flatten().filter(|e| {
-        let name = e.file_name().to_string_lossy().to_lowercase();
-        name.starts_with("pak") && name.ends_with("_dir.vpk") && e.metadata().is_ok_and(|m| m.len() < 256 * 1024)
+    use crate::install::pak_order::{bare, names_in};
+    let files = names_in(addons).unwrap_or_default().into_iter().map(|n| (addons.join(&n), n)).filter(|(p, n)| {
+        let name = bare(n).to_lowercase();
+        name.starts_with("pak") && name.ends_with("_dir.vpk") && std::fs::metadata(p).is_ok_and(|m| m.len() < 256 * 1024)
     });
     files
-        .filter(|e| crate::install::vpk::read_vpk_index(&e.path()).is_ok_and(|v| v.files.iter().any(|f| f.path == MOD_SCRIPT)))
-        .map(|e| (e.file_name().to_string_lossy().into_owned(), std::fs::read(e.path()).is_ok_and(|b| b == MOD)))
+        .filter(|(p, _)| crate::install::vpk::read_vpk_index(p).is_ok_and(|v| v.files.iter().any(|f| f.path == MOD_SCRIPT)))
+        .map(|(p, n)| (n, std::fs::read(&p).is_ok_and(|b| b == MOD)))
         .collect()
 }
 
@@ -276,7 +279,7 @@ pub fn start_moments(app: &AppHandle) {
 mod service {
     use super::*;
     use crate::game::moments::{marks, Follower, Plan};
-    use crate::game::recorder::{find_game, Recorder};
+    use crate::game::recorder::{find_game, Quality, Recorder, Taken};
     use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
     use tauri::Emitter;
 
@@ -296,7 +299,7 @@ mod service {
         format!("{:04}-{:02}-{:02} {:02}-{:02}-{:02}", s.wYear, s.wMonth, s.wDay, s.wHour, s.wMinute, s.wSecond)
     }
 
-    fn save(rec: &Recorder, clip: &Clip, folder: &Path) -> Result<(), String> {
+    fn save(rec: &Taken, clip: &Clip, folder: &Path) -> Result<(), String> {
         let (Some(first), Some(last)) = (clip.moments.first(), clip.moments.last()) else { return Ok(()) };
         std::fs::create_dir_all(folder).map_err(err)?;
         let path = folder.join(clip_name(clip, &local_time(first.at)));
@@ -321,7 +324,7 @@ mod service {
     }
 
     /// The last error, if any: one clip that failed does not stop the others.
-    fn save_all(rec: &Recorder, clips: Vec<Clip>, folder: &Path) -> Option<String> {
+    fn save_all(rec: &Taken, clips: Vec<Clip>, folder: &Path) -> Option<String> {
         clips.iter().filter_map(|c| save(rec, c, folder).err()).last()
     }
 
@@ -348,7 +351,7 @@ mod service {
 
             if let Some(r) = rec.as_ref().filter(|r| window.is_none() || !r.running()) {
                 // the game was closed or its window changed: save what there is
-                error = save_all(r, plan.rest(), &folder).or(r.info().error);
+                error = save_all(&r.taken(), plan.rest(), &folder).or(r.info().error);
                 if error.is_some() {
                     retry = Instant::now() + Duration::from_secs(30);
                 }
@@ -359,7 +362,7 @@ mod service {
             }
             if rec.is_none() && Instant::now() >= retry {
                 if let Some(w) = window {
-                    rec = Some(Recorder::start(w));
+                    rec = Some(Recorder::start(w, if c.light { Quality::LIGHT } else { Quality::default() }));
                     since = (Instant::now(), SystemTime::now());
                     log_file = app.state::<AppState>().game().ok().flatten().map(|g| g.citadel_dir.join("console.log"));
                     log = log.or_else(|| log_file.clone().map(|p| Follower::new(p, crate::steam::locate::player_name().map(|n| marks(&n)).unwrap_or_default())));
@@ -382,7 +385,16 @@ mod service {
                 // ten seconds in reserve: frames come in groups and the clip is saved a little later
                 let from = due.iter().map(|c| c.moments[0].at.saturating_sub(BEFORE)).chain(plan.from()).min();
                 r.keep(from.map_or(0, |f| now.saturating_sub(f) / 1000 + 10));
-                error = error.or(save_all(r, due, &folder));
+                if !due.is_empty() {
+                    // on its own: while a clip is written the log is read on, so the next kill gets its true time
+                    let (taken, app) = (r.taken(), app.clone());
+                    std::thread::spawn(move || {
+                        if let Some(e) = save_all(&taken, due, &folder) {
+                            lock(&app.state::<Moments>().status).error = Some(e);
+                        }
+                        let _ = app.emit("moments-changed", ());
+                    });
+                }
             }
 
             let info = rec.as_ref().map(|r| r.info()).unwrap_or_default();

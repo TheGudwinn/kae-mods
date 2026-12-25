@@ -77,6 +77,37 @@ fn install_toggle_and_rollback() {
     assert_eq!(e.journal.rollback_batch(&out.batch).unwrap(), 0);
 }
 
+/// The second folder: a mod goes in, is updated, removed and brought back there, and `addons` never notices.
+#[test]
+fn a_mod_lives_in_the_second_folder() {
+    use deadlock_mm_lib::install::installer::uninstall_files;
+    let e = env();
+    let game = validate_game_dir(&e.root).unwrap();
+    let c = ctx(&e, &game);
+    let pack = |name: &str, body: &[u8]| {
+        let p = e._tmp.path().join(name);
+        std::fs::write(&p, build_vpk(&[("a.txt", body)])).unwrap();
+        p
+    };
+    assert!(matches!(install_mod(&c, &pack("one.vpk", b"1"), 7, 100), Err(InstallError::TooManySlots(99))));
+    let extra = game.citadel_dir.join("kae_addons2");
+    std::fs::create_dir(&extra).unwrap();
+    let out = install_mod(&c, &pack("one.vpk", b"1"), 7, 100).unwrap();
+    let name = out.files[0].addon_name.clone();
+    assert!(extra.join("pak01_dir.vpk").is_file() && !game.addons_dir.join("pak01_dir.vpk").exists());
+    // the same number in the first folder is another file
+    install_mod(&c, &pack("two.vpk", b"2"), 8, 1).unwrap();
+    let up = update_files(&c, &pack("three.vpk", b"3"), 7, &[name.clone()], 100).unwrap();
+    assert_eq!(up.files[0].addon_name, name);
+    let first = std::fs::read(game.addons_dir.join("pak01_dir.vpk")).unwrap();
+    let batch = uninstall_files(&c, 7, &[name.clone()]).unwrap();
+    assert!(!extra.join("pak01_dir.vpk").exists());
+    e.journal.rollback_batch(&batch).unwrap();
+    e.journal.rollback_batch(&up.batch).unwrap();
+    assert_eq!(std::fs::read(extra.join("pak01_dir.vpk")).unwrap(), build_vpk(&[("a.txt", b"1")]));
+    assert_eq!(std::fs::read(game.addons_dir.join("pak01_dir.vpk")).unwrap(), first);
+}
+
 #[test]
 fn bare_vpk_install_and_duplicate_is_refused() {
     let e = env();

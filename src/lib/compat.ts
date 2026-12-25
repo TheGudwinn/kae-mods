@@ -19,6 +19,27 @@ export type RepairResult = { fixed: string[]; skipped: [string, string][]; /** N
 /** Findings about a model itself: its camera or its movement sounds. */
 export const isModelFault = (kind: string) => kind.startsWith("camera_") || kind === "sound_tags_old";
 
+export type ModRepair = { name: string; state: "needs" | "fixed" | "kept"; files: string[]; kinds: string[]; models: string[] };
+
+/** The report turned around: one row for every mod, those that need the repair first. */
+export function modRepairs(report: CompatReport, nameOf: (file: string) => string): ModRepair[] {
+  const rows = new Map<string, ModRepair>();
+  const add = (state: ModRepair["state"], file: string, models: string[], kind?: string) => {
+    const name = nameOf(file);
+    const row = rows.get(`${state} ${name}`) ?? { name, state, files: [], kinds: [], models: [] };
+    rows.set(`${state} ${name}`, row);
+    const put = (list: string[], v: string) => void (list.includes(v) || list.push(v));
+    put(row.files, file);
+    if (kind) put(row.kinds, kind);
+    models.forEach((m) => put(row.models, m));
+  };
+  for (const f of report.findings) if (isModelFault(f.kind)) f.mods.forEach((m) => add("needs", m, [f.model], f.kind));
+  for (const x of report.fixed) add("fixed", x.file, x.models);
+  for (const x of report.kept) add("kept", x.file, x.models);
+  const order = { needs: 0, fixed: 1, kept: 2 };
+  return [...rows.values()].sort((a, b) => order[a.state] - order[b.state] || a.name.localeCompare(b.name));
+}
+
 /** What the check says about one mod: it still needs the repair, or it has been repaired. */
 export type CamState = { state: "needs" | "fixed" | "kept"; models: string[] };
 

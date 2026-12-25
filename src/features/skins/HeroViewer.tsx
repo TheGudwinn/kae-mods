@@ -13,13 +13,15 @@ import { createPreviewClip, type PreviewAnimation } from "./scene/clip";
 import { installLiveMaterials, type LiveMaterials } from "./scene/liveMaterials";
 import { attachOutlines, type Outlines } from "./scene/outline";
 import { createStage, VIEW_FROM } from "./scene/stage";
-import { installRecolor, NO_TINT, sameTint, textureOf, type Recolor, type Tint } from "./render/recolor";
+import { installRecolor, NO_TINT, sameTint, textureOf, tintOf, type Recolor, type Tint } from "./render/recolor";
+import AbilityColors from "./AbilityColors";
+import AbilitySounds from "./AbilitySounds";
 import ColorPanel, { type ColorPart } from "./ColorPanel";
 import { humanizeError } from "../../lib/format";
 import { BG_COLOR, DEFAULT_CFG, LIGHTS, loadCfg, saveCapture, storeCfg, type Bg, type LightPreset, type ViewerCfg } from "./viewerConfig";
 
 /** `trial`: the skin is not installed, so there is nothing to recolour. */
-type Props = { hero: string; codes: string[]; addon: string | null; trial?: boolean };
+type Props = { hero: string; codes: string[]; addon: string | null; trial?: boolean; /** Names of the mods by their file in the addons folder. */ addonTitles?: Record<string, string> };
 
 // decoded models are heavy: only the last few are kept so switching back and forth is quick
 const cache = new Map<string, ArrayBuffer>();
@@ -92,7 +94,7 @@ const RU: Record<string, string> = {
   emote: "эмоция", sleep: "сон", shopping: "магазин", landing: "приземление", impact: "удар", item: "предмет", weapon: "оружие",
   charged: "заряженный", shot: "выстрел", guided: "управляемая", arrow: "стрела", power: "мощный", missile: "ракета", channel: "канал",
   run: "бег", stop: "остановка", turn: "поворот", left: "влево", right: "вправо", mantle: "подтягивание", death: "смерть",
-  dive: "пикирование", hover: "парение", leap: "прыжок", precast: "подготовка", toss: "бросок", charge: "рывок",
+  dive: "пикирование", hover: "парение", leap: "прыжок", rope: "верёвка", zipline: "канатная дорога", precast: "подготовка", toss: "бросок", charge: "рывок",
 };
 /** "ability_charged_shot" as a readable label; Russian words where the dictionary has them. */
 const clipLabel = (n: string, ru: boolean) =>
@@ -104,7 +106,7 @@ const clipLabel = (n: string, ru: boolean) =>
 const clock2 = (s: number) => Math.floor(s / 60) + ":" + (s % 60).toFixed(2).padStart(5, "0");
 
 /** A model viewer: drag to orbit, wheel to zoom, right button to pan. */
-export default function HeroViewer({ hero, codes, addon, trial }: Props) {
+export default function HeroViewer({ hero, codes, addon, trial, addonTitles = {} }: Props) {
   const { t, i18n } = useTranslation();
   const ru = i18n.language.startsWith("ru");
   const host = useRef<HTMLDivElement>(null);
@@ -142,6 +144,7 @@ export default function HeroViewer({ hero, codes, addon, trial }: Props) {
   // the colours as they are kept on disk
   const [keptTints, setKeptTints] = useState<Record<string, Tint>>({});
   const [part, setPart] = useState("");
+  const [colorTab, setColorTab] = useState<"hero" | "abilities" | "sounds">("hero");
   const [saving, setSaving] = useState(false);
   const [colorError, setColorError] = useState("");
   const pressed = useRef({ x: 0, y: 0 });
@@ -522,7 +525,7 @@ export default function HeroViewer({ hero, codes, addon, trial }: Props) {
         call<(Tint & ColorPart)[]>("recolor_state", { addon, textures }).then(
           (list) => {
             if (stale) return;
-            const kept = Object.fromEntries((list ?? []).map((p) => [p.texture, { hue: p.hue, saturation: p.saturation, brightness: p.brightness }]));
+            const kept = Object.fromEntries((list ?? []).map((p) => [p.texture, tintOf(p)]));
             setParts((list ?? []).map((p) => ({ texture: p.texture, writable: p.writable })));
             setTints(kept);
             setKeptTints(kept);
@@ -789,7 +792,7 @@ export default function HeroViewer({ hero, codes, addon, trial }: Props) {
             <Icon name="image" size={15} />
             {t("skins.vw.studio")}
           </button>
-          {!trial && <button className="vw-pill vw-menu-btn" aria-expanded={menu === "color"} disabled={!ready2 || parts.length === 0} onClick={() => setMenu(menu === "color" ? null : "color")}>
+          {!trial && <button className="vw-pill vw-menu-btn" aria-expanded={menu === "color"} disabled={!ready2} onClick={() => setMenu(menu === "color" ? null : "color")}>
             <Icon name="palette" size={15} />
             {t("skins.color.title")}
           </button>}
@@ -826,7 +829,20 @@ export default function HeroViewer({ hero, codes, addon, trial }: Props) {
       )}
       {menu === "color" && ready2 && (
         <div ref={colorBox} className="vw-pop vw-color" role="dialog" aria-label={t("skins.color.title")}>
-          <ColorPanel parts={parts} tints={tints} part={part} onPart={setPart} onChange={setTints} dirty={changedParts.length > 0} saving={saving} error={colorError} onSave={() => void saveColors()} />
+          <div className="seg vw-color-tabs" role="radiogroup" aria-label={t("skins.color.title")}>
+            {(["hero", "abilities", "sounds"] as const).map((k) => (
+              <button key={k} type="button" role="radio" aria-checked={colorTab === k} className="seg-btn" onClick={() => setColorTab(k)}>
+                {t("skins.color." + k)}
+              </button>
+            ))}
+          </div>
+          {colorTab === "hero" ? (
+            <ColorPanel parts={parts} tints={tints} part={part} onPart={setPart} onChange={setTints} dirty={changedParts.length > 0} saving={saving} error={colorError} onSave={() => void saveColors()} />
+          ) : colorTab === "sounds" ? (
+            <AbilitySounds key={hero} hero={hero} names={abilities} titles={addonTitles} onSaved={() => setNote(t("skins.color.soundsSaved"))} />
+          ) : (
+            <AbilityColors key={hero} hero={hero} names={abilities} onSaved={() => setNote(t("skins.color.saved"))} />
+          )}
         </div>
       )}
       {menu === "studio" && (

@@ -3,10 +3,10 @@
 use super::prefs::{apply_block, GamePrefs, BLOCK_END, BLOCK_START};
 use crate::install::error::InstallError;
 use crate::install::foreign::toggle_foreign;
-use crate::install::gameinfo::{ensure_addons_path, ensure_pinned, write_atomic, PatchResult};
+use crate::install::gameinfo::{ensure_addons_path, ensure_extra_path, ensure_pinned, without_extra_path, write_atomic, PatchResult};
 use crate::install::installer::{set_enabled, Ctx};
 use crate::install::journal::{content_hash, ensure_within, Op};
-use crate::install::pak_order::is_ours;
+use crate::install::pak_order::{extra_dir, is_ours, names_in, EXTRA_SEARCH_PATH};
 use crate::library::scan::scan_addons;
 use crate::steam::locate::GameInstall;
 use serde::Serialize;
@@ -66,6 +66,9 @@ fn gameinfo_finding(game: &GameInstall) -> Option<Finding> {
     let Some(text) = std::fs::read(&game.gameinfo).ok().and_then(|b| String::from_utf8(b).ok()) else {
         return Some(finding("gameinfo_unreadable", "error", vec![], None));
     };
+    if extra_dir(&game.addons_dir).is_dir() && matches!(ensure_extra_path(&text, EXTRA_SEARCH_PATH), PatchResult::Patched(_)) {
+        return Some(finding("gameinfo_unpatched", "error", vec![], Some("patch_gameinfo")));
+    }
     match ensure_addons_path(&text) {
         // the addons path is there; a folder listed before `Game citadel` must not become the game's own folder
         PatchResult::AlreadyPresent => matches!(ensure_pinned(&text), PatchResult::Patched(_)).then(|| finding("gameinfo_unpinned", "error", vec![], Some("patch_gameinfo"))),
@@ -78,8 +81,7 @@ fn gameinfo_finding(game: &GameInstall) -> Option<Finding> {
 /// A game patch can put back the original `gameinfo.gi`. Reads names only, never the mods, and changes nothing.
 /// Without a switched-on mod there is nothing to lose, so nothing is reported.
 pub fn mods_blocked(game: &GameInstall) -> Option<Finding> {
-    let any_on = std::fs::read_dir(&game.addons_dir).ok()?.flatten().any(|e| {
-        let name = e.file_name().to_string_lossy().into_owned();
+    let any_on = names_in(&game.addons_dir).ok()?.into_iter().any(|name| {
         name.ends_with("_dir.vpk") && (is_ours(&name) || crate::library::foreign_id::is_loaded_name(&name))
     });
     if any_on {
@@ -161,23 +163,52 @@ pub fn fix_gameinfo(ctx: &Ctx) -> Result<String, InstallError> {
     let batch = format!("fix-gameinfo-{}", stamp());
     let bytes = std::fs::read(&ctx.game.gameinfo)?;
     let text = String::from_utf8(bytes.clone()).map_err(|_| InstallError::GameinfoUnrecognized)?;
-    match ensure_addons_path(&text) {
-        PatchResult::AlreadyPresent => match ensure_pinned(&text) {
-            PatchResult::Patched(new) => {
-                replace_journaled(ctx, &batch, &ctx.game.gameinfo, &bytes, new.as_bytes())?;
-                Ok(batch)
-            }
-            _ => Ok(String::new()),
-        },
+    let step = |t: String, r: PatchResult| match r {
+        PatchResult::Patched(new) => Ok(new),
+        PatchResult::AlreadyPresent => Ok(t),
         PatchResult::Unrecognized => Err(InstallError::GameinfoUnrecognized),
-        PatchResult::Patched(new) => {
-            if ensure_addons_path(&new) != PatchResult::AlreadyPresent {
-                return Err(InstallError::GameinfoUnrecognized);
-            }
-            replace_journaled(ctx, &batch, &ctx.game.gameinfo, &bytes, new.as_bytes())?;
-            Ok(batch)
-        }
+    };
+    let mut new = step(text.clone(), ensure_addons_path(&text))?;
+    if extra_dir(&ctx.game.addons_dir).is_dir() {
+        let r = ensure_extra_path(&new, EXTRA_SEARCH_PATH);
+        new = step(new, r)?;
     }
+    if let PatchResult::Patched(t) = ensure_pinned(&new) {
+        new = t;
+    }
+    if new == text {
+        return Ok(String::new());
+    }
+    if ensure_addons_path(&new) != PatchResult::AlreadyPresent {
+        return Err(InstallError::GameinfoUnrecognized);
+    }
+    replace_journaled(ctx, &batch, &ctx.game.gameinfo, &bytes, new.as_bytes())?;
+    Ok(batch)
+}
+
+/// Makes the second mods folder and lists it in `gameinfo.gi`, or takes both away again. It can go only while empty.
+pub fn set_second_folder(ctx: &Ctx, on: bool) -> Result<(), InstallError> {
+    let dir = extra_dir(&ctx.game.addons_dir);
+    if on {
+        let made = !dir.is_dir();
+        std::fs::create_dir_all(&dir)?;
+        return fix_gameinfo(ctx).map(|_| ()).inspect_err(|_| {
+            if made {
+                let _ = std::fs::remove_dir(&dir);
+            }
+        });
+    }
+    if !dir.is_dir() {
+        return Ok(());
+    }
+    std::fs::remove_dir(&dir)?; // fails, and changes nothing, while there is a file in it
+    let bytes = std::fs::read(&ctx.game.gameinfo)?;
+    let text = String::from_utf8(bytes.clone()).map_err(|_| InstallError::GameinfoUnrecognized)?;
+    let new = without_extra_path(&text, EXTRA_SEARCH_PATH);
+    if new != text {
+        replace_journaled(ctx, &format!("fix-gameinfo-{}", stamp()), &ctx.game.gameinfo, &bytes, new.as_bytes())?;
+    }
+    Ok(())
 }
 
 /// Comment out camera / field-of-view lines in `autoexec.cfg`.
@@ -360,6 +391,58 @@ mod tests {
         std::fs::write(autoexec_path(&game), "a 1\r\nb 2\r\n").unwrap();
         write_autoexec(&ctx, "a 1\nb 3\n").unwrap();
         assert_eq!(std::fs::read_to_string(autoexec_path(&game)).unwrap(), "a 1\r\nb 3\r\n");
+    }
+
+    #[test]
+    fn the_second_folder_gives_room_and_can_be_left() {
+        use crate::install::installer::{leave_second_folder, seat, toggle_mod};
+        use crate::install::pak_order::{addon_name, disabled_name, max_slots, parked_name, slot_of};
+        let tmp = tempfile::tempdir().unwrap();
+        let game = fake_game(tmp.path());
+        let journal = Journal::open(tmp.path().join("j.jsonl"));
+        let (staging, backups) = (tmp.path().join("s"), tmp.path().join("b"));
+        let ctx = Ctx { game: &game, staging: &staging, backups: &backups, journal: &journal, limits: Limits::default() };
+        let addons = &game.addons_dir;
+        for s in 1..=99 {
+            std::fs::write(addons.join(addon_name(0, s)), b"x").unwrap();
+        }
+        let parked = parked_name(7, "pak05_dir.vpk");
+        std::fs::write(addons.join(disabled_name(&parked)), b"seven").unwrap();
+        let own = vec![(7, vec![parked])];
+        assert!(matches!(seat(&ctx, "room-0-1", &own, &[7]), Err(InstallError::TooManySlots(99))));
+
+        fix_gameinfo(&ctx).unwrap();
+        let before = std::fs::read_to_string(&game.gameinfo).unwrap();
+        set_second_folder(&ctx, true).unwrap();
+        assert!(gameinfo_finding(&game).is_none() && max_slots(addons) == 198);
+        // a game patch takes both lines out: one fix puts both back
+        std::fs::write(&game.gameinfo, before.lines().filter(|l| !l.contains("addons")).map(|l| format!("{l}\n")).collect::<String>()).unwrap();
+        assert_eq!(gameinfo_finding(&game).unwrap().fix, Some("patch_gameinfo"));
+        fix_gameinfo(&ctx).unwrap();
+        assert!(gameinfo_finding(&game).is_none());
+
+        let moves = seat(&ctx, "room-0-2", &own, &[7]).unwrap();
+        let name = moves[0].1.clone();
+        assert_eq!(slot_of(&name), Some(100));
+        let own = vec![(7, vec![name.clone()])];
+        let batch = toggle_mod(&ctx, 7, &own[0].1, true).unwrap();
+        assert_eq!(std::fs::read(game.citadel_dir.join("kae_addons2/pak01_dir.vpk")).unwrap(), b"seven");
+        let seen = scan_addons(addons).unwrap();
+        assert_eq!((seen.len(), seen[99].file_name.as_str()), (100, name.as_str()));
+        journal.rollback_batch(&batch).unwrap();
+        toggle_mod(&ctx, 7, &own[0].1, true).unwrap();
+
+        assert!(set_second_folder(&ctx, false).is_err(), "not while a mod is in it");
+        assert!(matches!(leave_second_folder(&ctx, "room-0-3", &own), Err(InstallError::TooManySlots(99))));
+        std::fs::remove_file(addons.join("pak40_dir.vpk")).unwrap();
+        let back = leave_second_folder(&ctx, "room-0-4", &own).unwrap();
+        assert_eq!(back, [(name, "pak40_dir.vpk".to_string())]);
+        set_second_folder(&ctx, false).unwrap();
+        assert!(!game.citadel_dir.join("kae_addons2").exists() && max_slots(addons) == 99);
+        assert!(!std::fs::read_to_string(&game.gameinfo).unwrap().contains("kae_addons2"));
+        // undoing the move brings the folder back, and the check asks for its line again
+        journal.rollback_batch("room-0-4").unwrap();
+        assert_eq!(gameinfo_finding(&game).unwrap().fix, Some("patch_gameinfo"));
     }
 
     fn fake_game(dir: &Path) -> GameInstall {

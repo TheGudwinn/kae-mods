@@ -1,14 +1,16 @@
 //! The colour editor of the heroes page (see `game::recolor`).
 use super::library::{dirs, game, installed_mods};
 use super::AppState;
+use crate::game::effects::{self, Files};
 use crate::game::recolor::{self, Built, Owners, Recolor, Tint};
+use crate::game::sounds::{self, Pick};
 use crate::install::extract::Limits;
 use crate::install::gameinfo::{ensure_compat_path, write_atomic, PatchResult};
 use crate::install::installer::{room_batch, Ctx};
 use crate::install::journal::Journal;
 use crate::library::scan::{scan_addons, ExistingAddon};
 use serde::{Deserialize, Serialize};
-use source2_model::vpk_extract::VpkArchive;
+use kae_source2::vpk_extract::VpkArchive;
 use tauri::State;
 
 fn err<E: std::fmt::Display>(e: E) -> String {
@@ -21,7 +23,15 @@ fn recipes_path(state: &AppState) -> std::path::PathBuf {
 
 /// A file that cannot be read is an error, not an empty list: saving over it would lose every recipe.
 fn load(state: &AppState) -> Result<Vec<Recolor>, String> {
-    match std::fs::read(recipes_path(state)) {
+    read_list(&recipes_path(state))
+}
+
+fn picks_path(state: &AppState) -> std::path::PathBuf {
+    state.app_dir.join("ability-sounds.json")
+}
+
+fn read_list<T: serde::de::DeserializeOwned>(path: &std::path::Path) -> Result<Vec<T>, String> {
+    match std::fs::read(path) {
         Ok(b) => serde_json::from_slice(&b).map_err(err),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
         Err(e) => Err(err(e)),
@@ -58,15 +68,15 @@ pub async fn recolor_state(state: State<'_, AppState>, addon: Option<String>, te
         let all = scan_addons(&g.addons_dir).map_err(err)?;
         let addon = addon_named(&all, addon.as_deref())?;
         let base = std::sync::Arc::new(VpkArchive::open(&g.citadel_dir.join("pak01_dir.vpk")).map_err(err)?);
-        let own = addon.map(|a| VpkArchive::open(&a.path).map(|v| v.with_fallbacks(vec![base.clone()]))).transpose().map_err(err)?;
+        let own = addon.map(|a| VpkArchive::open(&a.path).map(|v| v.then_look_in(vec![base.clone()]))).transpose().map_err(err)?;
         let archive = own.as_ref().unwrap_or(&*base);
         Ok(textures
             .into_iter()
             .map(|texture| {
                 let now = recolor::source_in(addon, &owners, &texture);
                 let kept = recipes.iter().rev().find(|r| r.texture == texture && recolor::same_source(&r.from, &now));
-                let writable = archive.extract_entry(&texture).is_ok_and(|b| source2_model::vtex_write::writable(b));
-                Part { tint: kept.map_or(Tint { hue: 0.0, saturation: 1.0, brightness: 1.0 }, |r| r.tint), texture, writable }
+                let writable = archive.read_file(&texture).is_ok_and(|b| kae_source2::vtex_write::writable(b));
+                Part { tint: kept.map_or(recolor::AS_IS, |r| r.tint), texture, writable }
             })
             .collect())
     })
@@ -92,8 +102,7 @@ pub async fn recolor_save(state: State<'_, AppState>, addon: Option<String>, par
     }
     let g = game(&state)?;
     let owners = owners(&state).await?;
-    let old = load(&state)?;
-    let mut recipes = old.clone();
+    let mut recipes = load(&state)?;
     {
         let all = scan_addons(&g.addons_dir).map_err(err)?;
         let addon = addon_named(&all, addon.as_deref())?;
@@ -108,33 +117,208 @@ pub async fn recolor_save(state: State<'_, AppState>, addon: Option<String>, par
             }
         }
     }
-    let path = recipes_path(&state);
-    write_atomic(&path, &serde_json::to_vec_pretty(&recipes).map_err(err)?).map_err(err)?;
-    let done = sync(&state, recipes, owners).await;
+    keep(&state, recipes, owners).await
+}
+
+/// Writes the recipes down and brings the package in line with them.
+async fn keep(state: &AppState, recipes: Vec<Recolor>, owners: Owners) -> Result<Synced, String> {
+    keep_list(state, &recipes_path(state), recipes, owners).await
+}
+
+async fn keep_list<T: Serialize + serde::de::DeserializeOwned>(state: &AppState, path: &std::path::Path, list: Vec<T>, owners: Owners) -> Result<Synced, String> {
+    let old: Vec<T> = read_list(path)?;
+    write_atomic(path, &serde_json::to_vec_pretty(&list).map_err(err)?).map_err(err)?;
+    let done = sync(state, owners).await;
     if done.is_err() {
         // what is kept must match what the game shows
-        let _ = write_atomic(&path, &serde_json::to_vec_pretty(&old).map_err(err)?);
+        let _ = write_atomic(path, &serde_json::to_vec_pretty(&old).map_err(err)?);
     }
     done
+}
+
+#[derive(Debug, Serialize)]
+pub struct AbilityColors {
+    pub class: String,
+    /// The few colours the ability is made of, before any change; none = it has nothing to recolour.
+    pub colors: Vec<[u8; 3]>,
+    #[serde(flatten)]
+    pub tint: Tint,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct AbilityTint {
+    pub class: String,
+    #[serde(flatten)]
+    pub tint: Tint,
+}
+
+fn hero_code(hero: &str) -> Result<String, String> {
+    let code = hero.to_ascii_lowercase();
+    if code.is_empty() || !code.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') { Err("bad_hero".into()) } else { Ok(code) }
+}
+
+/// The abilities of a hero with the colours of their effects, as the game shows them with the mods that are on.
+#[tauri::command]
+pub async fn ability_colors(state: State<'_, AppState>, hero: String) -> Result<Vec<AbilityColors>, String> {
+    let code = hero_code(&hero)?;
+    let g = game(&state)?;
+    let (recipes, owners) = (load(&state)?, owners(&state).await?);
+    tokio::task::spawn_blocking(move || {
+        let all = scan_addons(&g.addons_dir).map_err(err)?;
+        let base = VpkArchive::open(&g.citadel_dir.join("pak01_dir.vpk")).map_err(err)?;
+        let files = Files::new(&base, &all);
+        Ok(effects::abilities(&files, &code)?
+            .into_iter()
+            .map(|a| {
+                let seen: Vec<_> = a.files.iter().flat_map(|f| files.colours(f)).collect();
+                let kept = a.files.iter().find_map(|f| {
+                    let now = recolor::source_in(recolor::winner(&all, f), &owners, f);
+                    recipes.iter().rev().find(|r| r.texture == *f && recolor::same_source(&r.from, &now))
+                });
+                AbilityColors { class: a.class, colors: effects::main_colours(&seen), tint: kept.map_or(recolor::AS_IS, |r| r.tint) }
+            })
+            .collect())
+    })
+    .await
+    .map_err(err)?
+}
+
+/// Keeps the colours of these abilities. Like with textures, a change belongs to the mod (or the game) whose effect
+/// was changed: with another mod in front its own colours show.
+#[tauri::command]
+pub async fn ability_colors_save(state: State<'_, AppState>, hero: String, abilities: Vec<AbilityTint>) -> Result<Synced, String> {
+    let code = hero_code(&hero)?;
+    let _guard = state.busy.lock().await;
+    if super::game::game_running().await {
+        return Err("game_running".into());
+    }
+    let g = game(&state)?;
+    let owners = owners(&state).await?;
+    let mut recipes = load(&state)?;
+    let (recipes, owners) = tokio::task::spawn_blocking(move || -> Result<_, String> {
+        let all = scan_addons(&g.addons_dir).map_err(err)?;
+        let base = VpkArchive::open(&g.citadel_dir.join("pak01_dir.vpk")).map_err(err)?;
+        let files = Files::new(&base, &all);
+        for a in effects::abilities(&files, &code)? {
+            let Some(want) = abilities.iter().find(|w| w.class == a.class) else { continue };
+            for f in a.files {
+                let from = recolor::source_in(recolor::winner(&all, &f), &owners, &f);
+                recipes.retain(|r| r.texture != f || !recolor::same_source(&r.from, &from));
+                if let Some(tint) = want.tint.clean().filter(|_| !files.colours(&f).is_empty()) {
+                    recipes.push(Recolor { texture: f, from, tint });
+                }
+            }
+        }
+        Ok((recipes, owners))
+    })
+    .await
+    .map_err(err)??;
+    keep(&state, recipes, owners).await
+}
+
+#[derive(Debug, Serialize)]
+pub struct AbilitySounds {
+    pub class: String,
+    /// How many sounds only this ability plays; none = nothing to choose.
+    pub count: usize,
+    /// The addon files that are on and bring some of them, the one that wins first.
+    pub addons: Vec<String>,
+    /// `silence`, `game`, one of `addons`, or nothing while the order of the mods decides.
+    pub pick: Option<String>,
+}
+
+/// The abilities of a hero with the mods whose sounds can be heard on them.
+#[tauri::command]
+pub async fn ability_sounds(state: State<'_, AppState>, hero: String) -> Result<Vec<AbilitySounds>, String> {
+    let code = hero_code(&hero)?;
+    let g = game(&state)?;
+    let (picks, owners) = (read_list::<Pick>(&picks_path(&state))?, owners(&state).await?);
+    tokio::task::spawn_blocking(move || {
+        let all = scan_addons(&g.addons_dir).map_err(err)?;
+        let base = VpkArchive::open(&g.citadel_dir.join("pak01_dir.vpk")).map_err(err)?;
+        Ok(sounds::abilities(&Files::new(&base, &all), &code)?
+            .into_iter()
+            .map(|a| AbilitySounds { addons: sounds::bringing(&a.files, &all), pick: sounds::chosen(&a.files, &picks, &all, &owners), count: a.files.len(), class: a.class })
+            .collect())
+    })
+    .await
+    .map_err(err)?
+}
+
+/// Keeps whose sounds an ability has. `picks`: ability -> as in `AbilitySounds::pick`.
+#[tauri::command]
+pub async fn ability_sounds_save(state: State<'_, AppState>, hero: String, picks: std::collections::BTreeMap<String, Option<String>>) -> Result<Synced, String> {
+    let code = hero_code(&hero)?;
+    let _guard = state.busy.lock().await;
+    if super::game::game_running().await {
+        return Err("game_running".into());
+    }
+    let g = game(&state)?;
+    let owners = owners(&state).await?;
+    let mut kept: Vec<Pick> = read_list(&picks_path(&state))?;
+    let (kept, owners) = tokio::task::spawn_blocking(move || -> Result<_, String> {
+        let all = scan_addons(&g.addons_dir).map_err(err)?;
+        let base = VpkArchive::open(&g.citadel_dir.join("pak01_dir.vpk")).map_err(err)?;
+        let game_has: std::collections::HashSet<String> = base.file_names().into_iter().filter(|p| p.ends_with(".vsnd_c")).collect();
+        for a in sounds::abilities(&Files::new(&base, &all), &code)? {
+            let Some(want) = picks.get(&a.class) else { continue };
+            kept.retain(|p| p.ability != a.class && !a.files.contains(&p.sound));
+            kept.extend(sounds::pick(&a, want.as_deref(), &all, &owners, |s| game_has.contains(s))?);
+        }
+        Ok((kept, owners))
+    })
+    .await
+    .map_err(err)??;
+    keep_list(&state, &picks_path(&state), kept, owners).await
+}
+
+/// One recording of the ability (MP3) as `from` has it, to listen to before choosing.
+#[tauri::command]
+pub async fn ability_sound_sample(state: State<'_, AppState>, hero: String, class: String, from: Option<String>) -> Result<tauri::ipc::Response, String> {
+    let code = hero_code(&hero)?;
+    let g = game(&state)?;
+    tokio::task::spawn_blocking(move || {
+        let all = scan_addons(&g.addons_dir).map_err(err)?;
+        let base = VpkArchive::open(&g.citadel_dir.join("pak01_dir.vpk")).map_err(err)?;
+        let files = Files::new(&base, &all);
+        let a = sounds::abilities(&files, &code)?.into_iter().find(|a| a.class == class).ok_or("no_sound")?;
+        let addon = match from.as_deref() {
+            None | Some("game") => None,
+            Some(n) => addon_named(&all, Some(n))?,
+        };
+        let own = addon.map(|a| VpkArchive::open(&a.path)).transpose().map_err(err)?;
+        let read = |f: &String| match (&own, from.is_some()) {
+            (Some(v), _) => v.read_file(f).ok(),
+            (None, true) => base.read_file(f).or_else(|e| a.stands_for.get(f).map_or(Err(e), |g| base.read_file(g))).ok(),
+            (None, false) => files.read(f),
+        };
+        // the sound of casting tells an ability best; loops and steps are the fallback
+        let mut order: Vec<&String> = a.files.iter().collect();
+        order.sort_by_key(|f| !f.contains("cast"));
+        let found = order.into_iter().find_map(|f| read(f).and_then(|b| sounds::recording(&b).map(<[u8]>::to_vec)));
+        found.map(tauri::ipc::Response::new).ok_or_else(|| "no_sound".to_string())
+    })
+    .await
+    .map_err(err)?
 }
 
 /// Follows the mods: called after they change and at start. Writes only when something is different.
 #[tauri::command]
 pub async fn sync_recolors(state: State<'_, AppState>) -> Result<Synced, String> {
     let _guard = state.busy.lock().await;
-    let recipes = load(&state)?;
     let g = game(&state)?;
-    if recipes.is_empty() && !recolor::package(&g.citadel_dir).exists() {
+    if load(&state)?.is_empty() && read_list::<Pick>(&picks_path(&state))?.is_empty() && !recolor::package(&g.citadel_dir).exists() {
         return Ok(Synced::default());
     }
     let owners = owners(&state).await?;
-    sync(&state, recipes, owners).await
+    sync(&state, owners).await
 }
 
-async fn sync(state: &AppState, recipes: Vec<Recolor>, owners: Owners) -> Result<Synced, String> {
+async fn sync(state: &AppState, owners: Owners) -> Result<Synced, String> {
     if crate::game::vanilla::active(&state.app_dir) {
         return Ok(Synced::default()); // the mods are out on purpose; the next check after they return does it
     }
+    let (recipes, picks) = (load(state)?, read_list::<Pick>(&picks_path(state))?);
     let running = super::game::game_running().await;
     let g = game(state)?;
     let d = dirs(state);
@@ -143,7 +327,9 @@ async fn sync(state: &AppState, recipes: Vec<Recolor>, owners: Owners) -> Result
         let game_pak = g.citadel_dir.join("pak01_dir.vpk");
         let package = recolor::package(&g.citadel_dir);
         let built: Built = std::fs::read(&built_path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-        let jobs = recolor::jobs(&recipes, &scan_addons(&g.addons_dir).map_err(err)?, &owners, &game_pak);
+        let all = scan_addons(&g.addons_dir).map_err(err)?;
+        let mut jobs = recolor::jobs(&recipes, &all, &owners, &game_pak);
+        jobs.extend(sounds::jobs(&picks, &all, &owners, &game_pak));
         let gi_old = std::fs::read(&g.gameinfo).map_err(err)?;
         let gi_new = if jobs.is_empty() {
             None

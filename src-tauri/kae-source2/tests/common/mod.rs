@@ -1,6 +1,6 @@
 //! Builds small game files byte by byte, so that the tests need no game.
 #![allow(dead_code)]
-use source2_model::kv3::KvValue::{self, *};
+use kae_source2::kv3::Kv::{self, *};
 use std::path::{Path, PathBuf};
 
 const TRAILER: u32 = 0xffee_dd00;
@@ -27,35 +27,35 @@ impl Writer {
         self.count += 1;
     }
 
-    fn value(&mut self, v: &KvValue) {
+    fn value(&mut self, v: &Kv) {
         let kind = match v {
-            Null => 1,
+            Nothing => 1,
             Bool(b) => 14 - *b as u8,
             Int(_) => 3,
             UInt(_) => 4,
-            Float(_) => 5,
-            String(_) => 6,
-            Binary(_) => 7,
-            Array(_) => 8,
-            Object(_) => 9,
+            Real(_) => 5,
+            Text(_) => 6,
+            Bytes(_) => 7,
+            List(_) => 8,
+            Map(_) => 9,
         };
         self.types.push(kind);
         self.body(v);
     }
 
-    fn body(&mut self, v: &KvValue) {
+    fn body(&mut self, v: &Kv) {
         match v {
-            Null | Bool(_) => {}
+            Nothing | Bool(_) => {}
             Int(v) => self.by8.extend(v.to_le_bytes()),
             UInt(v) => self.by8.extend(v.to_le_bytes()),
-            Float(v) => self.by8.extend(v.to_le_bytes()),
-            String(s) => self.string(s),
-            Binary(b) => self.blobs.push(b.clone()),
-            Array(a) => {
+            Real(v) => self.by8.extend(v.to_le_bytes()),
+            Text(s) => self.string(s),
+            Bytes(b) => self.blobs.push(b.clone()),
+            List(a) => {
                 self.by4.extend((a.len() as u32).to_le_bytes());
                 a.iter().for_each(|v| self.value(v));
             }
-            Object(o) => {
+            Map(o) => {
                 self.by4.extend((o.len() as u32).to_le_bytes());
                 for (k, v) in o {
                     // the type goes before the name, what the value holds after it
@@ -108,23 +108,23 @@ pub fn kv3_v4(by1: &[u8], by2: &[u8], by4: &[u8], by8: &[u8], strings: &[u8], ty
     out
 }
 
-pub fn kv3(v: &KvValue) -> Vec<u8> {
+pub fn kv3(v: &Kv) -> Vec<u8> {
     let mut w = Writer::default();
     w.value(v);
     let by4 = [&w.count.to_le_bytes()[..], &w.by4].concat();
     kv3_v4(&w.by1, &[], &by4, &w.by8, &w.strings, &w.types, &w.blobs)
 }
 
-pub fn object<const N: usize>(fields: [(&str, KvValue); N]) -> KvValue {
-    Object(fields.into_iter().map(|(k, v)| (k.into(), v)).collect())
+pub fn object<const N: usize>(fields: [(&str, Kv); N]) -> Kv {
+    Map(fields.into_iter().map(|(k, v)| (k.into(), v)).collect())
 }
 
-pub fn text(s: &str) -> KvValue {
-    String(s.into())
+pub fn text(s: &str) -> Kv {
+    Text(s.into())
 }
 
-pub fn floats(v: &[f32]) -> KvValue {
-    Array(v.iter().map(|v| Float(*v as f64)).collect())
+pub fn floats(v: &[f32]) -> Kv {
+    List(v.iter().map(|v| Real(*v as f64)).collect())
 }
 
 pub fn resource(blocks: &[(&str, Vec<u8>)]) -> Vec<u8> {

@@ -236,7 +236,7 @@ pub fn plan(data: &DmmData, manifest: &HashMap<String, Files>, existing: &HashSe
         let before = used.clone();
         for (now, name) in &mut p.files {
             let old = slot_of(now).filter(|s| *s > 0 && !used.contains(s));
-            let Some(slot) = old.or_else(|| first_free_slot(&used)) else {
+            let Some(slot) = old.or_else(|| first_free_slot(&used, crate::install::pak_order::MAX_SLOTS)) else {
                 p.fate = Fate::NoSlot;
                 break;
             };

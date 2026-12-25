@@ -44,7 +44,7 @@ export function contentForFiles(all: AddonContent[], names: string[]): Content |
 
 /** `569650_pak06_dir.vpk` -> `569650 pak06`: the file name with the boilerplate removed. */
 export function prettyFileName(name: string): string {
-  return name.replace(/\.disabled$/i, "").replace(/_dir\.vpk$/i, "").replace(/\.vpk$/i, "").replace(/_/g, " ");
+  return name.replace(/^\.\.\/kae_addons2\//, "2: ").replace(/\.disabled$/i, "").replace(/_dir\.vpk$/i, "").replace(/\.vpk$/i, "").replace(/_/g, " ");
 }
 
 /** Short guess of what the content is, from its biggest groups: kind keys, most files first. */

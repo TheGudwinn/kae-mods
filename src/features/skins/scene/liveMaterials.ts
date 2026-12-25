@@ -3,7 +3,6 @@ import { addMaterialShaderHook, type Shader } from "./shaderHooks";
 
 /** Parameters of the game's material as the model file carries them, with the game's own names. */
 type SourceEffect = {
-  shader?: unknown;
   material?: unknown;
   floats?: unknown;
   vectors?: unknown;
@@ -12,14 +11,12 @@ type SourceEffect = {
   maskTexture?: unknown;
 };
 
-export type Family = "flame" | "sparkle" | "slime" | "spectral" | "smoke" | "surface";
 type Pair = [number, number];
 type Triple = [number, number, number];
 type UvMotion = { scroll: Pair; scale: Pair; offset: Pair; /** Radians. */ turn: number };
 type Wave = { /** Strength along X, Y and Z, each for the waves running along x, y and z. */ amplitudes: [Triple, Triple, Triple]; frequencies: Triple; speed: number };
 
 export type LiveParams = {
-  family: Family;
   color: UvMotion;
   emissive: UvMotion;
   jitter: { a: Wave; b: Wave; timeStep: number; step: number } | null;
@@ -30,7 +27,8 @@ export type LiveParams = {
   glow: number;
   glowAlbedo: number;
   rim: number;
-  sparkleSpeed: number;
+  /** Blinks a second; 0: does not blink. */
+  twinkle: number;
   mask: { texture: number; use: "jitter" | "opacity" } | null;
 };
 
@@ -73,18 +71,6 @@ function reader(effect: SourceEffect) {
   };
 }
 
-/** The effect a material was made for, judged by names: the game keeps it in shaders we do not run. */
-export function familyOf(material: string, shader: string): Family {
-  const name = `${material} ${shader}`.toLowerCase();
-  const [file, kind] = [material.toLowerCase(), shader.toLowerCase()];
-  if (/inferno|infernus/.test(file) && /flame|fire_hair|hair_flame/.test(file)) return "flame";
-  if (file.includes("lash") && file.includes("sparkle")) return "sparkle";
-  if (file.includes("viscous") && /slime|glass|swatch/.test(file)) return "slime";
-  if (/spectral|ghost/.test(kind) || /haze.*spectral/.test(name)) return "spectral";
-  if (kind.includes("smoke") || /haze.*(head_smoke|ui_smoke)/.test(name)) return "smoke";
-  return "surface";
-}
-
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const any = (v: number[]) => v.some((x) => x !== 0);
 const moves = (m: UvMotion) => any(m.scroll) || any(m.offset) || m.turn !== 0 || m.scale[0] !== 1 || m.scale[1] !== 1;
@@ -92,10 +78,9 @@ const moves = (m: UvMotion) => any(m.scroll) || any(m.offset) || m.turn !== 0 ||
 /** Reads the parameters. Null: nothing here is alive. Throws when they are damaged. */
 export function readLiveParams(effect: SourceEffect, hasEmissiveMap: boolean): LiveParams | null {
   if (!effect || typeof effect !== "object") throw new Error("the parameters are not an object");
-  const { shader = "", material = "", maskTexture } = effect;
-  if (typeof shader !== "string" || typeof material !== "string") throw new Error("the names are not text");
+  const { material = "", maskTexture } = effect;
+  if (typeof material !== "string") throw new Error("the name is not text");
   const p = reader(effect);
-  const family = familyOf(material, shader);
 
   const radians = (degrees = 0) => THREE.MathUtils.degToRad(degrees);
   const color: UvMotion = {
@@ -125,14 +110,15 @@ export function readLiveParams(effect: SourceEffect, hasEmissiveMap: boolean): L
   const [timeStep, step] = [p.number("g_flJitterQuantizeTime") ?? 0, p.number("g_flJitterQuantizeDisplacement") ?? 0];
   const jitter = [...a.amplitudes, ...b.amplitudes].some(any) ? { a, b, timeStep, step } : null;
 
-  const additive = family === "sparkle" || p.flag("F_ADDITIVE_BLEND", "F_ADDITIVE");
+  const additive = p.flag("F_ADDITIVE_BLEND", "F_ADDITIVE");
   const opacity = clamp01(p.number("g_flOpacityScale", "g_flAlphaScale") ?? 1);
   const selfIllum = p.flag("F_SELF_ILLUM");
   const tint = p.triple("g_vSelfIllumTint") ?? [1, 1, 1];
   const glow = Math.max(0, p.number("g_flSelfIllumScale") ?? 1);
   const glowAlbedo = clamp01(p.number("g_flSelfIllumAlbedoFactor") ?? 1);
-  const rim = Math.max(0, p.number("g_flFresnelExponent") ?? (family === "slime" || family === "spectral" ? 3 : 0));
-  const sparkleSpeed = p.number("g_flAnimationRate", "g_flSparkleSpeed") ?? 1;
+  const rim = Math.max(0, p.number("g_flFresnelExponent") ?? 0);
+  // the game blinks these in a shader we do not run; the name of the file is the only sign
+  const twinkle = additive && /sparkle/i.test(material) ? 0.8 : 0;
 
   if (maskTexture !== undefined && !(Number.isInteger(maskTexture) && (maskTexture as number) >= 0)) throw new Error("maskTexture is not a number of a texture");
   // the file names one mask: the first of the known parameters, and the jitter one comes before the others
@@ -140,9 +126,9 @@ export function readLiveParams(effect: SourceEffect, hasEmissiveMap: boolean): L
   const mask = maskTexture === undefined || (use === "jitter" && !jitter) ? null : ({ texture: maskTexture as number, use } as const);
 
   const glowsWithoutMap = selfIllum && !hasEmissiveMap && glow > 0 && any(tint);
-  const alive = family !== "surface" || moves(color) || any(emissive.scroll) || jitter || opacity !== 1 || additive || glowsWithoutMap;
+  const alive = twinkle > 0 || moves(color) || any(emissive.scroll) || jitter || opacity !== 1 || additive || glowsWithoutMap;
   if (!alive) return null;
-  return { family, color, emissive, jitter, opacity, additive, selfIllum, tint, glow, glowAlbedo, rim, sparkleSpeed, mask };
+  return { color, emissive, jitter, opacity, additive, selfIllum, tint, glow, glowAlbedo, rim, twinkle, mask };
 }
 
 /** Scale, then turn around the middle, then the shift and what has scrolled by `seconds`. */
@@ -231,7 +217,7 @@ function lookOf(p: LiveParams, u: { color: THREE.IUniform; emissive: THREE.IUnif
     mask: !!mask,
     glow: p.selfIllum && !hasEmissiveMap && p.glow > 0,
     rim: p.rim > 0,
-    sparkle: p.family === "sparkle",
+    twinkle: p.twinkle > 0,
   };
   const on = (Object.keys(parts) as (keyof typeof parts)[]).filter((k) => parts[k]);
   const when = (part: keyof typeof parts, text: string) => (parts[part] ? text : "");
@@ -247,13 +233,13 @@ function lookOf(p: LiveParams, u: { color: THREE.IUniform; emissive: THREE.IUnif
         uKaeGlowAlbedo: { value: p.glowAlbedo },
         uKaeRim: { value: p.rim },
       });
-      const varyings = `${when("mask", "varying vec2 vKaeUv;")}\n${when("sparkle", "varying vec2 vKaeCell;")}`;
+      const varyings = `${when("mask", "varying vec2 vKaeUv;")}\n${when("twinkle", "varying vec2 vKaeCell;")}`;
       inVertex(
         shader,
         `uniform mat3 uKaeUv;\nuniform mat3 uKaeEmissiveUv;\n${varyings}`,
         "uv_vertex",
         `${when("mask", "vKaeUv = (uKaeUv * vec3(uv, 1.0)).xy;")}
-${when("sparkle", "vKaeCell = uv * 13.0;")}
+${when("twinkle", "vKaeCell = uv * 16.0;")}
 ${when("uv", "#ifdef USE_MAP\n  vMapUv = (uKaeUv * vec3(vMapUv, 1.0)).xy;\n#endif")}
 ${when("emissiveUv", "#ifdef USE_EMISSIVEMAP\n  vEmissiveMapUv = (uKaeEmissiveUv * vec3(vEmissiveMapUv, 1.0)).xy;\n#endif")}`,
       );
@@ -273,10 +259,12 @@ void main() {`,
           "#include <alphatest_fragment>",
           `${when("mask", "diffuseColor.a *= texture2D(uKaeMask, vKaeUv).r;")}
 ${when(
-  "sparkle",
+  "twinkle",
   `{
-    float moment = fract(uKaeTime + dot(floor(vKaeCell), vec2(0.137, 0.317)));
-    diffuseColor.a *= smoothstep(0.0, 0.15, moment) * (1.0 - smoothstep(0.4, 0.8, moment));
+    // every square of the texture blinks at its own time
+    float own = fract(sin(dot(floor(vKaeCell), vec2(12.9898, 78.233))) * 43758.5453);
+    float wave = 0.5 + 0.5 * sin(6.2831853 * (uKaeTime + own));
+    diffuseColor.a *= wave * wave;
   }`,
 )}
 #include <alphatest_fragment>`,
@@ -305,7 +293,7 @@ function install(material: THREE.MeshStandardMaterial, p: LiveParams, mask: THRE
   const undo: (() => void)[] = [];
 
   if (p.additive) material.blending = THREE.AdditiveBlending;
-  if (p.additive || p.family === "smoke" || p.family === "spectral" || p.family === "slime") {
+  if (p.additive) {
     material.transparent = true;
     material.depthWrite = false;
   }
@@ -331,7 +319,7 @@ function install(material: THREE.MeshStandardMaterial, p: LiveParams, mask: THRE
     update: (seconds: number) => {
       uvMatrix(p.color, seconds, u.color.value);
       uvMatrix(p.emissive, seconds, u.emissive.value);
-      u.time.value = (seconds * p.sparkleSpeed) % 1;
+      u.time.value = (seconds * p.twinkle) % 1;
       if (p.jitter) jitterPhase(p.jitter, seconds, phase.value);
     },
     dispose: () => {
@@ -370,10 +358,10 @@ export async function installLiveMaterials(root: THREE.Object3D, loadTexture?: (
     }
     for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
       const material = m as THREE.MeshStandardMaterial;
-      if (seen.has(m) || !material.isMeshStandardMaterial || m.userData.source2Effect === undefined) continue;
+      if (seen.has(m) || !material.isMeshStandardMaterial || m.userData.kaeMaterial === undefined) continue;
       seen.add(m);
       try {
-        const params = readLiveParams(m.userData.source2Effect as SourceEffect, !!material.emissiveMap);
+        const params = readLiveParams(m.userData.kaeMaterial as SourceEffect, !!material.emissiveMap);
         if (params) found.set(material, params);
       } catch (e) {
         diagnostics.push(`${m.name || "material"}: ${(e as Error).message}`);

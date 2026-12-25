@@ -186,21 +186,40 @@ fn pack(px: &[[f32; 4]; 16], ends: &[[f32; 4]; 2]) -> Packed {
     (total, ends, steps)
 }
 
+/// How far a hue may be from the picked one: fully changed up to the first distance, not at all from the second.
+const NEAR: (f32, f32) = (25.0, 50.0);
+
+/// `shift` for the colours around the hue `only` (degrees); `None` = for all. Greys have no hue and stay.
+pub fn shift_only(px: [u8; 4], only: Option<f32>, degrees: f32, saturation: f32, brightness: f32) -> [u8; 4] {
+    let Some(only) = only else { return shift(px, degrees, saturation, brightness) };
+    let Some(hue) = hue_of(px) else { return px };
+    let away = ((hue * 60.0 - only + 180.0).rem_euclid(360.0) - 180.0).abs();
+    let part = ((NEAR.1 - away) / (NEAR.1 - NEAR.0)).clamp(0.0, 1.0);
+    if part == 0.0 {
+        return px;
+    }
+    shift(px, degrees * part, 1.0 + (saturation - 1.0) * part, 1.0 + (brightness - 1.0) * part)
+}
+
+/// In sixths of the circle.
+fn hue_of(px: [u8; 4]) -> Option<f32> {
+    let [r, g, b] = [px[0], px[1], px[2]].map(|v| v as f32 / 255.0);
+    let (max, min) = (r.max(g).max(b), r.min(g).min(b));
+    let d = max - min;
+    Some(match d {
+        0.0 => return None,
+        _ if max == r => ((g - b) / d).rem_euclid(6.0),
+        _ if max == g => (b - r) / d + 2.0,
+        _ => (r - g) / d + 4.0,
+    })
+}
+
 /// Turns the hue by `degrees` and scales saturation and brightness (1 = as it was). Alpha stays.
 pub fn shift(px: [u8; 4], degrees: f32, saturation: f32, brightness: f32) -> [u8; 4] {
     let [r, g, b] = [px[0], px[1], px[2]].map(|v| v as f32 / 255.0);
     let (max, min) = (r.max(g).max(b), r.min(g).min(b));
     let d = max - min;
-    let hue = if d == 0.0 {
-        0.0
-    } else if max == r {
-        ((g - b) / d).rem_euclid(6.0)
-    } else if max == g {
-        (b - r) / d + 2.0
-    } else {
-        (r - g) / d + 4.0
-    };
-    let hue = (hue + degrees / 60.0).rem_euclid(6.0);
+    let hue = (hue_of(px).unwrap_or(0.0) + degrees / 60.0).rem_euclid(6.0);
     let s = if max == 0.0 { 0.0 } else { (d / max * saturation).clamp(0.0, 1.0) };
     let v = (max * brightness).clamp(0.0, 1.0);
     let one = |n: f32| {
@@ -237,6 +256,13 @@ mod tests {
 
     #[test]
     fn hue_turns_and_the_rest_stays() {
+        // one colour only: red turns green, blue and grey stay, orange goes part of the way
+        let red = |px| shift_only(px, Some(0.0), 120.0, 1.0, 1.0);
+        assert_eq!(red([255, 0, 0, 9]), [0, 255, 0, 9]);
+        assert_eq!(red([255, 0, 40, 9]), shift([255, 0, 40, 9], 120.0, 1.0, 1.0), "just below 360 degrees is red too");
+        assert_eq!((red([0, 0, 255, 9]), red([80, 80, 80, 9])), ([0, 0, 255, 9], [80, 80, 80, 9]));
+        let orange = red([255, 160, 0, 9]);
+        assert!(orange != [255, 160, 0, 9] && orange != shift([255, 160, 0, 9], 120.0, 1.0, 1.0));
         assert_eq!(shift([255, 0, 0, 9], 120.0, 1.0, 1.0), [0, 255, 0, 9]);
         assert_eq!(shift([255, 0, 0, 9], 240.0, 1.0, 1.0), [0, 0, 255, 9]);
         assert_eq!(shift([90, 90, 90, 1], 77.0, 1.0, 1.0), [90, 90, 90, 1]);

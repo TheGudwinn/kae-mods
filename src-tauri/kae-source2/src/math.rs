@@ -1,5 +1,5 @@
 //! Transforms of bones. Matrices are column by column, quaternions x, y, z, w.
-use crate::skeleton::BoneTransform;
+use crate::skeleton::Placement;
 use std::f32::consts::FRAC_1_SQRT_2;
 
 pub type Mat4 = [f32; 16];
@@ -68,14 +68,6 @@ pub fn length(v: Vec3) -> f32 {
     dot(v, v).sqrt()
 }
 
-pub fn add(a: Vec3, b: Vec3) -> Vec3 {
-    std::array::from_fn(|i| a[i] + b[i])
-}
-
-pub fn sub(a: Vec3, b: Vec3) -> Vec3 {
-    std::array::from_fn(|i| a[i] - b[i])
-}
-
 pub fn scaled(v: Vec3, k: f32) -> Vec3 {
     v.map(|c| c * k)
 }
@@ -109,26 +101,6 @@ pub fn conjugate([x, y, z, w]: Quat) -> Quat {
     [-x, -y, -z, w]
 }
 
-pub fn rotate(q: Quat, v: Vec3) -> Vec3 {
-    let u = [q[0], q[1], q[2]];
-    let t = scaled(cross(u, v), 2.0);
-    add(add(v, scaled(t, q[3])), cross(u, t))
-}
-
-/// The shortest turn that brings one direction to another.
-pub fn turn_between(from: Vec3, to: Vec3) -> Quat {
-    let (Some(a), Some(b)) = (direction(from), direction(to)) else { return [0., 0., 0., 1.] };
-    let d = dot(a, b);
-    if d < -0.999_999 {
-        // opposite: any axis across will do
-        let side = if a[0].abs() < 0.9 { [1., 0., 0.] } else { [0., 1., 0.] };
-        let axis = direction(cross(a, side)).unwrap_or([0., 0., 1.]);
-        return [axis[0], axis[1], axis[2], 0.];
-    }
-    let c = cross(a, b);
-    normalized([c[0], c[1], c[2], 1.0 + d])
-}
-
 pub fn mat_mul(a: &Mat4, b: &Mat4) -> Mat4 {
     let mut out = [0.0; 16];
     for c in 0..4 {
@@ -160,7 +132,7 @@ pub fn compose(t: Vec3, [x, y, z, w]: Quat, s: Vec3) -> Mat4 {
     ]
 }
 
-pub fn matrix_of(t: &BoneTransform) -> Mat4 {
+pub fn matrix_of(t: &Placement) -> Mat4 {
     compose(t.translation, t.rotation, t.scale)
 }
 
@@ -185,7 +157,7 @@ pub fn inverse(m: &Mat4) -> Mat4 {
 }
 
 /// Moves, turns and scales that make up the matrix.
-pub fn decompose(m: &Mat4) -> BoneTransform {
+pub fn decompose(m: &Mat4) -> Placement {
     let col = |i: usize| [m[i * 4], m[i * 4 + 1], m[i * 4 + 2]];
     let mut axes = [col(0), col(1), col(2)];
     let mut scale = axes.map(length);
@@ -195,7 +167,7 @@ pub fn decompose(m: &Mat4) -> BoneTransform {
     for (a, s) in axes.iter_mut().zip(scale) {
         *a = if s.abs() > 1e-12 { a.map(|c| c / s) } else { [0.; 3] };
     }
-    BoneTransform { translation: col(3), rotation: quat_of(&axes), scale }
+    Placement { translation: col(3), rotation: quat_of(&axes), scale }
 }
 
 /// The rotation whose axes these are.

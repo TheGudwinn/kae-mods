@@ -22,7 +22,8 @@ pub fn id_from_file_name(name: &str) -> Option<String> {
 /// Whether the game loads this file: only `pak##_dir.vpk`. Deadlock Mod Manager switches a mod off by
 /// giving its files the mod id as a prefix (`569650_pak06_dir.vpk`), which the game then ignores.
 pub fn is_loaded_name(name: &str) -> bool {
-    name.strip_prefix("pak")
+    crate::install::pak_order::bare(name)
+        .strip_prefix("pak")
         .and_then(|r| r.strip_suffix("_dir.vpk"))
         .is_some_and(|digits| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()))
 }
