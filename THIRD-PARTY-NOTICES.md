@@ -18,6 +18,11 @@ RAR archives are opened with the UnRAR source code by Alexander Roshal, through 
 
 ## Earlier versions
 
-Up to version 0.3.1 this repository contained code and data of
-[Deadlock Mod Manager](https://github.com/deadlock-mod-manager/deadlock-mod-manager) (GPL-3.0). Those versions stay
-under GPL-3.0; the code and data were removed on 2026-12-24, and the licence was changed after that.
+Earlier versions contained code and data of
+[Deadlock Mod Manager](https://github.com/deadlock-mod-manager/deadlock-mod-manager) (GPL-3.0):
+
+- **Up to 0.3.1:** the 3D viewer, the model reader and the graphics presets. These versions are under GPL-3.0.
+- **0.4.0:** most of it was replaced on 2026-12-24, but parts of the 3D viewer and the model reader remained: the list of
+  hero movements, the choice of colour textures, the standing pose, and values for lights, outline and living materials.
+  Those parts stay under GPL-3.0.
+- **0.4.1:** the remaining parts were written anew on 2026-12-25.
