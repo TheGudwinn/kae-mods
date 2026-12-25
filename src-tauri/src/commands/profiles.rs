@@ -213,6 +213,41 @@ pub async fn profile_code(state: State<'_, AppState>, id: i64) -> Result<String,
     Ok(format!("{CODE_PREFIX}{}", base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(json)))
 }
 
+#[derive(Serialize)]
+pub struct PortableCode {
+    pub code: String,
+    /// Mods whose file could not be found out; the code does not hold them.
+    pub without: Vec<String>,
+}
+
+/// The build as an `mp1:` code for players of Grimoire and Shiv. That format names the exact file of every mod:
+/// the installed one, the one an imported build came with, or the newest one on the mod's page.
+#[tauri::command]
+pub async fn portable_code(state: State<'_, AppState>, id: i64) -> Result<PortableCode, String> {
+    let pool = &state.db().await?.pool;
+    let name = store::name_of(pool, id).await.map_err(err)?.ok_or("profile_not_found")?;
+    let entries = store::entries_of(pool, id).await.map_err(err)?;
+    let mut files = choices(&state).remove(&id).unwrap_or_default();
+    for m in installed_mods(&state).await? {
+        if let (Some("gamebanana"), Some(remote)) = (m.source.as_deref(), m.remote_id) {
+            files.extend(crate::library::store::install_meta(pool, m.id).await.map_err(err)?.file_id.map(|f| (remote, f)));
+        }
+    }
+    let source = state.source();
+    let unknown: Vec<String> = entries.iter().filter(|e| e.source == "gamebanana" && !files.contains_key(&e.remote_id)).map(|e| e.remote_id.clone()).collect();
+    for some in unknown.chunks(4) {
+        let asked = some.iter().map(|id| source.get_mod_details(id));
+        for (id, page) in some.iter().zip(futures_util::future::join_all(asked).await) {
+            let Ok(page) = page else { continue };
+            let newest = page.files.iter().filter(|f| crate::library::updates::installable(&f.name)).max_by_key(|f| (f.av_clean, f.added));
+            files.extend(newest.map(|f| (id.clone(), f.id.clone())));
+        }
+    }
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+    let (json, without) = portable::write(&name, &entries, &files, now)?;
+    Ok(PortableCode { code: portable::to_code(&json)?, without })
+}
+
 async fn store_portable(state: &AppState, p: portable::Portable) -> Result<Imported, String> {
     let id = store_imported(state, p.file).await?;
     // the build is already there; without the choices the player is only asked which file to take

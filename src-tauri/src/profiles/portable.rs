@@ -109,6 +109,68 @@ fn entry(m: &Value) -> Option<Entry> {
     Some(Entry { id, file: number(&m["ref"]["fileId"]).map(|n| n.to_string()), enabled: m["enabled"].as_bool()? })
 }
 
+/// Seconds of Unix time as `2026-12-25T10:20:30Z`.
+fn iso(at: i64) -> String {
+    let (day, sec) = (at.div_euclid(86_400), at.rem_euclid(86_400));
+    // days since 1970 to a date, counted in years that start in March
+    let z = day + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let (d, m) = (doy - (153 * mp + 2) / 5 + 1, if mp < 10 { mp + 3 } else { mp - 9 });
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", sec / 3_600, sec / 60 % 60, sec % 60)
+}
+
+/// Writes a build in this format. Every mod needs its file there, so the ones without a known file are left
+/// out; their names are returned.
+pub fn write(name: &str, mods: &[ProfileEntry], files: &Files, at: i64) -> Result<(Vec<u8>, Vec<String>), String> {
+    let mut out: Vec<Value> = Vec::new();
+    let mut without = Vec::new();
+    for m in mods {
+        let (section, id) = m.remote_id.strip_prefix('s').map_or(("Mod", m.remote_id.as_str()), |id| ("Sound", id));
+        let file = files.get(&m.remote_id).and_then(|f| f.parse::<u64>().ok());
+        let (Some(file), Ok(id), "gamebanana") = (file, id.parse::<u64>(), m.source.as_str()) else {
+            without.push(m.name.clone());
+            continue;
+        };
+        out.push(serde_json::json!({
+            "source": "gamebanana",
+            "ref": { "submissionId": id, "fileId": file, "section": section },
+            "enabled": m.enabled,
+            "priority": out.len() + 1,
+            "hint": { "name": text(&m.name, 300) },
+        }));
+    }
+    if out.is_empty() {
+        return Err("no_mods_here".into());
+    }
+    let doc = serde_json::json!({
+        "format": FORMAT,
+        "schemaVersion": "1.0",
+        "game": { "steamAppId": STEAM_APP, "gameBananaGameId": GAMEBANANA_GAME },
+        "exportedAt": iso(at),
+        "exportedBy": { "tool": "kae-mods", "version": env!("CARGO_PKG_VERSION") },
+        "profile": { "name": text(name, 64) },
+        "mods": out,
+    });
+    Ok((serde_json::to_vec(&doc).map_err(|e| e.to_string())?, without))
+}
+
+/// The bytes of a build as one line of text.
+pub fn to_code(json: &[u8]) -> Result<String, String> {
+    use base64::Engine;
+    use std::io::Write;
+    if json.len() > MAX_UNPACKED {
+        return Err("file_too_large".into());
+    }
+    let mut z = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
+    let packed = z.write_all(json).and_then(|()| z.finish()).map_err(|e| e.to_string())?;
+    Ok(format!("{CODE_PREFIX}{}", base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(packed)))
+}
+
 /// Reads a build. Untrusted input: only ids, names and the on/off state are taken from it.
 pub fn parse(bytes: &[u8]) -> Result<Portable, String> {
     if bytes.len() > MAX_FILE_BYTES {
@@ -201,6 +263,28 @@ mod tests {
         assert_eq!(p.left_out, LeftOut { skipped: vec!["From Nexus".into()], variants: vec![], settings: true });
         // it passes the checks of our own files too
         assert!(super::super::parse_profile_file(&serde_json::to_vec(&p.file).unwrap()).is_ok());
+    }
+
+    #[test]
+    fn a_code_of_ours_reads_back_the_same() {
+        let p = from_code(CODE).unwrap();
+        let (json, without) = write(&p.file.name, &p.file.mods, &p.files, 0).unwrap();
+        assert!(without.is_empty());
+        let back = from_code(&to_code(&json).unwrap()).unwrap();
+        assert_eq!((back.file.name, back.file.mods, back.files, back.left_out), (p.file.name, p.file.mods, p.files, LeftOut::default()));
+    }
+
+    #[test]
+    fn writes_what_the_format_asks_for() {
+        let mods = from_code(CODE).unwrap().file.mods;
+        let files = Files::from([("s81950".into(), "9001".into())]);
+        let (json, without) = write("x", &mods, &files, 1_798_194_030).unwrap();
+        let v: Value = serde_json::from_slice(&json).unwrap();
+        assert_eq!(v["exportedAt"], "2026-12-25T10:20:30Z");
+        assert_eq!(v["mods"], json!([{ "source": "gamebanana", "ref": { "submissionId": 81950, "fileId": 9001, "section": "Sound" }, "enabled": true, "priority": 1, "hint": { "name": "Hit sound" } }]));
+        assert_eq!(without, ["Blue skin", "Two files"]);
+        assert_eq!(write("x", &mods, &Files::new(), 0).unwrap_err(), "no_mods_here");
+        assert_eq!((iso(0), iso(951_782_400)), ("1970-01-01T00:00:00Z".into(), "2000-02-29T00:00:00Z".into()));
     }
 
     #[test]

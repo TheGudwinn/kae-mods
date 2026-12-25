@@ -193,6 +193,7 @@ pub fn run() {
             commands::export_profile,
             commands::import_profile,
             commands::profile_code,
+            commands::portable_code,
             commands::import_profile_code,
             commands::get_settings,
             commands::save_settings,

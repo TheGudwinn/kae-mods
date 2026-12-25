@@ -45,12 +45,13 @@ type Props = {
   onExport: (p: Profile) => void;
   onImport: () => void;
   onCopyCode: (p: Profile) => void;
+  onCopyPortable: (p: Profile) => void;
   onImportCode: (code: string) => Promise<boolean>;
   onGoLibrary: () => void;
   onOpen: (m: Mod) => void;
 };
 
-export default function Profiles({ profiles, startNew, onStarted, busy, changed, launch, onCreate, onApply, onUpdate, onInstallMissing, onLaunch, onApplyLoose, onRemoveLoose, onPublish, onRename, onDelete, onExport, onImport, onCopyCode, onImportCode, onGoLibrary, onOpen }: Props) {
+export default function Profiles({ profiles, startNew, onStarted, busy, changed, launch, onCreate, onApply, onUpdate, onInstallMissing, onLaunch, onApplyLoose, onRemoveLoose, onPublish, onRename, onDelete, onExport, onImport, onCopyCode, onCopyPortable, onImportCode, onGoLibrary, onOpen }: Props) {
   const { t } = useTranslation();
   const [dialog, setDialog] = useState<"new" | "import" | null>(null);
   const published = publishedBuilds();
@@ -174,6 +175,7 @@ export default function Profiles({ profiles, startNew, onStarted, busy, changed,
                   items={[
                     { label: published[p.id] ? t("profiles.republish") : t("profiles.publish"), disabled: p.mods.length === 0, onClick: () => onPublish(p, published[p.id]) },
                     { label: t("profiles.copyCode"), onClick: () => onCopyCode(p) },
+                    { label: t("profiles.copyPortable"), disabled: p.mods.length === 0, onClick: () => onCopyPortable(p) },
                     { label: t("profiles.export"), onClick: () => onExport(p) },
                   ]}
                 >

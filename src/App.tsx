@@ -881,6 +881,13 @@ export default function App() {
       say(t("profiles.codeCopied", { name: p.name }));
     });
 
+  const copyPortableCode = (p: Profile) =>
+    void run(async () => {
+      const r = await call<{ code: string; without: string[] }>("portable_code", { id: p.id });
+      await navigator.clipboard.writeText(r.code);
+      setActivity({ kind: "ok", text: t("profiles.portableCopied", { name: p.name }), sub: r.without.length > 0 ? t("profiles.portableWithout", { list: r.without.join(", ") }) : undefined });
+    });
+
   /** Names the new build and what was left out of it. */
   const sayImported = async (r: ImportedBuild) => {
     const build = (await call<Profile[]>("list_profiles")).find((p) => p.id === r.id);
@@ -1633,6 +1640,7 @@ export default function App() {
             onExport={exportProfile}
             onImport={importProfile}
             onCopyCode={copyProfileCode}
+            onCopyPortable={copyPortableCode}
             onImportCode={importProfileCode}
             onOpen={setOpen}
           />
