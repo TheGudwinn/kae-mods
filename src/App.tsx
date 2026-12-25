@@ -14,7 +14,7 @@ import {
   call,
   isTauri,
   type ApplyResult,
-  type Profile,
+  type ImportedBuild, type Profile,
   type AddonContent,
   type Finding,
   type ForeignAddon,
@@ -604,9 +604,11 @@ export default function App() {
   const installFile = (mod: Mod, fileId: string, flagged: boolean) =>
     flagged ? setConfirm({ title: t("confirm.flaggedTitle"), text: t("confirm.flaggedText"), confirm: t("confirm.flaggedYes"), danger: true, onConfirm: () => void install(mod, fileId) }) : void install(mod, fileId);
 
-  /** The only file of a mod that can be installed without asking: one file, checked by the catalog. */
-  const onlyFile = async (id: string) => {
+  /** The file of a mod that can be installed without asking: the one its build names, or the only one. Checked by the catalog either way. */
+  const onlyFile = async (id: string, wanted?: string) => {
     const files = (await call<ModDetails>("mod_details", { id })).files.filter((f) => isInstallable(f.name));
+    const named = files.find((f) => f.id === wanted);
+    if (named) return named.av_clean ? named.id : null;
     return files.length === 1 && files[0].av_clean ? files[0].id : null;
   };
   async function quickInstall(mod: Mod) {
@@ -625,7 +627,7 @@ export default function App() {
       let added = 0;
       for (const m of missing) {
         if (queuedModIds.has(m.remote_id)) continue;
-        const file = await onlyFile(m.remote_id).catch(() => null);
+        const file = await onlyFile(m.remote_id, m.file_id).catch(() => null);
         if (!file) {
           choose.push(m);
           continue;
@@ -855,11 +857,27 @@ export default function App() {
       say(t("profiles.codeCopied", { name: p.name }));
     });
 
+  /** Names the new build and what was left out of it. */
+  const sayImported = async (r: ImportedBuild) => {
+    const build = (await call<Profile[]>("list_profiles")).find((p) => p.id === r.id);
+    const notes = [
+      r.skipped.length > 0 && t("profiles.importSkipped", { list: r.skipped.join(", ") }),
+      r.variants.length > 0 && t("profiles.importVariants", { list: r.variants.join(", ") }),
+      r.settings && t("profiles.importSettings"),
+    ].filter(Boolean);
+    const missing = build?.mods.some((m) => !m.installed && m.source === "gamebanana");
+    setActivity({
+      kind: "ok",
+      text: t("profiles.imported", { name: build?.name ?? "" }),
+      sub: notes.join(" ") || undefined,
+      action: build && missing ? { label: t("profiles.installMissingShort"), run: () => installMissing(build) } : undefined,
+    });
+  };
+
   const importProfileCode = async (code: string): Promise<boolean> => {
-    const id = await run(() => call<number>("import_profile_code", { code }));
-    if (id === undefined) return false;
-    const list = await call<Profile[]>("list_profiles");
-    say(t("profiles.imported", { name: list.find((p) => p.id === id)?.name ?? "" }));
+    const r = await run(() => call<ImportedBuild>("import_profile_code", { code }));
+    if (!r) return false;
+    await sayImported(r);
     return true;
   };
 
@@ -872,9 +890,7 @@ export default function App() {
         path = typeof picked === "string" ? picked : null;
       }
       if (!path) return;
-      const id = await call<number>("import_profile", { path });
-      const list = await call<Profile[]>("list_profiles");
-      say(t("profiles.imported", { name: list.find((p) => p.id === id)?.name ?? "" }));
+      await sayImported(await call<ImportedBuild>("import_profile", { path }));
     });
 
   // The mod stays in the list, and the message offers the way back.

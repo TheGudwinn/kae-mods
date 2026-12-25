@@ -59,6 +59,8 @@ export function humanizeError(t: TFunction, e: unknown): string {
     case "profile_not_found":
     case "file_too_large":
     case "not_a_profile":
+    case "other_game":
+    case "no_mods_here":
     case "unsupported_version":
       return t(`errors.${code}`);
     case "invalid_entry":

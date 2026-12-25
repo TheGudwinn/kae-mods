@@ -4,9 +4,11 @@ use super::{err, AppState};
 use crate::install::extract::Limits;
 use crate::install::installer::{switch_build, Ctx};
 use crate::install::journal::Journal;
+use crate::profiles::portable::{self, Files, LeftOut};
 use crate::profiles::store;
 use crate::profiles::{self, InstalledRef, ProfileEntry};
 use serde::Serialize;
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use tauri::State;
 
@@ -15,6 +17,38 @@ pub struct ProfileEntryView {
     #[serde(flatten)]
     pub entry: ProfileEntry,
     pub installed: bool,
+    /// The file the author of an imported build had, to download the same variant.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file_id: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct Imported {
+    pub id: i64,
+    #[serde(flatten)]
+    pub left_out: LeftOut,
+}
+
+/// File choices of imported builds, by build id. Kept beside the database: a new migration would lock out
+/// the previous version of the launcher, and without this file a build still works, only the choice is asked again.
+fn choices_path(state: &AppState) -> PathBuf {
+    state.app_dir.join("build-files.json")
+}
+
+fn choices(state: &AppState) -> BTreeMap<i64, Files> {
+    std::fs::read(choices_path(state)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+fn save_choices(state: &AppState, id: i64, files: Option<Files>) -> Result<(), String> {
+    let mut all = choices(state);
+    match files.filter(|f| !f.is_empty()) {
+        Some(f) => {
+            all.insert(id, f);
+        }
+        None if all.remove(&id).is_none() => return Ok(()),
+        None => {}
+    }
+    crate::install::gameinfo::write_atomic(&choices_path(state), &serde_json::to_vec(&all).map_err(err)?).map_err(err)
 }
 
 #[derive(Serialize)]
@@ -57,13 +91,14 @@ fn snapshot(mods: &[InstalledMod]) -> Vec<ProfileEntry> {
         .collect()
 }
 
-async fn view(state: &AppState, id: i64, name: String, active: bool, installed: &[InstalledMod]) -> Result<ProfileView, String> {
+async fn view(state: &AppState, id: i64, name: String, active: bool, installed: &[InstalledMod], files: Option<&Files>) -> Result<ProfileView, String> {
     let entries = store::entries_of(&state.db().await?.pool, id).await.map_err(err)?;
     let mods = entries
         .into_iter()
         .map(|e| {
             let is_installed = installed.iter().any(|m| m.source.as_deref() == Some(&e.source) && m.remote_id.as_deref() == Some(&e.remote_id));
-            ProfileEntryView { entry: e, installed: is_installed }
+            let file_id = files.and_then(|f| f.get(&e.remote_id)).cloned();
+            ProfileEntryView { entry: e, installed: is_installed, file_id }
         })
         .collect();
     Ok(ProfileView { id, name, active, mods })
@@ -73,9 +108,10 @@ async fn view(state: &AppState, id: i64, name: String, active: bool, installed: 
 pub async fn list_profiles(state: State<'_, AppState>) -> Result<Vec<ProfileView>, String> {
     let installed = installed_mods(&state).await?;
     let rows = store::list(&state.db().await?.pool).await.map_err(err)?;
+    let files = choices(&state);
     let mut out = Vec::new();
     for (id, name, active) in rows {
-        out.push(view(&state, id, name, active, &installed).await?);
+        out.push(view(&state, id, name, active, &installed, files.get(&id)).await?);
     }
     Ok(out)
 }
@@ -115,7 +151,8 @@ pub async fn rename_profile(state: State<'_, AppState>, id: i64, name: String) -
 
 #[tauri::command]
 pub async fn delete_profile(state: State<'_, AppState>, id: i64) -> Result<(), String> {
-    store::delete(&state.db().await?.pool, id).await.map_err(err)
+    store::delete(&state.db().await?.pool, id).await.map_err(err)?;
+    save_choices(&state, id, None)
 }
 
 /// Switch to a profile: enable/disable installed mods to match it. One undoable action.
@@ -176,17 +213,29 @@ pub async fn profile_code(state: State<'_, AppState>, id: i64) -> Result<String,
     Ok(format!("{CODE_PREFIX}{}", base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(json)))
 }
 
-/// Import a profile from a share code. Same checks as a file: untrusted text, nothing is installed.
+async fn store_portable(state: &AppState, p: portable::Portable) -> Result<Imported, String> {
+    let id = store_imported(state, p.file).await?;
+    // the build is already there; without the choices the player is only asked which file to take
+    if let Err(e) = save_choices(state, id, Some(p.files)) {
+        eprintln!("file choices of an imported build were not saved: {e}");
+    }
+    Ok(Imported { id, left_out: p.left_out })
+}
+
+/// Import a profile from a share code, ours or an `mp1:` one of Grimoire and Shiv. Same checks as a file: untrusted text, nothing is installed.
 #[tauri::command]
-pub async fn import_profile_code(state: State<'_, AppState>, code: String) -> Result<i64, String> {
+pub async fn import_profile_code(state: State<'_, AppState>, code: String) -> Result<Imported, String> {
     use base64::Engine;
+    if code.trim().starts_with(portable::CODE_PREFIX) {
+        return store_portable(&state, portable::from_code(&code)?).await;
+    }
     let body = code.trim().strip_prefix(CODE_PREFIX).or_else(|| code.trim().strip_prefix(LEGACY_CODE_PREFIX)).ok_or("not_a_profile:wrong code")?;
     if body.len() > profiles::MAX_FILE_BYTES * 2 {
         return Err("file_too_large".into());
     }
     let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(body.trim()).map_err(|_| "not_a_profile:bad code".to_string())?;
     let file = profiles::parse_profile_file(&bytes)?;
-    store_imported(&state, file).await
+    Ok(Imported { id: store_imported(&state, file).await?, left_out: LeftOut::default() })
 }
 
 async fn store_imported(state: &AppState, file: profiles::ProfileFile) -> Result<i64, String> {
@@ -205,12 +254,15 @@ async fn store_imported(state: &AppState, file: profiles::ProfileFile) -> Result
 
 /// Import a profile file. Never installs anything: entries for mods you do not have are listed as missing.
 #[tauri::command]
-pub async fn import_profile(state: State<'_, AppState>, path: String) -> Result<i64, String> {
+pub async fn import_profile(state: State<'_, AppState>, path: String) -> Result<Imported, String> {
     let meta = tokio::fs::metadata(&path).await.map_err(err)?;
     if meta.len() as usize > profiles::MAX_FILE_BYTES {
         return Err("file_too_large".into());
     }
     let bytes = tokio::fs::read(&path).await.map_err(err)?;
+    if portable::is_portable(&bytes) {
+        return store_portable(&state, portable::parse(&bytes)?).await;
+    }
     let file = profiles::parse_profile_file(&bytes)?;
-    store_imported(&state, file).await
+    Ok(Imported { id: store_imported(&state, file).await?, left_out: LeftOut::default() })
 }

@@ -61,7 +61,11 @@ export type ProfileMod = {
   enabled: boolean;
   position: number;
   installed: boolean;
+  /** The file the author of an imported build had. */
+  file_id?: string;
 };
+/** What came of an import, and what the build held besides the mods taken over. */
+export type ImportedBuild = { id: number; skipped: string[]; variants: string[]; settings: boolean };
 export type Profile = { id: number; name: string; active: boolean; mods: ProfileMod[] };
 export type ApplyResult = { enabled: number; disabled: number; missing: Omit<ProfileMod, "installed">[] };
 

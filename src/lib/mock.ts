@@ -346,6 +346,14 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
       return r({ findings: [{ kind: "sound_tags_old", severity: "warn", model: "models/heroes_wip/necro/necro.vmdl_c", mods: ["pak05_dir.vpk"] }], fixed: [], kept: [{ file: "pak02_dir.vpk", models: ["models/heroes_wip/ivy/ivy.vmdl_c"] }], details: { mods_scanned: 4, hero_models: 1, models_looked_into: 1, mods_unreadable: [], skipped: [] } });
     case "describe_installed":
       return r(CONTENTS);
+    case "import_profile_code":
+    case "import_profile": {
+      if (cmd === "import_profile_code" && !/^(kae1|mp1):/.test(String(args?.code ?? "").trim())) throw "not_a_profile:wrong code";
+      const id = Math.max(0, ...mockBuilds.map((b) => b.id)) + 1;
+      const mod = (remote_id: string, name: string, file_id?: string) => ({ source: "gamebanana", remote_id, name, version: "", enabled: true, position: 0, installed: false, file_id });
+      mockBuilds.push({ id, name: "Ranked (Grimoire)", active: false, mods: [mod("300", "Blue skin", "3002"), mod("500", "Two files")] });
+      return r({ id, skipped: ["From Nexus"], variants: [], settings: true });
+    }
     case "list_profiles":
       return r(mockBuilds.map((b) => ({ ...b })));
     case "apply_profile":

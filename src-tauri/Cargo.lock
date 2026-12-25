@@ -914,6 +914,7 @@ dependencies = [
  "base64 0.23.1",
  "crc32fast",
  "discord-rich-presence",
+ "flate2",
  "futures-util",
  "hex",
  "image",

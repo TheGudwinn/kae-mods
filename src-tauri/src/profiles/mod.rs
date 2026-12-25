@@ -1,4 +1,5 @@
 //! Profiles: named sets of mods (enabled state + order), portable as JSON files.
+pub mod portable;
 pub mod store;
 
 use serde::{Deserialize, Serialize};
