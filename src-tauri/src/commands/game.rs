@@ -2,7 +2,7 @@
 use super::library::{dirs, game};
 use super::{err, AppState};
 use crate::game::checks::{self, Finding};
-use crate::game::perf;
+use crate::game::{graphics_sets, perf};
 use crate::game::prefs::{self, GamePrefs};
 use crate::install::extract::Limits;
 use crate::install::installer::Ctx;
@@ -347,20 +347,25 @@ pub async fn apply_fix(state: State<'_, AppState>, fix: String, items: Vec<Strin
 pub struct PerfPreset {
     pub id: String,
     pub name: String,
-    pub author: String,
-    pub tier: String,
-    pub blurb: String,
-    pub recommended: bool,
-    pub url: Option<String>,
-    pub license: Option<String>,
     pub settings: usize,
     pub skipped: usize,
+}
+
+impl From<&perf::Preset> for PerfPreset {
+    fn from(p: &perf::Preset) -> Self {
+        Self { id: p.id.clone(), name: p.name.clone(), settings: p.entries.len(), skipped: p.skipped }
+    }
 }
 
 #[derive(Serialize)]
 pub struct PerfState {
     pub presets: Vec<PerfPreset>,
     pub status: perf::PerfStatus,
+}
+
+/// Where the configs the player added are kept.
+fn sets_dir(state: &AppState) -> std::path::PathBuf {
+    state.app_dir.join("graphics")
 }
 
 fn read_gameinfo(g: &crate::steam::locate::GameInstall) -> Result<String, String> {
@@ -371,27 +376,50 @@ fn read_gameinfo(g: &crate::steam::locate::GameInstall) -> Result<String, String
 pub fn perf_state(state: State<'_, AppState>) -> Result<PerfState, String> {
     let g = game(&state)?;
     let text = read_gameinfo(&g)?;
-    let presets = perf::presets()
-        .iter()
-        .map(|p| PerfPreset {
-            id: p.id.clone(),
-            name: p.name.clone(),
-            author: p.author.clone(),
-            tier: p.tier.clone(),
-            blurb: p.blurb.clone(),
-            recommended: p.recommended,
-            url: p.url.clone(),
-            license: p.license.clone(),
-            settings: p.entries.len(),
-            skipped: p.skipped,
-        })
-        .collect();
+    let presets = graphics_sets::list(&sets_dir(&state)).iter().map(PerfPreset::from).collect();
     Ok(PerfState { presets, status: perf::status(&text) })
 }
 
-#[tauri::command]
-pub fn perf_details(id: String) -> Result<Vec<(String, String)>, String> {
-    perf::preset(&id).map(|p| p.entries.clone()).ok_or_else(|| format!("unknown config: {id}"))
+#[tauri::command(async)]
+pub fn perf_details(state: State<'_, AppState>, id: String) -> Result<Vec<(String, String)>, String> {
+    graphics_sets::get(&sets_dir(&state), &id).map(|p| p.entries)
+}
+
+/// Adds a config from a file the player picked, or from pasted text.
+#[tauri::command(async)]
+pub fn perf_add(state: State<'_, AppState>, name: String, text: Option<String>, path: Option<String>) -> Result<PerfPreset, String> {
+    let (text, stem) = match (text, path) {
+        (Some(t), _) => (t, String::new()),
+        (None, Some(p)) => {
+            let p = std::path::PathBuf::from(p);
+            if std::fs::metadata(&p).map_err(err)?.len() > graphics_sets::MAX_TEXT as u64 {
+                return Err("config_too_big".into());
+            }
+            let text = String::from_utf8(std::fs::read(&p).map_err(err)?).map_err(|_| "config_not_text".to_string())?;
+            (text, p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default())
+        }
+        _ => return Err("config_empty".into()),
+    };
+    if text.len() > graphics_sets::MAX_TEXT {
+        return Err("config_too_big".into());
+    }
+    let name = if name.trim().is_empty() { stem } else { name };
+    graphics_sets::add(&sets_dir(&state), &name, graphics_sets::parse(&text)).map(|p| PerfPreset::from(&p))
+}
+
+/// Keeps the config that is applied now: it may come from a version that brought its own configs.
+#[tauri::command(async)]
+pub fn perf_keep_applied(state: State<'_, AppState>) -> Result<PerfPreset, String> {
+    let text = read_gameinfo(&game(&state)?)?;
+    let name = perf::status(&text).name.unwrap_or_else(|| "Config".into());
+    let lines: String = perf::applied_entries(&text).iter().map(|(k, v)| format!("\"{k}\" \"{v}\"\n")).collect();
+    graphics_sets::add(&sets_dir(&state), &name, graphics_sets::parse(&lines)).map(|p| PerfPreset::from(&p))
+}
+
+/// Deletes an added config. When it is applied, the game keeps its values until it is turned off.
+#[tauri::command(async)]
+pub fn perf_delete(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    graphics_sets::remove(&sets_dir(&state), &id)
 }
 
 /// Apply a config (`id`) or take the applied one out (`None`). Undo restores gameinfo.gi from the backup.
@@ -400,11 +428,12 @@ pub async fn perf_apply(state: State<'_, AppState>, id: Option<String>) -> Resul
     let _guard = state.busy.lock().await;
     let g = game(&state)?;
     let d = dirs(&state);
+    let set = id.map(|id| graphics_sets::get(&sets_dir(&state), &id)).transpose()?;
     tokio::task::spawn_blocking(move || -> Result<perf::PerfStatus, String> {
         let old = std::fs::read(&g.gameinfo).map_err(err)?;
         let text = String::from_utf8(old.clone()).map_err(|_| "gameinfo.gi is not valid UTF-8".to_string())?;
-        let new = match &id {
-            Some(id) => perf::apply(&text, perf::preset(id).ok_or_else(|| format!("unknown config: {id}"))?).map_err(err)?,
+        let new = match &set {
+            Some(set) => perf::apply(&text, set).map_err(err)?,
             None => perf::remove(&text),
         };
         if new != text {

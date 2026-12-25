@@ -2,12 +2,12 @@
 
 <h1 align="center">Kae Mods</h1>
 
-<p align="center">A free, open-source mod manager for Valve's Deadlock.<br>Install mods in one click, keep them updated and find the one a game patch broke.</p>
+<p align="center">A free, source-available mod manager for Valve's Deadlock.<br>Install mods in one click, keep them updated and find the one a game patch broke.</p>
 
 <p align="center">
   <a href="https://github.com/TheGudwinn/kae-mods/releases/latest"><img src="https://img.shields.io/github/v/release/TheGudwinn/kae-mods?style=for-the-badge&label=release&color=1b1b1f" alt="Latest release"></a>
   <a href="https://github.com/TheGudwinn/kae-mods/releases"><img src="https://img.shields.io/github/downloads/TheGudwinn/kae-mods/total?style=for-the-badge&color=1b1b1f" alt="Downloads"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/TheGudwinn/kae-mods?style=for-the-badge&color=1b1b1f" alt="GPL-3.0"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-PolyForm%20Strict%201.0.0-1b1b1f?style=for-the-badge" alt="PolyForm Strict 1.0.0"></a>
 </p>
 
 <p align="center">
@@ -102,10 +102,10 @@ cargo test --manifest-path src-tauri/Cargo.toml
 
 ## Credits
 
-The 3D hero preview, the Source 2 model reader and the performance presets come from [Deadlock Mod Manager](https://github.com/deadlock-mod-manager/deadlock-mod-manager) by [Stormix](https://github.com/Stormix) and contributors (GPL-3.0). Source 2 decoding follows [ValveResourceFormat](https://github.com/ValveResourceFormat/ValveResourceFormat) (MIT). Details are in [third-party notices](THIRD-PARTY-NOTICES.md).
+Source 2 decoding follows [ValveResourceFormat](https://github.com/ValveResourceFormat/ValveResourceFormat) (MIT). Details are in [third-party notices](THIRD-PARTY-NOTICES.md).
 
 ## License
 
-[GPL-3.0](LICENSE). See also [third-party notices](THIRD-PARTY-NOTICES.md).
+Copyright 2026 TheGudwinn and edgem. [PolyForm Strict License 1.0.0](LICENSE): free for noncommercial use; distributing the app, changing it or building on it needs our permission. Versions up to 0.3.1 were released under GPL-3.0 and stay under it. See also [third-party notices](THIRD-PARTY-NOTICES.md).
 
 Kae Mods is a community project, not affiliated with Valve Corporation. Deadlock is a trademark of Valve Corporation.

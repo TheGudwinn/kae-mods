@@ -1,3 +1,4 @@
+import Confirm from "../../components/Confirm";
 import { Fold } from "../../components/Leave";
 import Select from "../../components/Select";
 import { useState } from "react";
@@ -130,11 +131,9 @@ function OwnSettings() {
   );
 }
 
-type PerfPreset = { id: string; name: string; author: string; tier: string; blurb: string; recommended: boolean; url: string | null; license: string | null; settings: number; skipped: number };
-type PerfStatus = { applied: string | null; settings: number; foreign: boolean };
+type PerfPreset = { id: string; name: string; settings: number; skipped: number };
+type PerfStatus = { applied: string | null; name: string | null; settings: number; foreign: boolean };
 type PerfState = { presets: PerfPreset[]; status: PerfStatus };
-
-const TIERS = ["pretty", "balanced", "lean", "sweaty", "potato"] as const;
 
 function Configs() {
   const { t } = useTranslation();
@@ -143,7 +142,10 @@ function Configs() {
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const [details, setDetails] = useState<[string, string][] | null>(null);
-  const [tier, setTier] = useState<string>("all");
+  const [name, setName] = useState("");
+  const [text, setText] = useState("");
+  const [added, setAdded] = useState<PerfPreset | null>(null);
+  const [asking, setAsking] = useState<PerfPreset | null>(null);
   const [askFix, setAskFix] = useState(false);
 
   const load = useCallback(async () => {
@@ -160,6 +162,7 @@ function Configs() {
 
   const run = async (id: string | null) => {
     setBusy(true);
+    setAdded(null);
     try {
       await call("perf_apply", { id });
       await load();
@@ -184,6 +187,42 @@ function Configs() {
     }
   };
 
+  const add = async (cmd: "perf_add" | "perf_keep_applied", args?: Record<string, unknown>) => {
+    setBusy(true);
+    setAdded(null);
+    try {
+      const p = await call<PerfPreset>(cmd, args);
+      await load();
+      setAdded(p);
+      if (cmd === "perf_add") {
+        setName("");
+        setText("");
+      }
+    } catch (e) {
+      setError(humanizeError(t, e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const addFile = async () => {
+    try {
+      const { open: pick } = await import("@tauri-apps/plugin-dialog");
+      const path = await pick({ multiple: false, title: t("performance.addFile"), filters: [{ name: t("performance.files"), extensions: ["gi", "cfg", "txt"] }] });
+      if (typeof path === "string") await add("perf_add", { name, path });
+    } catch (e) {
+      setError(humanizeError(t, e));
+    }
+  };
+  const drop = async (id: string) => {
+    setAdded(null);
+    try {
+      await call("perf_delete", { id });
+      await load();
+    } catch (e) {
+      setError(humanizeError(t, e));
+    }
+  };
+
   const show = async (id: string) => {
     if (open === id) return setOpen(null);
     setOpen(id);
@@ -197,8 +236,6 @@ function Configs() {
 
   if (!st) return error ? <p className="form-error">{error}</p> : <p className="note">…</p>;
   const current = st.presets.find((p) => p.id === st.status.applied);
-  const list = st.presets.filter((p) => tier === "all" || p.tier === tier).sort((a, b) => Number(b.recommended) - Number(a.recommended) || TIERS.indexOf(a.tier as never) - TIERS.indexOf(b.tier as never));
-
   return (
     <>
       {error && <p className="form-error">{error}</p>}
@@ -230,52 +267,47 @@ function Configs() {
       <div className="perf-current">
         <div>
           <small>{t("performance.current")}</small>
-          <div className="perf-current-name">{current ? current.name : st.status.applied === "" ? t("performance.unknownConfig") : t("performance.none")}</div>
+          <div className="perf-current-name">{st.status.applied === null ? t("performance.none") : (current?.name ?? st.status.name ?? t("performance.unknownConfig"))}</div>
           {st.status.applied && <div className="slot-meta">{t("performance.settingsApplied", { count: st.status.settings })}</div>}
         </div>
         {st.status.applied !== null && (
-          <button className="btn" disabled={busy || st.status.foreign} onClick={() => void run(null)}>
-            {t("performance.turnOff")}
-          </button>
+          <div className="row">
+            {!current && (
+              <button className="btn" disabled={busy} onClick={() => void add("perf_keep_applied")}>
+                {t("performance.keep")}
+              </button>
+            )}
+            <button className="btn" disabled={busy || st.status.foreign} onClick={() => void run(null)}>
+              {t("performance.turnOff")}
+            </button>
+          </div>
         )}
       </div>
       <p className="note">{t("performance.gameClosed")}</p>
 
-      <div className="seg" role="radiogroup" aria-label={t("performance.tiers")}>
-        {(["all", ...TIERS] as const).map((x) => (
-          <button key={x} type="button" role="radio" aria-checked={tier === x} className={`seg-btn ${tier === x ? "seg-on" : ""}`} onClick={() => setTier(x)}>
-            {x === "all" ? t("library.status_all") : t(`performance.tier_${x}`)}
-          </button>
-        ))}
-      </div>
-
       <ul className="perf-grid">
-        {list.map((p) => {
+        {st.presets.map((p) => {
           const applied = st.status.applied === p.id;
           return (
             <li key={p.id} className={`perf-card ${applied ? "perf-applied" : ""}`}>
-              <div className="perf-top">
-                <span className={`tier tier-${p.tier}`}>{t(`performance.tier_${p.tier}`)}</span>
-                {p.recommended && <span className="tag tag-hero">{t("performance.recommended")}</span>}
-              </div>
               <div className="perf-name">{p.name}</div>
-              <p className="perf-effect">{t(`performance.tier_${p.tier}_hint`)}</p>
-              <p className="perf-blurb">{t(`performance.blurb.${p.id}`, { defaultValue: p.blurb })}</p>
+              <div className="slot-meta">
+                {t("performance.settingsCount", { count: p.settings })}
+                {p.skipped > 0 && ` · ${t("performance.skipped", { count: p.skipped })}`}
+              </div>
               <div className="perf-actions">
+                <button className="btn btn-quiet" disabled={busy} onClick={() => setAsking(p)}>
+                  {t("performance.delete")}
+                </button>
                 <button className="btn btn-quiet" onClick={() => void show(p.id)} aria-expanded={open === p.id}>
                   {t("performance.details")}
                 </button>
-                <button className={`btn ${p.recommended && !applied && st.status.applied === null ? "btn-primary" : ""}`} disabled={busy || applied || st.status.foreign} onClick={() => void run(p.id)}>
+                <button className="btn" disabled={busy || applied || st.status.foreign} onClick={() => void run(p.id)}>
                   {applied ? t("performance.applied") : t("performance.apply")}
                 </button>
               </div>
               <Fold open={open === p.id}>
                 <div className="perf-details">
-                  <p className="note">
-                    {t("performance.by", { author: p.author })} · {t("performance.settingsCount", { count: p.settings })}
-                    {p.skipped > 0 && ` · ${t("performance.skipped", { count: p.skipped })}`}
-                  </p>
-                  {p.license && <p className="note">{t("performance.license", { license: p.license })}</p>}
                   {!details ? (
                     "…"
                   ) : (
@@ -293,6 +325,28 @@ function Configs() {
           );
         })}
       </ul>
+
+      <section className="block">
+        <h2 className="block-title">{t("performance.addTitle")}</h2>
+        <p className="note">{t("performance.addText")}</p>
+        <input className="field" maxLength={60} value={name} placeholder={t("performance.addName")} aria-label={t("performance.addName")} onChange={(e) => setName(e.target.value)} />
+        <textarea className="field ax-text perf-paste" spellCheck={false} value={text} placeholder={t("performance.addPaste")} aria-label={t("performance.addPaste")} onChange={(e) => setText(e.target.value)} />
+        <div className="row">
+          <button type="button" className="btn btn-primary" disabled={busy || !text.trim() || !name.trim()} onClick={() => void add("perf_add", { name, text })}>
+            {t("performance.add")}
+          </button>
+          <button type="button" className="btn" disabled={busy} onClick={() => void addFile()}>
+            {t("performance.addFile")}
+          </button>
+          {added && <span className="note" role="status">{t("performance.added", { name: added.name })}</span>}
+        </div>
+      </section>
+      {asking && (
+        <Confirm
+          state={{ title: t("performance.deleteAsk", { name: asking.name }), text: st.status.applied === asking.id ? t("performance.deleteApplied") : undefined, confirm: t("performance.delete"), danger: true, onConfirm: () => void drop(asking.id) }}
+          onCancel={() => setAsking(null)}
+        />
+      )}
     </>
   );
 }

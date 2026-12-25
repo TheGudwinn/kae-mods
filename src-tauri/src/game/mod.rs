@@ -4,6 +4,7 @@ pub mod compat;
 pub mod crosshair;
 pub mod kv3;
 pub mod moments;
+pub mod graphics_sets;
 pub mod perf;
 pub mod prefs;
 #[cfg(windows)]
@@ -11,5 +12,6 @@ pub mod recorder;
 pub mod recolor;
 pub mod resource;
 pub mod rig;
+pub mod tracks;
 pub mod vanilla;
 pub mod zstd;

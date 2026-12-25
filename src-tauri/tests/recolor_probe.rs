@@ -2,8 +2,16 @@
 //! Runs only with `DEADLOCK_ADDONS` and `PROBE_OUT` set; the game folder is only read.
 use deadlock_mm_lib::game::recolor::{self, Built, Owners, Recolor, Tint};
 use deadlock_mm_lib::library::scan::scan_addons;
-use source2_model::vpk_extract::VpkArchive;
+use source2_model::{vpk_extract::VpkArchive, Resource, VtexHeader};
 use std::path::PathBuf;
+
+/// The colour textures the viewer shows for a model, as the decoded file names them.
+fn colour_textures(own: &VpkArchive, model: &str) -> Vec<String> {
+    let Ok(out) = source2_model::decode_model_glb_from_archive(own, model) else { return Vec::new() };
+    let len = u32::from_le_bytes(out.glb[12..16].try_into().unwrap()) as usize;
+    let json: serde_json::Value = serde_json::from_slice(&out.glb[20..20 + len]).unwrap();
+    json["materials"].as_array().into_iter().flatten().filter_map(|m| m["extras"]["colorTexture"].as_str().map(str::to_string)).collect()
+}
 
 #[test]
 fn recolor_probe() {
@@ -23,9 +31,7 @@ fn recolor_probe() {
         let models: Vec<String> = a.entries.iter().flatten().map(|f| f.path.clone()).filter(|p| deadlock_mm_lib::game::compat::is_hero_model(p)).collect();
         let mut seen = std::collections::BTreeSet::new();
         for m in &models {
-            for mat in source2_model::model_materials(&own, m).unwrap_or_default() {
-                seen.extend(source2_model::material_color_texture(&own, &mat));
-            }
+            seen.extend(colour_textures(&own, m));
         }
         if seen.is_empty() || mods == 4 {
             continue;
@@ -43,7 +49,8 @@ fn recolor_probe() {
     std::fs::write(&package, &bytes).unwrap();
     let made = VpkArchive::open(&package).unwrap();
     for j in jobs.iter().filter(|j| !skipped.iter().any(|(t, _)| t == j.texture())) {
-        source2_model::decode_texture_png_bytes(made.extract_entry(j.texture()).unwrap(), true).unwrap();
+        let res = Resource::parse(made.extract_entry(j.texture()).unwrap()).unwrap();
+        VtexHeader::parse(&res).unwrap().decode_level(&res.data, 0).unwrap();
     }
     let at = std::time::Instant::now();
     assert_eq!(recolor::build(&jobs, &built, &package, &game).unwrap().0, bytes);

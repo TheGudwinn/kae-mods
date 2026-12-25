@@ -1,8 +1,8 @@
 [package]
 name = "deadlock-mm"
-version = "0.3.1"
+version = "0.4.0"
 description = "Kae Mods"
-license = "GPL-3.0-only"
+license-file = "../LICENSE"
 authors = ["you"]
 edition = "2024"
 
@@ -48,7 +48,7 @@ tauri-plugin-dialog = "2.8.4"
 tauri-plugin-updater = "2"
 tauri-plugin-deep-link = "2"
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
-source2-model = { path = "source2-model" }
+kae-source2 = { path = "kae-source2" }
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
@@ -60,7 +60,7 @@ panic = "abort"
 strip = true
 
 # The model decoder (textures, meshes) is slow without optimization; the rest of the app stays quick to build.
-[profile.dev.package.source2-model]
+[profile.dev.package.kae-source2]
 opt-level = 3
 [profile.dev.package.image]
 opt-level = 3

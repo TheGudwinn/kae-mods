@@ -2,7 +2,7 @@
 
 <h1 align="center">Kae Mods</h1>
 
-<p align="center">Бесплатный менеджер модов для Deadlock с открытым кодом.<br>Ставит моды в один клик, обновляет их и помогает найти тот, что сломался после патча.</p>
+<p align="center">Бесплатный менеджер модов для Deadlock, исходный код доступен для просмотра.<br>Ставит моды в один клик, обновляет их и помогает найти тот, что сломался после патча.</p>
 
 <p align="center">
   <b><a href="https://kaemods.cc/ru/download/">Скачать</a></b> ·
@@ -48,8 +48,8 @@
 
 ## Благодарности
 
-3D-просмотр героев, чтение моделей Source 2 и пресеты производительности взяты из [Deadlock Mod Manager](https://github.com/deadlock-mod-manager/deadlock-mod-manager) – [Stormix](https://github.com/Stormix) и участники проекта (GPL-3.0). Разбор форматов Source 2 опирается на [ValveResourceFormat](https://github.com/ValveResourceFormat/ValveResourceFormat) (MIT). Подробности в [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES.md)
+Разбор форматов Source 2 опирается на [ValveResourceFormat](https://github.com/ValveResourceFormat/ValveResourceFormat) (MIT). Подробности в [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES.md)
 
 ## Лицензия
 
-[GPL-3.0](LICENSE). Проект сообщества, не связан с Valve
+© 2026 TheGudwinn и edgem. [PolyForm Strict License 1.0.0](LICENSE): бесплатно для некоммерческого использования; распространять программу, менять её и делать на её основе своё можно только с нашего разрешения. Версии до 0.3.1 включительно вышли под GPL-3.0 и остаются под ней. Проект сообщества, не связан с Valve

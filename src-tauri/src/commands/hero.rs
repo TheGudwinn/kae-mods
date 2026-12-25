@@ -1,4 +1,5 @@
 //! 3D preview of heroes: the base game's model or the model a mod puts in its place.
+use crate::game::tracks;
 use super::library::game;
 use super::AppState;
 use std::path::Path;
@@ -6,23 +7,11 @@ use std::sync::Arc;
 use sha2::Digest;
 use tauri::State;
 
-const BINDINGS: &str = include_str!("../../assets/hero-model-bindings.json");
-
 fn err<E: std::fmt::Display>(e: E) -> String {
     e.to_string()
 }
 
-/// The model the game itself uses for a hero, from the table of hero code -> model.
-fn base_models(code: &str) -> Vec<String> {
-    let v: serde_json::Value = serde_json::from_str(BINDINGS).unwrap_or_default();
-    v["bindings"][format!("hero_{code}")]
-        .as_array()
-        .map(|a| a.iter().filter_map(|p| p.as_str()).map(|p| format!("{p}_c")).collect())
-        .unwrap_or_default()
-}
-
-/// The model the game's own hero table names (`scripts/heroes.vdata`), which follows game updates; the
-/// bundled table is only the fallback.
+/// The model the game's own hero table names (`scripts/heroes.vdata`), so it follows game updates.
 fn game_models(base: &source2_model::vpk_extract::VpkArchive, code: &str) -> Vec<String> {
     let from_game = (|| {
         let bytes = base.extract_entry("scripts/heroes.vdata_c").ok()?;
@@ -31,10 +20,7 @@ fn game_models(base: &source2_model::vpk_extract::VpkArchive, code: &str) -> Vec
         let path = data.get(&format!("hero_{code}"))?.get("m_strModelName")?.as_string()?.to_string();
         Some(format!("{}_c", path.to_ascii_lowercase()))
     })();
-    match from_game {
-        Some(p) => vec![p],
-        None => base_models(code),
-    }
+    from_game.into_iter().collect()
 }
 
 /// The base game's model path of a hero.
@@ -137,15 +123,6 @@ pub fn render(citadel: &Path, addons: &Path, hero: &str, codes: &[String], addon
     Ok(out.glb)
 }
 
-/// Like `render`, with the game's animation `clip` (a file stem) baked into the glTF instead of the still pose.
-pub fn render_clip(citadel: &Path, addons: &Path, hero: &str, codes: &[String], addon: Option<&str>, clip: Option<&str>) -> Result<Vec<u8>, String> {
-    let (base, own, model) = open_hero(citadel, addons, hero, codes, addon)?;
-    let archive = own.as_ref().unwrap_or(&*base);
-    let out = source2_model::decode_model_glb_from_archive(archive, &model).map_err(err)?;
-    let out = source2_model::pose_model_with_clip(out, &base, archive, &model, clip);
-    Ok(out.glb)
-}
-
 /// The hero as a binary glTF. `addon` is the file name of a mod in the game's `addons` folder; without it
 /// the base game's model is drawn. Textures a mod does not carry are taken from the base game.
 #[tauri::command]
@@ -192,24 +169,6 @@ pub struct AnimChoice {
     pub ability: Option<String>,
 }
 
-/// The bone tracks of one choice, on one timeline (see `hero_animation`).
-#[derive(serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AnimTracks {
-    pub duration: f32,
-    pub times: Vec<f32>,
-    pub tracks: Vec<BoneTrack>,
-}
-
-#[derive(serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct BoneTrack {
-    pub name: String,
-    pub positions: Vec<f32>,
-    pub rotations: Vec<f32>,
-    pub scales: Vec<f32>,
-}
-
 fn clean_hero(hero: &str) -> Result<String, String> {
     let code = hero.trim_start_matches("hero_").to_ascii_lowercase();
     if code.is_empty() || !code.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
@@ -251,18 +210,12 @@ pub async fn hero_animations(state: State<'_, AppState>, hero: String, ability_n
     .map_err(err)?
 }
 
-const SAMPLE_RATE: f32 = 30.0;
-const STATIC_CLIP_SECONDS: f32 = 0.1;
-const MAX_SEQUENCE_SECONDS: f32 = 30.0;
-const MAX_SAMPLED_TRANSFORMS: usize = 180_000;
-const MAX_ANIMATED_BONES: usize = 2048;
-
 /// Decodes `clip_paths` back to back into one timeline of bone tracks, retargeted to the skeleton of the hero's
 /// model (the mod's own when the skin ships one), so an action made of several clips plays as one animation.
 #[tauri::command]
-pub async fn hero_animation(state: State<'_, AppState>, hero: String, codes: Option<Vec<String>>, addon: Option<String>, clip_paths: Vec<String>) -> Result<AnimTracks, String> {
+pub async fn hero_animation(state: State<'_, AppState>, hero: String, codes: Option<Vec<String>>, addon: Option<String>, clip_paths: Vec<String>) -> Result<tracks::AnimTracks, String> {
     let g = game(&state)?;
-    tokio::task::spawn_blocking(move || -> Result<AnimTracks, String> {
+    tokio::task::spawn_blocking(move || -> Result<tracks::AnimTracks, String> {
         use source2_model::{nm_anim, skeleton, Resource};
         if clip_paths.is_empty() || clip_paths.len() > nm_anim::MAX_PREVIEW_SEQUENCE_CLIPS {
             return Err("bad_clips".into());
@@ -277,96 +230,12 @@ pub async fn hero_animation(state: State<'_, AppState>, hero: String, codes: Opt
         let mut clips = Vec::with_capacity(clip_paths.len());
         for path in &clip_paths {
             let animation = nm_anim::load_nm_animation_from_archive(archive, path).map_err(err)?;
-            if animation.clip.additive {
-                return Err("additive_clip".into());
-            }
-            if !skeleton.bones.iter().any(|b| animation.skeleton.bone_names.iter().any(|n| n.eq_ignore_ascii_case(&b.name))) {
-                return Err("skeleton_mismatch".into());
-            }
             clips.push(animation);
         }
-        // the bones that need tracks: those the clips move and the cloth roots pinned to them; the rest hold their
-        // pose, which the loaded model already has
-        let mut driven: Vec<bool> = skeleton.bones.iter().map(skeleton::Bone::is_procedural_cloth_root).collect();
-        for animation in &clips {
-            for (d, r) in driven.iter_mut().zip(nm_anim::retargeted_bones(&animation.skeleton.bone_names, &skeleton)) {
-                *d |= r;
-            }
-        }
-        let driven_count = driven.iter().filter(|d| **d).count();
-        if driven_count == 0 || driven_count > MAX_ANIMATED_BONES {
-            return Err("too_many_bones".into());
-        }
-        let plan = sampling_plan(&clips.iter().map(|a| (a.clip.frame_count, a.clip.duration_seconds)).collect::<Vec<_>>(), driven_count)?;
-        let total_frames: usize = plan.iter().map(|(_, n)| *n).sum();
-        let mut times = Vec::with_capacity(total_frames);
-        let mut tracks: Vec<BoneTrack> = skeleton
-            .bones
-            .iter()
-            .zip(&driven)
-            .filter(|(_, d)| **d)
-            .map(|(b, _)| BoneTrack { name: b.name.clone(), positions: Vec::with_capacity(total_frames * 3), rotations: Vec::with_capacity(total_frames * 4), scales: Vec::with_capacity(total_frames * 3) })
-            .collect();
-        let mut offset = 0.0f32;
-        for (animation, (duration, samples)) in clips.iter().zip(plan) {
-            for frame in 0..samples {
-                let time = duration * frame as f32 / (samples - 1) as f32;
-                times.push(offset + time);
-                let sampled = animation.sample_pose(time, false).map_err(err)?;
-                let mut pose = nm_anim::retarget_nm_pose(animation, &sampled, &skeleton);
-                skeleton.pin_procedural_cloth_roots(&mut pose);
-                let driven_pose = pose.into_iter().zip(&driven).filter_map(|(t, d)| d.then_some(t));
-                for (track, t) in tracks.iter_mut().zip(driven_pose) {
-                    if !t.translation.iter().chain(&t.rotation).chain(&t.scale).all(|v| v.is_finite()) {
-                        return Err("bad_transform".into());
-                    }
-                    track.positions.extend(t.translation);
-                    track.rotations.extend(t.rotation);
-                    track.scales.extend(t.scale);
-                }
-            }
-            // one frame of blend between clips keeps keyframe times strictly increasing
-            offset += duration + 1.0 / SAMPLE_RATE;
-        }
-        Ok(AnimTracks { duration: offset - 1.0 / SAMPLE_RATE, times, tracks })
+        tracks::build(&skeleton, &clips)
     })
     .await
     .map_err(err)?
-}
-
-/// Per clip: its length in seconds and how many samples it gets. Every clip keeps both endpoints; when the whole
-/// sequence would be too heavy the samples are shared out proportionally, never shortening the motion.
-fn sampling_plan(clips: &[(usize, f32)], bone_count: usize) -> Result<Vec<(f32, usize)>, String> {
-    if clips.is_empty() || bone_count == 0 {
-        return Err("bad_clips".into());
-    }
-    let mut plan = Vec::with_capacity(clips.len());
-    for &(frames, duration) in clips {
-        if frames == 0 {
-            return Err("empty_clip".into());
-        }
-        let duration = if frames == 1 && duration == 0.0 {
-            STATIC_CLIP_SECONDS
-        } else if !duration.is_finite() || duration <= f32::EPSILON {
-            return Err("bad_duration".into());
-        } else {
-            duration
-        };
-        let samples = if frames > 1 { (duration * SAMPLE_RATE).ceil() as usize + 1 } else { 2 };
-        plan.push((duration, samples));
-    }
-    let total_seconds = plan.iter().map(|(d, _)| *d).sum::<f32>() + (clips.len() - 1) as f32 / SAMPLE_RATE;
-    if total_seconds > MAX_SEQUENCE_SECONDS {
-        return Err("too_long".into());
-    }
-    let budget = (MAX_SAMPLED_TRANSFORMS / bone_count).checked_sub(2 * clips.len()).ok_or("too_complex")?;
-    let wanted: usize = plan.iter().map(|(_, n)| n - 2).sum();
-    if wanted > budget {
-        for (_, n) in &mut plan {
-            *n = 2 + (*n - 2) * budget / wanted;
-        }
-    }
-    Ok(plan)
 }
 
 /// Animations that mean something to a person looking at a skin. Directional run variants, aim offsets and
@@ -407,7 +276,7 @@ pub async fn hero_clips(state: State<'_, AppState>, hero: String) -> Result<Vec<
 }
 
 /// Bumped when the decoder changes what it writes, so old cache files are not used.
-const CACHE_VERSION: u32 = 7;
+const CACHE_VERSION: u32 = 8;
 const CACHE_KEEP: usize = 40;
 const CACHE_MAX_BYTES: u64 = 300 * 1024 * 1024;
 
@@ -427,6 +296,22 @@ fn prune(dir: &Path, keep: usize, max_bytes: u64) {
 
 #[cfg(test)]
 mod tests {
+    /// Key-values as JSON, for the dumps below.
+    fn json(v: &source2_model::kv3::KvValue) -> serde_json::Value {
+        use source2_model::kv3::KvValue as K;
+        match v {
+            K::Null => serde_json::Value::Null,
+            K::Bool(x) => (*x).into(),
+            K::Int(x) => (*x).into(),
+            K::UInt(x) => (*x).into(),
+            K::Float(x) => (*x).into(),
+            K::String(x) => x.as_str().into(),
+            K::Binary(x) => format!("{} bytes", x.len()).into(),
+            K::Array(x) => x.iter().map(json).collect(),
+            K::Object(x) => x.iter().map(|(k, v)| (k.clone(), json(v))).collect(),
+        }
+    }
+
     #[test]
     fn the_cache_is_limited_by_count_and_size() {
         let make = |sizes: &[usize]| {
@@ -476,7 +361,7 @@ mod tests {
         let b = a.extract_entry("scripts/heroes.vdata_c").unwrap();
         let res = source2_model::Resource::parse(b).unwrap();
         let v = source2_model::kv3::parse(res.block_bytes("DATA").unwrap()).unwrap();
-        std::fs::write("D:/ref/heroes_vdata.json", serde_json::to_string_pretty(&v.to_json()).unwrap()).unwrap();
+        std::fs::write("D:/ref/heroes_vdata.json", serde_json::to_string_pretty(&json(&v)).unwrap()).unwrap();
     }
 
     #[test]
@@ -498,7 +383,7 @@ mod tests {
                 let Ok(res) = source2_model::Resource::parse(bytes) else { failed += 1; continue };
                 match source2_model::VtexHeader::parse(&res) {
                     Ok(h) => {
-                        let ok = h.decode(&res.data).is_ok();
+                        let ok = h.decode_level(&res.data, 0).is_ok();
                         *formats.entry(format!("{:?}{}", h.format, if ok { "" } else { "(FAIL)" })).or_default() += 1;
                     }
                     Err(_) => failed += 1,
@@ -550,10 +435,10 @@ mod tests {
             let res = source2_model::Resource::parse(arc.extract_entry(&e).unwrap()).unwrap();
             if e.ends_with(".vmat_c") {
                 let v = source2_model::kv3::parse(res.block_bytes("DATA").unwrap()).unwrap();
-                std::fs::write(format!("D:/ref/pd_{name}.json"), serde_json::to_string_pretty(&v.to_json()).unwrap()).unwrap();
+                std::fs::write(format!("D:/ref/pd_{name}.json"), serde_json::to_string_pretty(&json(&v)).unwrap()).unwrap();
             } else if e.ends_with(".vtex_c") {
                 let h = source2_model::VtexHeader::parse(&res).unwrap();
-                if let Ok(d) = h.decode(&res.data) {
+                if let Ok(d) = h.decode_level(&res.data, 0) {
                     std::fs::write(format!("D:/ref/pd_{name}.{}x{}.rgba", d.width, d.height), &d.rgba).unwrap();
                     println!("PD {name} {}x{}", d.width, d.height);
                 }
@@ -600,29 +485,8 @@ mod tests {
                 for l in 0..h.num_mip_levels.max(1) as u32 {
                     unc += h.format.mip_byte_size((h.width as u32 >> l).max(1), (h.height as u32 >> l).max(1)).unwrap_or(0);
                 }
-                println!("TEX {file} {e}\n   v{} flags={:#x} {}x{} d{} {:?} mips={} extra={:?} data_off={} data_len={} sum_unc={unc}",
-                    h.version, h.flags, h.width, h.height, h.depth, h.format, h.num_mip_levels, h.extra, h.data_offset, res.data.len(), );
-            }
-        }
-    }
-
-    #[test]
-    #[ignore]
-    fn clips() {
-        use source2_model::vpk_extract::VpkArchive;
-        let citadel = std::path::Path::new("D:/SteamLibrary/steamapps/common/Deadlock/game/citadel");
-        let base = VpkArchive::open(&citadel.join("pak01_dir.vpk")).unwrap();
-        for code in ["lash", "orion", "inferno", "tengu", "hornet", "nano", "necro", "vampirebat", "mirage", "wraith"] {
-            let model = super::game_models(&base, code).remove(0);
-            for clip in [Some("weapon_stand_idle"), Some("idle"), Some("stand_idle"), None] {
-                match source2_model::nm_anim::resolve_nm_clip_from_archive(&base, &model, clip, None) {
-                    Ok(Some(r)) => {
-                        let a = source2_model::nm_anim::load_nm_animation_from_archive(&base, &r.clip_path).unwrap();
-                        println!("CLIP {code} want={clip:?} -> {} frames={} dur={:.2}s fps={:.1}", r.clip_path, a.clip.frame_count, a.clip.duration_seconds, a.fps());
-                    }
-                    Ok(None) => println!("CLIP {code} want={clip:?} -> none"),
-                    Err(e) => println!("CLIP {code} want={clip:?} ERR {e}"),
-                }
+                println!("TEX {file} {e}\n   flags={:#x} {}x{} d{} {:?} mips={} data_off={} data_len={} sum_unc={unc}",
+                    h.flags, h.width, h.height, h.depth, h.format, h.num_mip_levels, h.data_offset, res.data.len(), );
             }
         }
     }
@@ -640,35 +504,6 @@ mod tests {
             let names: Vec<&str> = clips.iter().map(|c| c.rsplit('/').next().unwrap()).collect();
             println!("NAMES {code} {} clips: {}", names.len(), names.join(" "));
         }
-    }
-
-    #[test]
-    #[ignore]
-    fn clip_render() {
-        let citadel = std::path::Path::new("D:/SteamLibrary/steamapps/common/Deadlock/game/citadel");
-        let addons = citadel.join("addons");
-        for (h, c) in [("lash", Some("ability_flog")), ("lash", None), ("orion", Some("ability_guided_arrow_fire")), ("orion", None), ("orion", Some("ability_generic_cast")), ("orion", Some("ability_power_jump_leap_up"))] {
-            let t0 = std::time::Instant::now();
-            let glb = super::render_clip(citadel, &addons, h, &[], None, c).unwrap();
-            let len = u32::from_le_bytes(glb[12..16].try_into().unwrap()) as usize;
-            let json: serde_json::Value = serde_json::from_slice(&glb[20..20 + len]).unwrap();
-            println!("CLIP {h} {c:?} {:?} {} KB anims={}", t0.elapsed(), glb.len() / 1024, json["animations"].as_array().map(|a| a.len()).unwrap_or(0));
-        }
-    }
-
-    #[test]
-    #[ignore]
-    fn dump_abilities() {
-        let citadel = std::path::Path::new("D:/SteamLibrary/steamapps/common/Deadlock/game/citadel");
-        let a = source2_model::vpk_extract::VpkArchive::open(&citadel.join("pak01_dir.vpk")).unwrap();
-        for e in a.list_entries().iter().filter(|e| e.contains("vdata_c") && e.starts_with("scripts/")) {
-            println!("VDATA {e}");
-        }
-        let b = a.extract_entry("scripts/abilities.vdata_c").unwrap();
-        let res = source2_model::Resource::parse(b).unwrap();
-        let v = source2_model::kv3::parse(res.block_bytes("DATA").unwrap()).unwrap();
-        std::fs::create_dir_all("D:/ref").unwrap();
-        std::fs::write("D:/ref/abilities_vdata.json", serde_json::to_string_pretty(&v.to_json()).unwrap()).unwrap();
     }
 
     #[test]
@@ -699,7 +534,7 @@ mod tests {
         for (name, &i) in &mi {
             let Some(&j) = gi.get(name) else { continue };
             let (a, b) = (&m.bones[i], &g.bones[j]);
-            let pn = |s: &source2_model::Skeleton, b: &source2_model::Bone| if b.parent < 0 { "-".to_string() } else { s.bones[b.parent as usize].name.clone() };
+            let pn = |s: &source2_model::skeleton::Skeleton, b: &source2_model::skeleton::Bone| if b.parent < 0 { "-".to_string() } else { s.bones[b.parent as usize].name.clone() };
             if pn(&m, a) != pn(&g, b) { parent_diff += 1; if parent_diff <= 5 { println!("SK parent {name}: mod={} game={}", pn(&m, a), pn(&g, b)); } }
             let dr: f32 = a.bind_rot.iter().zip(&b.bind_rot).map(|(x, y)| (x - y).abs()).sum();
             let dp: f32 = a.bind_pos.iter().zip(&b.bind_pos).map(|(x, y)| (x - y).abs()).sum();
@@ -741,7 +576,7 @@ mod tests {
         let base = source2_model::vpk_extract::VpkArchive::open(&citadel.join("pak01_dir.vpk")).unwrap();
         let res = source2_model::Resource::parse(base.extract_entry("scripts/heroes.vdata_c").unwrap()).unwrap();
         let data = source2_model::kv3::parse(res.block_bytes("DATA").unwrap()).unwrap();
-        let j = data.to_json();
+        let j = json(&data);
         for (k, v) in j.as_object().unwrap() {
             if !k.starts_with("hero_") { continue; }
             let flags: Vec<String> = v.as_object().map(|o| o.iter().filter(|(n, x)| n.starts_with("m_b") && x.is_boolean()).filter(|(n, _)| ["disabled", "selectable", "development", "released", "hidden", "enabled", "available", "playable", "testing"].iter().any(|w| n.to_ascii_lowercase().contains(w))).map(|(n, x)| format!("{n}={x}")).collect()).unwrap_or_default();
@@ -776,7 +611,7 @@ mod tests {
                 let Ok(bytes) = arc.extract_entry(e) else { continue };
                 let Ok(res) = source2_model::Resource::parse(bytes) else { continue };
                 let Ok(h) = source2_model::VtexHeader::parse(&res) else { continue };
-                let Ok(d) = h.decode(&res.data) else { continue };
+                let Ok(d) = h.decode_level(&res.data, 0) else { continue };
                 let n = (d.width * d.height) as usize;
                 let mut st = [(255u8, 0u8, 0u64); 4];
                 for p in d.rgba.chunks_exact(4).take(n) {
@@ -800,7 +635,7 @@ mod tests {
                 let Ok(res) = source2_model::Resource::parse(bytes) else { continue };
                 let Some(b) = res.block_bytes("DATA") else { continue };
                 let Ok(v) = source2_model::kv3::parse(b) else { continue };
-                let j = v.to_json();
+                let j = json(&v);
                 let tex: Vec<String> = j["m_textureParams"].as_array().map(|a| a.iter().map(|t| format!("{}={}", t["m_name"].as_str().unwrap_or(""), t["m_pValue"].as_str().unwrap_or("").rsplit('/').next().unwrap_or(""))).collect()).unwrap_or_default();
                 let fl: Vec<String> = j["m_floatParams"].as_array().map(|a| a.iter().map(|t| format!("{}={}", t["m_name"].as_str().unwrap_or(""), t["m_flValue"])).collect()).unwrap_or_default();
                 let ints: Vec<String> = j["m_intParams"].as_array().map(|a| a.iter().map(|t| format!("{}={}", t["m_name"].as_str().unwrap_or(""), t["m_nValue"])).collect()).unwrap_or_default();

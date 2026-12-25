@@ -2,24 +2,20 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
-import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
-import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
-import { SMAAPass } from "three/examples/jsm/postprocessing/SMAAPass.js";
-import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { call } from "../../lib/api";
 import Range from "../../components/Range";
 import Icon from "../../components/Icons";
 import Select from "../../components/Select";
-import { installAnimatedMaterials, type AnimatedMaterials } from "./render/animatedMaterials";
-import { attachNprOutlines } from "./render/nprOutline";
+import { assignAbilitySlots, type PreviewAnimationChoice } from "./scene/actions";
+import { applyGroups, readGroups, type BodyGroup } from "./scene/bodyGroups";
+import { createPreviewClip, type PreviewAnimation } from "./scene/clip";
+import { installLiveMaterials, type LiveMaterials } from "./scene/liveMaterials";
+import { attachOutlines, type Outlines } from "./scene/outline";
+import { createStage, VIEW_FROM } from "./scene/stage";
 import { installRecolor, NO_TINT, sameTint, textureOf, type Recolor, type Tint } from "./render/recolor";
 import ColorPanel, { type ColorPart } from "./ColorPanel";
 import { humanizeError } from "../../lib/format";
-import { createPreviewClip, type PreviewAnimation } from "./render/previewAnimation";
-import { assignAbilitySlots, type PreviewAnimationChoice } from "./render/previewActions";
 import { BG_COLOR, DEFAULT_CFG, LIGHTS, loadCfg, saveCapture, storeCfg, type Bg, type LightPreset, type ViewerCfg } from "./viewerConfig";
 
 type Props = { hero: string; codes: string[]; addon: string | null };
@@ -106,48 +102,6 @@ const clipLabel = (n: string, ru: boolean) =>
 
 const clock2 = (s: number) => Math.floor(s / 60) + ":" + (s % 60).toFixed(2).padStart(5, "0");
 
-type Choice = { name: string; bit: number };
-type BodyGroup = { name: string; choices: Choice[] };
-
-/**
- * Switchable body groups of the model (a skin can ship a second form, such as a transformed ultimate).
- * The game shows one choice per group; a viewer that shows every mesh draws all forms at once.
- * Choices without meshes are left out: skins often keep the table but drop the alternates.
- */
-function readGroups(root: THREE.Object3D): { groups: BodyGroup[]; chosen: Record<string, number> } {
-  const meta = root.userData as { meshGroups?: { bodyGroup: string; name: string; bit: number }[]; defaultMeshGroups?: number[] };
-  const drawn = new Set<number>();
-  root.traverse((o) => {
-    const bits = (o as THREE.Mesh).isMesh ? ((o as THREE.Mesh).geometry.userData as { meshGroups?: number[] }).meshGroups : undefined;
-    for (const b of bits ?? []) drawn.add(b);
-  });
-  const byName = new Map<string, BodyGroup>();
-  for (const c of meta.meshGroups ?? []) {
-    if (!drawn.has(c.bit)) continue;
-    const g = byName.get(c.bodyGroup) ?? { name: c.bodyGroup, choices: [] };
-    g.choices.push({ name: c.name, bit: c.bit });
-    byName.set(c.bodyGroup, g);
-  }
-  const shown = new Set(meta.defaultMeshGroups ?? []);
-  const groups = [...byName.values()].filter((g) => g.choices.length > 1);
-  const chosen: Record<string, number> = {};
-  for (const g of groups) chosen[g.name] = (g.choices.find((c) => shown.has(c.bit)) ?? g.choices[0]).bit;
-  return { groups, chosen };
-}
-
-/** Shows the meshes of the chosen choices and hides the other choices of the same groups. */
-function applyGroups(root: THREE.Object3D, groups: BodyGroup[], chosen: Record<string, number>) {
-  const switchable = new Set(groups.flatMap((g) => g.choices.map((c) => c.bit)));
-  const shown = new Set(Object.values(chosen));
-  root.traverse((o) => {
-    const m = o as THREE.Mesh;
-    if (!m.isMesh) return;
-    const bits = (m.geometry.userData as { meshGroups?: number[] }).meshGroups;
-    if (!bits || !bits.some((b) => switchable.has(b))) return;
-    m.visible = bits.some((b) => shown.has(b));
-  });
-}
-
 /** A model viewer: drag to orbit, wheel to zoom, right button to pan. */
 export default function HeroViewer({ hero, codes, addon }: Props) {
   const { t, i18n } = useTranslation();
@@ -199,49 +153,18 @@ export default function HeroViewer({ hero, codes, addon }: Props) {
   useEffect(() => {
     const el = host.current;
     if (!el) return;
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    // A filmic curve and strong lights give glossy parts the highlights they have in the game; the final
-    // OutputPass applies this curve to the post-processed frame.
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.95;
-    el.appendChild(renderer.domElement);
-    const scene = new THREE.Scene();
+    const stage = createStage(el);
+    const { renderer, scene, camera, composer, bloom, smaa } = stage;
+    const { key, rim, hemi } = stage.lights;
     scene.background = new THREE.Color(0x09090b);
-    const camera = new THREE.PerspectiveCamera(35, 1, 0.01, 1000);
-    // Image-based light from a neutral studio: surfaces keep the colours of their textures
-    // (plain coloured lamps tint pale skin) and glossy parts have something to reflect.
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    const room = new RoomEnvironment();
-    scene.environment = pmrem.fromScene(room, 0.04).texture;
-    scene.environmentIntensity = 1;
-    const hemi = new THREE.HemisphereLight(0xe9eef9, 0x242022, 0.35);
-    scene.add(hemi);
-    const key = new THREE.DirectionalLight(0xfff1dc, 1.1);
-    key.position.set(2.8, 4.2, 3.6);
-    scene.add(key);
-    const rim = new THREE.DirectionalLight(0xff4965, 0.6);
-    rim.position.set(-3.5, 2.4, -2.4);
-    scene.add(rim);
-    // The scene is drawn in HDR (with a stencil buffer for the outlines) and blooms only what is brighter than
-    // white: self-lit material, whose glTF emissive strength runs past 1. Tone mapping happens once, in the output pass.
-    const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, stencilBuffer: true }));
-    composer.addPass(new RenderPass(scene, camera));
-    const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.3, 0.3, 1.2);
-    composer.addPass(bloom);
-    composer.addPass(new OutputPass());
-    // the composer's targets have no multisampling of their own, so edges are smoothed as a last pass
-    const smaa = new SMAAPass(1, 1);
-    composer.addPass(smaa);
     let grid: THREE.GridHelper | null = null;
     let restPose: { bone: THREE.Bone; position: THREE.Vector3; quaternion: THREE.Quaternion; scale: THREE.Vector3 }[] = [];
     let action: THREE.AnimationAction | null = null;
     let live: ViewerCfg = cfgRef.current;
     let hits: { x: number; y: number; dir: THREE.Vector3 }[] = [];
     // the game's own material animation (scrolling, jitter, translucency, self-illumination) and the toon outline
-    let animated: AnimatedMaterials | null = null;
-    let outlines: ReturnType<typeof attachNprOutlines> | null = null;
+    let animated: LiveMaterials | null = null;
+    let outlines: Outlines | null = null;
     let recolor: Recolor | null = null;
     let simTime = 0;
     let running = true;
@@ -288,10 +211,7 @@ export default function HeroViewer({ hero, codes, addon }: Props) {
     const resize = () => {
       const w = el.clientWidth || 1;
       const h = el.clientHeight || 1;
-      renderer.setSize(w, h);
-      composer.setPixelRatio(renderer.getPixelRatio());
-      composer.setSize(w, h);
-      camera.aspect = w / h;
+      stage.setSize(w, h);
       if (inset > 0 && inset < h) {
         const part = (h - inset) / h;
         camera.setViewOffset(w * part, h * part, (w * part - w) / 2, 0, w, h);
@@ -496,9 +416,9 @@ export default function HeroViewer({ hero, codes, addon }: Props) {
         }
         model = gltf.scene;
         // The model is drawn as the exporter describes it (sidedness, blending, emissive strength); the game's
-        // own material animation and the toon outline are layered on top, as Deadlock Mod Manager does.
+        // own material animation and the toon outline are layered on top.
         simTime = 0;
-        const installed = await installAnimatedMaterials(model, (index) => gltf.parser.getDependency("texture", index));
+        const installed = await installLiveMaterials(model, (index) => gltf.parser.getDependency("texture", index));
         if (ticket !== showTicket) {
           installed.dispose();
           disposeTree(gltf.scene);
@@ -508,7 +428,7 @@ export default function HeroViewer({ hero, codes, addon }: Props) {
         animated = installed;
         if (animated.diagnostics.length > 0) console.warn("hero materials", animated.diagnostics);
         recolor = installRecolor(model);
-        outlines = attachNprOutlines(model);
+        outlines = attachOutlines(model);
         outlines.setViewportHeight(Math.max(el.clientHeight, 1));
         outlines.setVisible(live.outlines);
         scene.add(model);
@@ -529,8 +449,7 @@ export default function HeroViewer({ hero, codes, addon }: Props) {
         const r = Math.max(size.x, size.y, size.z) || 1;
         const dist = (r / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) * 1.25;
         // the game's models face +X: look at the hero from the front, slightly to one side and above
-        const dir = new THREE.Vector3(0.88, 0.12, 0.46).normalize();
-        home = { pos: mid.clone().addScaledVector(dir, dist), target: mid };
+        home = { pos: mid.clone().addScaledVector(VIEW_FROM, dist), target: mid };
         camera.near = r / 100;
         camera.far = r * 100;
         camera.updateProjectionMatrix();
@@ -567,13 +486,8 @@ export default function HeroViewer({ hero, codes, addon }: Props) {
       controls.dispose();
       animated?.dispose();
       outlines?.dispose();
-      composer.dispose();
       if (model) disposeTree(model);
-      scene.environment?.dispose();
-      pmrem.dispose();
-      room.dispose();
-      renderer.dispose();
-      renderer.domElement.remove();
+      stage.dispose();
       api.current = null;
     };
   }, []);
