@@ -75,6 +75,10 @@ export function storeCfg(c: ViewerCfg) {
   }
 }
 
+/** What the page can record a clip as, or undefined when it cannot. */
+export const videoType = () =>
+  typeof MediaRecorder === "undefined" ? undefined : ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"].find((m) => MediaRecorder.isTypeSupported(m));
+
 /** Saves a capture: through the save dialog in the app, as a normal download in a plain browser. Returns false when cancelled. */
 export async function saveCapture(blob: Blob, name: string, ext: "png" | "webm", title: string): Promise<boolean> {
   if (!isTauri) {
