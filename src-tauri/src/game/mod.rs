@@ -1,5 +1,6 @@
 //! Launching the game, performance presets and the repair checks.
 pub mod checks;
+pub mod city;
 pub mod compat;
 pub mod crosshair;
 pub mod entrance;

@@ -166,6 +166,8 @@ pub fn run() {
             commands::look_wear,
             commands::look_keep,
             commands::look_return,
+            commands::city_state,
+            commands::city_save,
             commands::entrance_state,
             commands::entrance_stale,
             commands::entrance_save,

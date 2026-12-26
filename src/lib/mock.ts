@@ -3,6 +3,8 @@ import { albumInstalled, albumMod } from "../features/album/mock";
 import { looksMock } from "./looks.mock";
 import type { AddonContent, Content, InstalledMod, Mod, ModDetails, QueueRow, SettingsView } from "./api";
 
+const city: Record<string, string | null> = {};
+
 const img = "https://images.gamebanana.com/img/ss/mods/";
 const mk = (id: number, name: string, author: string, category: string, likes: number, views: number, thumb: string): Mod => ({
   source: "gamebanana",
@@ -356,6 +358,17 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
     case "ability_sounds":
       return r([["pak02_dir.vpk", "pak05_dir.vpk"], ["pak05_dir.vpk"], [], []].map((addons, i) => ({ class: `ability_${i + 1}`, count: i === 2 ? 0 : 5, addons, pick: i === 1 ? "game" : null })));
     case "ability_sounds_save":
+      return r({ changed: true, shown: [], skipped: [] });
+    case "city_state":
+      return r(
+        ([["theatre", 582, 828], ["theatre", 400, 1376], ["theatre", 684, 520], ["theatre", 1142, 328], ["boards", 346, 560], ["boards", 346, 560], ["signs", 484, 484], ["banners", 880, 3936]] as const).map(([group, width, height], i) => {
+          const id = `${group}-${i}`;
+          const original = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="hsl(${i * 47} 25% 35%)"/></svg>`)}`;
+          return { id, group, width, height, original, mine: city[id] ?? null };
+        }),
+      );
+    case "city_save":
+      for (const [id, data] of Object.entries((args?.pictures ?? {}) as Record<string, string | null>)) city[id] = data && `data:image/jpeg;base64,${data}`;
       return r({ changed: true, shown: [], skipped: [] });
     case "entrance_state":
       return r({ worn: { addon: null, sign: "game" }, banned: false, kept: null, stale: false, others: [{ file: "pak05_dir.vpk", merged: true }], sounds: ["UI.RevealRank", "UI.Ranked.Calibration.Complete"] });

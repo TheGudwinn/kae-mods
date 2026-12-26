@@ -2434,5 +2434,38 @@
       "no_picture": "The picture could not be taken. Wait until the model has loaded.",
       "picture_too_large": "The picture came out too large."
     }
+  },
+  "city": {
+    "title": "My city",
+    "subtitle": "Your pictures on the posters, billboards and banners of the map.",
+    "back": "Back",
+    "many": "Spread pictures",
+    "save": "Put in the game",
+    "saving": "Writing…",
+    "clear": "Bring all game posters back",
+    "only": "Click a poster and choose a picture. Only you see it.",
+    "waiting_one": "Not in the game yet: {{count}} poster. Press “Put in the game”.",
+    "waiting_other": "Not in the game yet: {{count}} posters. Press “Put in the game”.",
+    "spread": "The pictures are spread over all places. Click any to change it, then press “Put in the game”.",
+    "saved": "Done. The posters change the next time the game starts.",
+    "partly": "Some posters could not be written: the game has changed those files.",
+    "none": "This version of the game has none of the posters we know.",
+    "choose": "choose a picture",
+    "reset": "bring the game’s poster back",
+    "groups": {
+      "theatre": "Theatre posters",
+      "boards": "Billboards",
+      "signs": "Signs",
+      "banners": "Banners"
+    },
+    "cropTitle": "How to hang the picture",
+    "cropHint": "Drag the picture to move it, use the wheel to come closer.",
+    "zoom": "Zoom",
+    "cancel": "Cancel",
+    "ok": "Hang it",
+    "err": {
+      "not_a_picture": "This is not a PNG, JPG or WebP picture, or the file is damaged.",
+      "picture_too_large": "The picture is too large."
+    }
   }
 }

@@ -24,7 +24,7 @@ export const HEROES: Hero[] = [
   { name: "Infernus", codes: ["inferno", "infernus"] },
   { name: "Ivy", codes: ["tengu", "ivy"] },
   { name: "Kelvin", codes: ["kelvin"] },
-  { name: "Lady Geist", codes: ["spectre", "ghost", "geist", "lady_geist"] },
+  { name: "Lady Geist", codes: ["ghost", "spectre", "geist", "lady_geist"] },
   { name: "Lash", codes: ["lash"] },
   { name: "McGinnis", codes: ["forge", "engineer", "mcginnis"] },
   { name: "Mina", codes: ["vampirebat", "mina"] },

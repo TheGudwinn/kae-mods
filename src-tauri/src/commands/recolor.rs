@@ -471,7 +471,7 @@ pub async fn ability_sound_sample(state: State<'_, AppState>, hero: String, clas
 pub async fn sync_recolors(state: State<'_, AppState>) -> Result<Synced, String> {
     let _guard = state.busy.lock().await;
     let g = game(&state)?;
-    if load(&state)?.is_empty() && read_list::<Pick>(&picks_path(&state))?.is_empty() && read_list::<Hidden>(&hidden_path(&state))?.is_empty() && !recolor::package(&g.citadel_dir).exists() {
+    if load(&state)?.is_empty() && read_list::<Pick>(&picks_path(&state))?.is_empty() && read_list::<Hidden>(&hidden_path(&state))?.is_empty() && !crate::game::city::any(&super::city::dir(&state)) && !recolor::package(&g.citadel_dir).exists() {
         return Ok(Synced::default());
     }
     let owners = owners(&state).await?;
@@ -486,6 +486,7 @@ pub(super) async fn sync(state: &AppState, owners: Owners) -> Result<Synced, Str
     let running = super::game::game_running().await;
     let g = game(state)?;
     let d = dirs(state);
+    let city = super::city::dir(state);
     let built_path = state.app_dir.join("recolor-built.json");
     tokio::task::spawn_blocking(move || {
         let game_pak = g.citadel_dir.join("pak01_dir.vpk");
@@ -495,6 +496,7 @@ pub(super) async fn sync(state: &AppState, owners: Owners) -> Result<Synced, Str
         let mut jobs = recolor::jobs(&recipes, &all, &owners, &game_pak);
         jobs.extend(sounds::jobs(&picks, &all, &owners, &game_pak));
         jobs.extend(hidden::jobs(&parts, &all, &owners, &game_pak, &repaired(&g.citadel_dir)));
+        jobs.extend(crate::game::city::jobs(&city, &all, &game_pak));
         let gi_old = std::fs::read(&g.gameinfo).map_err(err)?;
         let gi_new = if jobs.is_empty() {
             None

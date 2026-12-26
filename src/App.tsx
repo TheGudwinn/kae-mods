@@ -83,11 +83,12 @@ import { over, useBisect } from "./lib/bisect";
 import { drifted } from "./lib/drift";
 import Minecraft, { type McPage } from "./features/minecraft/Minecraft";
 const Album = lazy(() => import("./features/album/Album"));
+const City = lazy(() => import("./features/city/City"));
 const EntranceKeeper = lazy(() => import("./features/entrance/Keeper"));
 const Skins = lazy(() => import("./features/skins/Skins")); // pulls in the 3D engine, so it loads on first visit
 
 type GameId = "deadlock" | "minecraft";
-type View = "home" | "catalog" | "library" | "profiles" | "community" | "downloads" | "performance" | "fixes" | "skins" | "album" | "stats" | "crosshair" | "moments" | "settings";
+type View = "home" | "catalog" | "library" | "profiles" | "community" | "downloads" | "performance" | "fixes" | "skins" | "album" | "city" | "stats" | "crosshair" | "moments" | "settings";
 
 export default function App() {
   const { t } = useTranslation();
@@ -1276,7 +1277,7 @@ export default function App() {
 
   const order: View[] = ["home", "catalog", "library", "profiles", "skins", "stats", "crosshair", "moments", "settings"];
   // pages that live under another rail item: profiles under the library, performance under diagnostics
-  const railOf = (v: View): View | null => (v === "performance" || v === "fixes" ? "settings" : v === "community" ? "profiles" : v === "album" ? "skins" : v === "downloads" ? null : v);
+  const railOf = (v: View): View | null => (v === "performance" || v === "fixes" ? "settings" : v === "community" ? "profiles" : v === "album" || v === "city" ? "skins" : v === "downloads" ? null : v);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
@@ -1595,7 +1596,9 @@ export default function App() {
           />
           </>
         ) : view === "skins" ? (
-          <Suspense fallback={null}><Skins mods={installed} groups={groups} known={known} contents={contents} gameFound={!!game} onToggle={toggle} onToggleForeign={toggleForeign} onAlbum={() => setView("album")} onGoCatalog={() => setView("catalog")} onFind={(text) => { setSearch((x) => ({ text, n: x.n + 1 })); setView("catalog"); }} onChanged={() => (markChanged(), void refresh())} /></Suspense>
+          <Suspense fallback={null}><Skins mods={installed} groups={groups} known={known} contents={contents} gameFound={!!game} onToggle={toggle} onToggleForeign={toggleForeign} onAlbum={() => setView("album")} onCity={() => setView("city")} onGoCatalog={() => setView("catalog")} onFind={(text) => { setSearch((x) => ({ text, n: x.n + 1 })); setView("catalog"); }} onChanged={() => (markChanged(), void refresh())} /></Suspense>
+        ) : view === "city" ? (
+          <Suspense fallback={null}><City onBack={() => setView("skins")} /></Suspense>
         ) : view === "album" ? (
           <Suspense fallback={null}><Album mods={installed} foreign={foreign} groups={groups} known={known} contents={contents} queue={queue} installedIds={installedIds} queuedIds={queuedModIds} onOpen={setOpen} onFind={(text) => { setSearch((x) => ({ text, n: x.n + 1 })); setView("catalog"); }} onBack={() => setView("skins")} onChanged={() => { markChanged(); void refresh(); void loadQueue(); }} onSay={(text, failed) => setActivity(failed?.length ? { kind: "error", text: failed.join("; ") } : { kind: "ok", text })} /></Suspense>
         ) : view === "stats" ? (

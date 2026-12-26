@@ -21,6 +21,15 @@ fn check(head: &VtexHeader, data: &[u8]) -> Result<()> {
 
 /// Runs `change` over the pixels (RGBA) of every mip level and encodes them again.
 pub fn repaint(bytes: Vec<u8>, change: impl Fn([u8; 4]) -> [u8; 4] + Sync) -> Result<Vec<u8>> {
+    rewrite(bytes, |_, _, _| {}, change)
+}
+
+/// Lets `draw` change the pixels (RGBA, with the width and height) of every mip level and encodes them again.
+pub fn redraw(bytes: Vec<u8>, draw: impl Fn(u32, u32, &mut Vec<u8>)) -> Result<Vec<u8>> {
+    rewrite(bytes, draw, |px| px)
+}
+
+fn rewrite(bytes: Vec<u8>, draw: impl Fn(u32, u32, &mut Vec<u8>), change: impl Fn([u8; 4]) -> [u8; 4] + Sync) -> Result<Vec<u8>> {
     let res = Resource::parse(bytes)?;
     let head = VtexHeader::parse(&res)?;
     check(&head, &res.data)?;
@@ -37,6 +46,10 @@ pub fn repaint(bytes: Vec<u8>, change: impl Fn([u8; 4]) -> [u8; 4] + Sync) -> Re
             .filter(|s| *s >= head.data_offset)
             .ok_or_else(|| Source2Error::Resource("pixels do not fit the header".into()))?;
         let mut rgba = head.decode_level(&res.data, level)?.rgba;
+        draw(w, h, &mut rgba);
+        if rgba.len() != w as usize * h as usize * 4 {
+            return Err(Source2Error::Resource("the drawing has another size".into()));
+        }
         if head.format != VtexFormat::Bc7 {
             for px in rgba.chunks_exact_mut(4) {
                 let new = change([px[0], px[1], px[2], px[3]]);

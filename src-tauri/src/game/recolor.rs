@@ -99,6 +99,8 @@ enum Make {
     Copy(String),
     /// The model without the pieces of these materials.
     Hide(std::collections::BTreeSet<String>),
+    /// Pictures of the player on places of "My city".
+    City(Vec<(&'static str, PathBuf)>),
 }
 
 pub struct Job {
@@ -117,6 +119,10 @@ impl Job {
 
     pub fn hide(model: &str, materials: std::collections::BTreeSet<String>, addon: Option<PathBuf>, sign: String) -> Job {
         Job { texture: model.into(), make: Make::Hide(materials), file: addon, sign }
+    }
+
+    pub fn city(texture: &str, pictures: Vec<(&'static str, PathBuf)>, addon: Option<PathBuf>, sign: String) -> Job {
+        Job { texture: texture.into(), make: Make::City(pictures), file: addon, sign }
     }
 
     pub fn texture(&self) -> &str {
@@ -202,6 +208,7 @@ pub fn build(jobs: &[Job], built: &Built, package: &Path, game_pak: &Path) -> Re
             Make::Paint(tint) => read(&j.texture).and_then(|b| paint(&j.texture, b, *tint)),
             Make::Copy(of) => read(of),
             Make::Hide(materials) => read(&j.texture).and_then(|b| super::hidden::apply(&b, materials)),
+            Make::City(pictures) => read(&j.texture).and_then(|b| super::city::apply(b, pictures)),
         };
         match made {
             Ok(b) => files.push((j.texture.clone(), b)),
