@@ -1454,7 +1454,6 @@ export default function App() {
             </div>
             <div className="top-social">
               <TopFriends
-                parcels={parcels}
                 onOpen={() => {
                   teamMode.set("friends");
                   setToTeam((n) => n + 1);

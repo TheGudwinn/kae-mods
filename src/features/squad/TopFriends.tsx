@@ -14,7 +14,7 @@ const FriendsMark = () => (
   </svg>
 );
 
-export default function TopFriends({ parcels, onOpen }: { parcels: number; onOpen: () => void }) {
+export default function TopFriends({ onOpen }: { onOpen: () => void }) {
   const { t } = useTranslation();
   const { me } = useSiteAccount(() => {});
   const { me: of, on, friends, invites } = useFriends();
@@ -27,7 +27,8 @@ export default function TopFriends({ parcels, onOpen }: { parcels: number; onOpe
     const timer = setInterval(() => !document.hidden && loadInvites(me.id), 300_000);
     return () => clearInterval(timer);
   }, [me, on]);
-  const waiting = parcels + (me && of === me.id ? invites.length : 0);
+  // parcels are counted at "Heroes", where they are opened
+  const waiting = me && of === me.id ? invites.length : 0;
   const found = me && of === me.id ? (friends?.found ?? []) : [];
   const label = found.length ? t("friends.count", { count: found.length }) : t("friends.top");
 
