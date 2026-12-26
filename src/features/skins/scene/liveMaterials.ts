@@ -32,7 +32,7 @@ export type LiveParams = {
   mask: { texture: number; use: "jitter" | "opacity" } | null;
 };
 
-export type LiveMaterials = { update(seconds: number): void; dispose(): void; diagnostics: string[] };
+export type LiveMaterials = { /** Whether anything here changes with time. */ alive: boolean; update(seconds: number): void; dispose(): void; diagnostics: string[] };
 
 /** Looks parameters up whatever the case; the name with "1" at the end wins. */
 function reader(effect: SourceEffect) {
@@ -403,6 +403,7 @@ export async function installLiveMaterials(root: THREE.Object3D, loadTexture?: (
   const update = (seconds: number) => live.forEach((l) => l.update(seconds));
   update(0);
   return {
+    alive: [...found.values()].some((p) => p.jitter || p.twinkle > 0 || any(p.color.scroll) || any(p.emissive.scroll)),
     update,
     dispose: () => {
       live.splice(0).forEach((l) => l.dispose());

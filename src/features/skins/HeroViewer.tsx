@@ -13,43 +13,17 @@ import { createPreviewClip, type PreviewAnimation } from "./scene/clip";
 import { installLiveMaterials, type LiveMaterials } from "./scene/liveMaterials";
 import { attachOutlines, type Outlines } from "./scene/outline";
 import { createStage, VIEW_FROM } from "./scene/stage";
+import { disposeTree, fetchModel } from "./scene/modelSource";
 import { installRecolor, NO_TINT, sameTint, textureOf, tintOf, type Recolor, type Tint } from "./render/recolor";
 import PartsPanel, { Banned, type HeroPart } from "./PartsPanel";
 import AbilityColors from "./AbilityColors";
 import AbilitySounds from "./AbilitySounds";
 import ColorPanel, { type ColorPart } from "./ColorPanel";
 import { humanizeError } from "../../lib/format";
-import { BG_COLOR, DEFAULT_CFG, LIGHTS, loadCfg, saveCapture, storeCfg, type Bg, type LightPreset, type ViewerCfg } from "./viewerConfig";
+import { BG_COLOR, DEFAULT_CFG, LIGHTS, loadCfg, saveCapture, storeCfg, videoType, type Bg, type LightPreset, type ViewerCfg } from "./viewerConfig";
 
 /** `trial`: the skin is not installed, so there is nothing to recolour. */
 type Props = { hero: string; codes: string[]; addon: string | null; trial?: boolean; /** Names of the mods by their file in the addons folder. */ addonTitles?: Record<string, string> };
-
-// decoded models are heavy: only the last few are kept so switching back and forth is quick
-const cache = new Map<string, ArrayBuffer>();
-const KEEP = 4;
-
-async function fetchModel(hero: string, codes: string[], addon: string | null): Promise<ArrayBuffer> {
-  const key = `${hero}|${codes[0]}|${addon ?? ""}`;
-  const hit = cache.get(key);
-  if (hit) return hit;
-  const raw = await call<ArrayBuffer | number[]>("hero_model", { hero, codes, addon });
-  const buf = raw instanceof ArrayBuffer ? raw : new Uint8Array(raw).buffer;
-  cache.set(key, buf);
-  while (cache.size > KEEP) cache.delete(cache.keys().next().value as string);
-  return buf;
-}
-
-function disposeTree(root: THREE.Object3D) {
-  root.traverse((o) => {
-    const m = o as THREE.Mesh;
-    if (!m.isMesh) return;
-    m.geometry.dispose();
-    for (const mat of Array.isArray(m.material) ? m.material : [m.material]) {
-      for (const v of Object.values(mat)) if (v instanceof THREE.Texture) v.dispose();
-      mat.dispose();
-    }
-  });
-}
 
 type ShowResult = { groups: BodyGroup[]; textures: string[]; materials: string[] };
 type ViewerApi = {
@@ -799,8 +773,8 @@ export default function HeroViewer({ hero, codes, addon, trial, addonTitles = {}
       return;
     }
     const a = api.current;
-    if (!a || typeof MediaRecorder === "undefined") return setNote(t("skins.vw.noRecord"));
-    const type = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"].find((m) => MediaRecorder.isTypeSupported(m));
+    if (!a) return;
+    const type = videoType();
     if (!type) return setNote(t("skins.vw.noRecord"));
     const chunks: Blob[] = [];
     const r = new MediaRecorder(a.stream(), { mimeType: type, videoBitsPerSecond: 8_000_000 });

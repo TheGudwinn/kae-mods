@@ -2117,5 +2117,35 @@
     "pause": "Pause",
     "failed": "Could not play it",
     "volume": "Listening volume"
+  },
+  "wardrobe": {
+    "title": "Wardrobe",
+    "heroes": "Heroes",
+    "staging": "Staging",
+    "stagings": {
+      "photo": "Team photo",
+      "entrance": "Team entrance",
+      "battle": "Before the fight",
+      "attack": "Attack"
+    },
+    "labels": "Names",
+    "resetCamera": "Reset camera",
+    "clip": "Record a clip",
+    "loading": "Loading heroes: {{done}} of {{total}}",
+    "failed": "Could not load: {{names}}",
+    "retry": "Try again",
+    "empty": "Add heroes from the collection below",
+    "hint": "Click a hero on the scene to change the skin. Double-click opens the 3D view.",
+    "wear": "Wear",
+    "open": "Open in 3D",
+    "remove": "Remove from scene",
+    "collection": "Collection",
+    "summary": "{{owned}} of {{total}} heroes have skins, {{skins}} in all",
+    "seats": "{{count}} of {{max}} on the scene",
+    "mains": "{{count}} of {{max}} mains",
+    "main": "My main",
+    "mainsFull": "You already have four mains: unmark one first",
+    "seat": "Put on the scene",
+    "seatsFull": "Six are on the scene already: remove one first"
   }
 }

@@ -11,6 +11,7 @@ import { HEROES } from "../../lib/heroes";
 import Icon from "../../components/Icons";
 import EmptyState from "../../components/EmptyState";
 import HeroViewer from "./HeroViewer";
+import Wardrobe from "../wardrobe/Wardrobe";
 
 type Props = {
   mods: InstalledMod[] | null;
@@ -100,6 +101,7 @@ export default function Skins({ mods, groups, known, contents, gameFound, onTogg
 
   const byHero = useMemo(() => skinsByHero(mods ?? [], groups, known, contents, t), [mods, groups, known, contents, t]);
   const random = randomSkins.use();
+  const [wardrobe, setWardrobe] = useState(false);
 
   const roster = HEROES;
 
@@ -127,11 +129,37 @@ export default function Skins({ mods, groups, known, contents, gameFound, onTogg
     setPreview(undefined);
   };
 
+  const head = (
+    <div className="view-head">
+      <h1 className="view-title">{t("skins.title")}</h1>
+      <div className="seg wd-switch" role="radiogroup">
+        {[false, true].map((on) => (
+          <button key={String(on)} type="button" className="seg-btn" role="radio" aria-checked={wardrobe === on} onClick={() => setWardrobe(on)}>
+            {t(on ? "wardrobe.title" : "wardrobe.heroes")}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+  if (wardrobe)
+    return (
+      <div className="view skins">
+        {head}
+        <Wardrobe
+          byHero={byHero}
+          onToggle={toggle}
+          onOpen={(name) => {
+            setWardrobe(false);
+            setQuery("");
+            pick(name);
+          }}
+        />
+      </div>
+    );
+
   return (
     <div className="view skins">
-      <div className="view-head">
-        <h1 className="view-title">{t("skins.title")}</h1>
-      </div>
+      {head}
       <div className="skins-grid">
         <aside className="skins-heroes block">
           <input className="field" placeholder={t("skins.search")} value={query} onChange={(e) => setQuery(e.target.value)} />
