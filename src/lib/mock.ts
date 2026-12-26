@@ -223,8 +223,11 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
     case "perf_fix_foreign":
       mockForeign = false;
       return r({ applied: null, name: null, settings: 0, foreign: false });
+    case "perf_details":
+      return r([["cl_ragdoll_limit", "10"], ["lb_ssss_samples", "7"]]);
     case "perf_state": {
       return r({
+        ready: [["kae-frames", 11], ["kae-weak", 16], ["kae-fights", 6], ["kae-memory", 5], ["kae-picture", 10]].map(([id, settings]) => ({ id, name: id, settings, skipped: 0 })),
         presets: [
           { id: "own-1", name: "More frames", settings: 96, skipped: 0 },
           { id: "own-2", name: "Nice picture", settings: 41, skipped: 3 },

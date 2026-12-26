@@ -133,7 +133,7 @@ function OwnSettings() {
 
 type PerfPreset = { id: string; name: string; settings: number; skipped: number };
 type PerfStatus = { applied: string | null; name: string | null; settings: number; foreign: boolean };
-type PerfState = { presets: PerfPreset[]; status: PerfStatus };
+type PerfState = { ready: PerfPreset[]; presets: PerfPreset[]; status: PerfStatus };
 
 function Configs() {
   const { t } = useTranslation();
@@ -235,7 +235,49 @@ function Configs() {
   };
 
   if (!st) return error ? <p className="form-error">{error}</p> : <p className="note">…</p>;
-  const current = st.presets.find((p) => p.id === st.status.applied);
+  const current = [...st.ready, ...st.presets].find((p) => p.id === st.status.applied);
+  const title = (p: PerfPreset) => (st.ready.some((r) => r.id === p.id) ? t(`performance.ready.${p.id}.name`) : p.name);
+  const card = (p: PerfPreset, ready: boolean) => {
+    const applied = st.status.applied === p.id;
+    return (
+      <li key={p.id} className={`perf-card ${applied ? "perf-applied" : ""}`}>
+        <div className="perf-name">{title(p)}</div>
+        {ready && <p className="perf-text">{t(`performance.ready.${p.id}.text`)}</p>}
+        <div className="slot-meta">
+          {t("performance.settingsCount", { count: p.settings })}
+          {p.skipped > 0 && ` · ${t("performance.skipped", { count: p.skipped })}`}
+        </div>
+        <div className="perf-actions">
+          {!ready && (
+            <button className="btn btn-quiet" disabled={busy} onClick={() => setAsking(p)}>
+              {t("performance.delete")}
+            </button>
+          )}
+          <button className="btn btn-quiet" onClick={() => void show(p.id)} aria-expanded={open === p.id}>
+            {t("performance.details")}
+          </button>
+          <button className="btn" disabled={busy || applied || st.status.foreign} onClick={() => void run(p.id)}>
+            {applied ? t("performance.applied") : t("performance.apply")}
+          </button>
+        </div>
+        <Fold open={open === p.id}>
+          <div className="perf-details">
+            {!details ? (
+              "…"
+            ) : (
+              <ul className="paths">
+                {details.map(([k, v]) => (
+                  <li key={k}>
+                    {k} = {v}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </Fold>
+      </li>
+    );
+  };
   return (
     <>
       {error && <p className="form-error">{error}</p>}
@@ -267,7 +309,7 @@ function Configs() {
       <div className="perf-current">
         <div>
           <small>{t("performance.current")}</small>
-          <div className="perf-current-name">{st.status.applied === null ? t("performance.none") : (current?.name ?? st.status.name ?? t("performance.unknownConfig"))}</div>
+          <div className="perf-current-name">{st.status.applied === null ? t("performance.none") : ((current && title(current)) ?? st.status.name ?? t("performance.unknownConfig"))}</div>
           {st.status.applied && <div className="slot-meta">{t("performance.settingsApplied", { count: st.status.settings })}</div>}
         </div>
         {st.status.applied !== null && (
@@ -285,46 +327,15 @@ function Configs() {
       </div>
       <p className="note">{t("performance.gameClosed")}</p>
 
-      <ul className="perf-grid">
-        {st.presets.map((p) => {
-          const applied = st.status.applied === p.id;
-          return (
-            <li key={p.id} className={`perf-card ${applied ? "perf-applied" : ""}`}>
-              <div className="perf-name">{p.name}</div>
-              <div className="slot-meta">
-                {t("performance.settingsCount", { count: p.settings })}
-                {p.skipped > 0 && ` · ${t("performance.skipped", { count: p.skipped })}`}
-              </div>
-              <div className="perf-actions">
-                <button className="btn btn-quiet" disabled={busy} onClick={() => setAsking(p)}>
-                  {t("performance.delete")}
-                </button>
-                <button className="btn btn-quiet" onClick={() => void show(p.id)} aria-expanded={open === p.id}>
-                  {t("performance.details")}
-                </button>
-                <button className="btn" disabled={busy || applied || st.status.foreign} onClick={() => void run(p.id)}>
-                  {applied ? t("performance.applied") : t("performance.apply")}
-                </button>
-              </div>
-              <Fold open={open === p.id}>
-                <div className="perf-details">
-                  {!details ? (
-                    "…"
-                  ) : (
-                    <ul className="paths">
-                      {details.map(([k, v]) => (
-                        <li key={k}>
-                          {k} = {v}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              </Fold>
-            </li>
-          );
-        })}
-      </ul>
+      <h2 className="block-title perf-head">{t("performance.readyTitle")}</h2>
+      <p className="note">{t("performance.readyNote")}</p>
+      <ul className="perf-grid">{st.ready.map((p) => card(p, true))}</ul>
+      {st.presets.length > 0 && (
+        <>
+          <h2 className="block-title perf-head">{t("performance.mineTitle")}</h2>
+          <ul className="perf-grid">{st.presets.map((p) => card(p, false))}</ul>
+        </>
+      )}
 
       <section className="block">
         <h2 className="block-title">{t("performance.addTitle")}</h2>

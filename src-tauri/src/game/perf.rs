@@ -1,6 +1,6 @@
 //! Performance configs: sets of `ConVars` values for `gameinfo.gi`.
 //!
-//! The configs are the player's own, see `graphics_sets`. Only top level `ConVars` entries are applied:
+//! The configs are ours (`ready_sets`) or the player's own (`graphics_sets`). Only top level `ConVars` entries are applied:
 //! a wrong value in another section can stop the game from starting.
 //!
 //! What is written is easy to take back. New keys go into one marked block right after `ConVars {`;

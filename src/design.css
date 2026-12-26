@@ -3201,6 +3201,10 @@ input.vw-switch[type="checkbox"]:checked::after {
   background: var(--ink-1);
   transition: transform 420ms var(--ease-pop);
 }
+.view .perf-head { margin: 36px 0 0; }
+.view .perf-head + .note { margin: 8px 0 0; max-width: 70ch; }
+.view .perf-head ~ .perf-grid { margin-top: 18px; }
+.perf-text { margin: 8px 0 0; color: var(--text); font: 400 14px/1.45 var(--font-body); }
 .perf-card:hover { transform: translateY(-3px); }
 .perf-applied { box-shadow: 0 0 0 2px var(--text); }
 

@@ -7,6 +7,7 @@ pub mod moments;
 pub mod graphics_sets;
 pub mod perf;
 pub mod prefs;
+pub mod ready_sets;
 #[cfg(windows)]
 pub mod recorder;
 pub mod effects;

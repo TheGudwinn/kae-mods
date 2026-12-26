@@ -2,7 +2,7 @@
 use super::library::{dirs, game};
 use super::{err, AppState};
 use crate::game::checks::{self, Finding};
-use crate::game::{graphics_sets, perf};
+use crate::game::{graphics_sets, perf, ready_sets};
 use crate::game::prefs::{self, GamePrefs};
 use crate::install::extract::Limits;
 use crate::install::installer::Ctx;
@@ -408,8 +408,15 @@ impl From<&perf::Preset> for PerfPreset {
 
 #[derive(Serialize)]
 pub struct PerfState {
+    /// Those that come with the launcher.
+    pub ready: Vec<PerfPreset>,
     pub presets: Vec<PerfPreset>,
     pub status: perf::PerfStatus,
+}
+
+/// One of our configs or one the player added.
+fn config(state: &AppState, id: &str) -> Result<perf::Preset, String> {
+    ready_sets::get(id).map_or_else(|| graphics_sets::get(&sets_dir(state), id), Ok)
 }
 
 /// Where the configs the player added are kept.
@@ -426,12 +433,13 @@ pub fn perf_state(state: State<'_, AppState>) -> Result<PerfState, String> {
     let g = game(&state)?;
     let text = read_gameinfo(&g)?;
     let presets = graphics_sets::list(&sets_dir(&state)).iter().map(PerfPreset::from).collect();
-    Ok(PerfState { presets, status: perf::status(&text) })
+    let ready = ready_sets::list().iter().map(PerfPreset::from).collect();
+    Ok(PerfState { ready, presets, status: perf::status(&text) })
 }
 
 #[tauri::command(async)]
 pub fn perf_details(state: State<'_, AppState>, id: String) -> Result<Vec<(String, String)>, String> {
-    graphics_sets::get(&sets_dir(&state), &id).map(|p| p.entries)
+    config(&state, &id).map(|p| p.entries)
 }
 
 /// Adds a config from a file the player picked, or from pasted text.
@@ -477,7 +485,7 @@ pub async fn perf_apply(state: State<'_, AppState>, id: Option<String>) -> Resul
     let _guard = state.busy.lock().await;
     let g = game(&state)?;
     let d = dirs(&state);
-    let set = id.map(|id| graphics_sets::get(&sets_dir(&state), &id)).transpose()?;
+    let set = id.map(|id| config(&state, &id)).transpose()?;
     tokio::task::spawn_blocking(move || -> Result<perf::PerfStatus, String> {
         let old = std::fs::read(&g.gameinfo).map_err(err)?;
         let text = String::from_utf8(old.clone()).map_err(|_| "gameinfo.gi is not valid UTF-8".to_string())?;

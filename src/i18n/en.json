@@ -745,7 +745,7 @@
   },
   "performance": {
     "title": "Performance",
-    "subtitle": "Graphics settings: more frames or a better picture. You add the sets yourself and can take them out at any time.",
+    "subtitle": "Graphics settings: more frames or a better picture. Take a ready-made config or add your own, and turn it off at any time.",
     "presets": "Presets",
     "preset_default": "Default",
     "preset_default_hint": "Change nothing in the game",
@@ -770,6 +770,16 @@
     "launchNote": "Used the next time you start the game with the Play button.",
     "apply": "Apply",
     "applied": "Applied",
+    "readyTitle": "Ready-made by Kae Mods",
+    "mineTitle": "Your configs",
+    "readyNote": "These only use settings the video menu does not have, so leave the menu as it is. How many frames you gain depends on your PC.",
+    "ready": {
+      "kae-frames": { "name": "More frames", "text": "Simpler shadows, light from effects and menu blur. Heroes and the map look almost the same." },
+      "kae-weak": { "name": "Low-end PC", "text": "The lightest one: no shadows from lamps, no soft shading, simpler small objects." },
+      "kae-fights": { "name": "Steady fights", "text": "For drops in big fights: effects get simpler sooner and fewer bodies stay on the ground." },
+      "kae-memory": { "name": "Little video memory", "text": "For cards with 4 GB or less. The game keeps fewer textures in memory, so distant ones may look blurrier." },
+      "kae-picture": { "name": "Better picture", "text": "Sharper textures at an angle, shadows and distant objects. Needs a graphics card with power to spare." }
+    },
     "tab_configs": "Configs",
     "tab_own": "Your settings",
     "current": "Applied now",
