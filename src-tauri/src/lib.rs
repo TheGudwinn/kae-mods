@@ -122,6 +122,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::detect_game,
             commands::pack_api,
+            commands::squad_api,
             commands::pack_draft,
             commands::pack_install,
             take_link,
@@ -162,6 +163,7 @@ pub fn run() {
             commands::look_read,
             commands::look_party_code,
             commands::look_party_read,
+            commands::look_same,
             commands::look_inspect,
             commands::look_wear,
             commands::look_keep,

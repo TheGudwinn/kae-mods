@@ -5,12 +5,12 @@ import Dialog from "../../components/Dialog";
 import Icon from "../../components/Icons";
 import Leave from "../../components/Leave";
 import Select from "../../components/Select";
-import { call, type InstalledMod } from "../../lib/api";
+import type { InstalledMod } from "../../lib/api";
 import type { ForeignGroup } from "../../lib/foreign";
 import { formatBytes } from "../../lib/format";
 import { HEROES } from "../../lib/heroes";
 import type { Skin } from "../../lib/heroSkins";
-import { lookError, looksApi, tintsOf, type Inspect, type Look, type Mate, type ModState } from "../../lib/looks";
+import { lookError, looksApi, tintsOf, type Inspect, type Look, type Mate } from "../../lib/looks";
 import { mainHeroes } from "../../lib/mains";
 import { still } from "../../lib/motion";
 import { useHeroPortraits } from "../../lib/portraits";
@@ -18,13 +18,12 @@ import { stored } from "../../lib/stored";
 import { saveCapture } from "../skins/viewerConfig";
 import { STAGINGS, type StagingId } from "../skins/scene/stagings";
 import TeamScene, { type SceneHero, type TeamSceneHandle } from "../wardrobe/TeamScene";
+import { heroByCode, queueMods, takeOffLooks, toDownload, wearLooks, wornBy } from "./apply";
 import { isStyle, STYLES, type StyleId } from "./style";
 import "../wardrobe/wardrobe.css";
 import "./party.css";
 
 const SIX = 6;
-/** A code made elsewhere may name the hero by another of its names. */
-const heroByCode = (code: string) => HEROES.find((h) => h.codes.includes(code));
 const heroOf = (look: Look) => heroByCode(look.hero);
 const isMate = (v: unknown): v is Mate => {
   const look = (v as Mate | null)?.look;
@@ -34,8 +33,6 @@ const isMate = (v: unknown): v is Mate => {
 const team = stored<Mate[]>("kae.party", [], (v): v is Mate[] => Array.isArray(v) && v.length <= SIX && v.every(isMate));
 const teamStyle = stored<StyleId | null>("kae.partyStyle", null, (v): v is StyleId | null => v === null || isStyle(v));
 const me = stored<string>("kae.partyName", "", (v): v is string => typeof v === "string");
-/** Heroes the team was put on, to take it off them again. */
-const wornBy = stored<string[]>("kae.partyWorn", [], (v): v is string[] => Array.isArray(v) && v.every((x) => typeof x === "string"));
 
 const bare = (file: string) => file.replace(/\.disabled$/, "");
 
@@ -155,18 +152,10 @@ export default function Party({ byHero, mods, groups, onChanged }: Props) {
       setAsk("code");
     });
 
-  const missing = mates.flatMap(({ look }) => stateOf(look)?.mods.filter((m) => m.status === "missing" && m.id) ?? []);
-  const toGet = [...new Map(missing.map((m) => [`${m.id}|${m.file_id}`, m])).values()];
+  const toGet = toDownload(mates.flatMap(({ look }) => stateOf(look)?.mods ?? []));
   const install = () =>
     run(t("party.queueing"), async () => {
-      const failed: string[] = [];
-      const get = (m: ModState, fileId: string | null) => call("enqueue_install", { modId: m.id, fileId });
-      for (const m of toGet) {
-        await get(m, m.file_id)
-          // the author has removed that file since: the current one is taken
-          .catch((e) => (String(e).includes("no_files") ? get(m, null) : Promise.reject(e)))
-          .catch((e) => /already_(installed|queued)/.test(String(e)) || failed.push(`${m.name}: ${lookError(t, e)}`));
-      }
+      const failed = await queueMods(toGet, t);
       setErrors(failed);
       if (failed.length < toGet.length) setNote(t("party.queued"));
       onChanged();
@@ -175,52 +164,20 @@ export default function Party({ byHero, mods, groups, onChanged }: Props) {
   const fits = mates.filter((m) => ready(m.look));
   const wearAll = () =>
     run(t("party.wearing"), async () => {
-      const failed: string[] = [];
-      const plain: string[] = [];
-      let [done, repair] = [0, false];
       // the scene reads the files again while mods are switched, so its colours are taken first
-      const list = fits.map(({ look }) => ({ look, dressed: styled(look), hero: heroOf(look)! }));
-      for (const { look, dressed, hero } of list) {
-        setBusy(`${t("party.wearing")} ${hero.name}`);
-        try {
-          const r = await looksApi.wear(dressed, hero.codes, false).catch((e) => {
-            if (dressed === look || !String(e).includes("author_forbids")) throw e;
-            // the style is ours, not a part of the look: without it the look may be allowed
-            plain.push(hero.name);
-            return looksApi.wear(look, hero.codes, false);
-          });
-          repair ||= r.repair;
-          done++;
-          wornBy.set((w) => [...new Set([...w, look.hero])]);
-        } catch (e) {
-          failed.push(`${hero.name}: ${lookError(t, e)}`);
-          // these stop all the others as well
-          if (/game_running|look_vanilla/.test(String(e))) break;
-        }
-      }
-      if (repair) await call("repair_models", { auto: true }).catch((e) => failed.push(lookError(t, e)));
-      if (plain.length) failed.push(t("party.noStyle", { list: plain.join(", ") }));
-      setErrors(failed);
-      if (done) setNote(t("party.worn", { done, total: list.length }));
+      const list = fits.map(({ look }) => {
+        const dressed = styled(look);
+        // the style is ours, not a part of the look: without it the look may be allowed
+        return { look: dressed, plain: dressed === look ? undefined : look };
+      });
+      const r = await wearLooks(list, t, (hero) => setBusy(`${t("party.wearing")} ${hero}`));
+      setErrors([...r.failed, ...(r.plain.length ? [t("party.noStyle", { list: r.plain.join(", ") })] : [])]);
+      if (r.done.length) setNote(t("party.worn", { done: r.done.length, total: list.length }));
       onChanged();
     });
   const takeOff = () =>
     run(t("party.returning"), async () => {
-      const failed: string[] = [];
-      let repair = false;
-      for (const hero of [...worn].reverse()) {
-        try {
-          repair = (await looksApi.back(hero)).repair || repair;
-        } catch (e) {
-          // already taken off or kept on the page of the hero
-          if (!String(e).includes("look_gone")) {
-            failed.push(`${heroByCode(hero)?.name ?? hero}: ${lookError(t, e)}`);
-            continue;
-          }
-        }
-        wornBy.set((w) => w.filter((x) => x !== hero));
-      }
-      if (repair) await call("repair_models", { auto: true }).catch((e) => failed.push(lookError(t, e)));
+      const failed = await takeOffLooks(t);
       setErrors(failed);
       if (!failed.length) setNote(t("party.returned"));
       onChanged();

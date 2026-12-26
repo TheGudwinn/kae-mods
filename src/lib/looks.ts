@@ -33,6 +33,8 @@ export type ModState = {
   file_id: string | null;
   size: number | null;
   nsfw: boolean;
+  /** Not cleared by the virus check of the catalog. */
+  flagged?: boolean;
   forbidden: boolean;
 };
 export type Inspect = { mods: ModState[]; skin_file: string | null };
@@ -52,6 +54,7 @@ export const looksApi = {
   remove: (id: number) => call<void>("look_delete", { id }),
   code: (look: Look, parcel: boolean) => call<string>("look_code", { look, parcel }),
   read: (code: string) => call<{ parcel: boolean; look: Look }>("look_read", { code }),
+  same: (a: Look, b: Look) => call<boolean>("look_same", { a, b }),
   inspect: (look: Look, codes: string[]) => call<Inspect>("look_inspect", { look, codes }),
   wear: (look: Look, codes: string[], parcel: boolean) => call<{ missed: number; repair: boolean }>("look_wear", { look, codes, parcel }),
   keep: (hero: string) => call<void>("look_keep", { hero }),

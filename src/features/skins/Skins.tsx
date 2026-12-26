@@ -15,7 +15,7 @@ import HeroViewer from "./HeroViewer";
 import Looks from "../looks/Looks";
 import type { LookPreview } from "../../lib/looks";
 import Wardrobe from "../wardrobe/Wardrobe";
-import Party from "../party/Party";
+import TeamRoom from "../squad/TeamRoom";
 
 type Props = {
   mods: InstalledMod[] | null;
@@ -28,6 +28,8 @@ type Props = {
   onGoCatalog: () => void;
   onAlbum: () => void;
   onCity: () => void;
+  /** Opened by a link to a squad. */
+  team?: boolean;
   /** Opens the catalog searching for this text (a hero name). */
   onFind: (text: string) => void;
   /** Mods were switched from here (a look was put on or taken off). */
@@ -60,7 +62,7 @@ function ArtImage({ url, className }: { url: string; className: string }) {
 type Poster = { name: string; tags: string[]; role: string; lore: string; color: string | null; background: string | null; cutout: string | null };
 const heroKey = (name: string) => name.toLowerCase().replace(/^the /, "").replace(/[^\p{L}\p{N}]/gu, "");
 
-export default function Skins({ mods, groups, known, contents, gameFound, onToggle, onToggleForeign, onGoCatalog, onFind, onAlbum, onCity, onChanged }: Props) {
+export default function Skins({ mods, groups, known, contents, gameFound, onToggle, onToggleForeign, onGoCatalog, onFind, onAlbum, onCity, team, onChanged }: Props) {
   const { t, i18n } = useTranslation();
   const [posters, setPosters] = useState<Record<string, Poster>>({});
   useEffect(() => {
@@ -113,7 +115,7 @@ export default function Skins({ mods, groups, known, contents, gameFound, onTogg
 
   const byHero = useMemo(() => skinsByHero(mods ?? [], groups, known, contents, t), [mods, groups, known, contents, t]);
   const random = randomSkins.use();
-  const [room, setRoom] = useState<"heroes" | "wardrobe" | "party">("heroes");
+  const [room, setRoom] = useState<"heroes" | "wardrobe" | "party">(team ? "party" : "heroes");
 
   const roster = HEROES;
 
@@ -167,7 +169,7 @@ export default function Skins({ mods, groups, known, contents, gameFound, onTogg
     return (
       <div className="view skins">
         {head}
-        <Party byHero={byHero} mods={mods} groups={groups} onChanged={onChanged} />
+        <TeamRoom byHero={byHero} mods={mods} groups={groups} onChanged={onChanged} />
       </div>
     );
   if (room === "wardrobe")

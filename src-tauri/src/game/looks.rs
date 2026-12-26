@@ -306,7 +306,7 @@ fn sendable(look: &Look) -> Result<(), String> {
 }
 
 /// A look from somebody else.
-fn received(look: Look) -> Result<Look, String> {
+pub fn received(look: Look) -> Result<Look, String> {
     let look = look.clean()?;
     // only a look of this computer may use a mod that has no page
     sendable(&look).map_err(|_| "look_bad:mods")?;

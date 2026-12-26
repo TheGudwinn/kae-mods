@@ -60,6 +60,8 @@ import Library from "./features/library/Library";
 import { useLibrarySync } from "./features/account/account";
 import TopAccount from "./features/account/TopAccount";
 import LinkInstall from "./features/community/LinkInstall";
+import SquadGate, { squadNews, type News } from "./features/squad/SquadGate";
+import { openSquad } from "./features/squad/squad";
 import Community, { type PublishRequest } from "./features/community/Community";
 import Profiles from "./features/profiles/Profiles";
 import Collections from "./features/profiles/Collections";
@@ -174,6 +176,9 @@ export default function App() {
   const groupsRef = useRef(groups);
   groupsRef.current = groups;
   const [launching, setLaunching] = useState(false);
+  const [friendsNews, setFriendsNews] = useState<News | null>(null);
+  /** Bumped by a link to a squad: the heroes page opens on the team. */
+  const [toTeam, setToTeam] = useState(0);
   const [last, setLast] = useState<LastAction | null>(null);
   const [profiles, setProfiles] = useState<Profile[] | null>(null);
   const [open, setOpen] = useState<Mod | null>(null);
@@ -1121,7 +1126,7 @@ export default function App() {
     );
     return () => void off.then((f) => f());
   }, [t]);
-  const launchGame = async (anyway = false) => {
+  const launchGame = async (anyway = false, asked = false) => {
     const problem = anyway ? null : await checkBlocked();
     if (problem) {
       const fixable = problem.fix === "patch_gameinfo";
@@ -1135,6 +1140,12 @@ export default function App() {
       return;
     }
     setLaunching(true);
+    const news = asked || running ? null : await squadNews();
+    if (news) {
+      setLaunching(false);
+      setFriendsNews(news);
+      return;
+    }
     try {
       const failed = randomSkins.get().on && loaded && !running ? await shuffleSkins() : 0;
       const args = await call<string>("launch_game");
@@ -1596,7 +1607,7 @@ export default function App() {
           />
           </>
         ) : view === "skins" ? (
-          <Suspense fallback={null}><Skins mods={installed} groups={groups} known={known} contents={contents} gameFound={!!game} onToggle={toggle} onToggleForeign={toggleForeign} onAlbum={() => setView("album")} onCity={() => setView("city")} onGoCatalog={() => setView("catalog")} onFind={(text) => { setSearch((x) => ({ text, n: x.n + 1 })); setView("catalog"); }} onChanged={() => (markChanged(), void refresh())} /></Suspense>
+          <Suspense fallback={null}><Skins key={toTeam} team={toTeam > 0} mods={installed} groups={groups} known={known} contents={contents} gameFound={!!game} onToggle={toggle} onToggleForeign={toggleForeign} onAlbum={() => setView("album")} onCity={() => setView("city")} onGoCatalog={() => setView("catalog")} onFind={(text) => { setSearch((x) => ({ text, n: x.n + 1 })); setView("catalog"); }} onChanged={() => (markChanged(), void refresh())} /></Suspense>
         ) : view === "city" ? (
           <Suspense fallback={null}><City onBack={() => setView("skins")} /></Suspense>
         ) : view === "album" ? (
@@ -1776,7 +1787,22 @@ export default function App() {
       </Leave>
       <Activity state={installing && !update ? { kind: "progress", text: t("update.auto", { version: installing }), pct: updatePct != null && updatePct >= 0 ? updatePct : null } : activity} onDismiss={() => setActivity(null)} />
       {confirm && <Confirm state={confirm} onCancel={() => setConfirm(null)} />}
-      <LinkInstall onInstalled={() => void refresh()} onFile={installFile} />
+      <SquadGate
+        news={friendsNews}
+        onClose={() => setFriendsNews(null)}
+        onPlay={() => {
+          setFriendsNews(null);
+          void launchGame(true, true);
+        }}
+        onChanged={() => (markChanged(), void refresh())}
+      />
+      <LinkInstall
+        onSquad={(id) => {
+          openSquad(id);
+          setToTeam((n) => n + 1);
+          setView("skins");
+        }}
+        onInstalled={() => void refresh()} onFile={installFile} />
     </div>
   );
 }

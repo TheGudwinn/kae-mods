@@ -127,6 +127,12 @@ pub fn look_party_read(code: String) -> Result<Vec<looks::Mate>, String> {
     looks::read_party(&code)
 }
 
+/// Whether both looks dress the hero the same way, whatever they are called.
+#[tauri::command]
+pub fn look_same(a: Look, b: Look) -> bool {
+    a.same_as(&b)
+}
+
 /// The addon files that are here, with what a look needs to know of them.
 struct Mods {
     have: Vec<Have>,
@@ -261,6 +267,8 @@ pub struct ModState {
     pub file_id: Option<String>,
     pub size: Option<u64>,
     pub nsfw: bool,
+    /// The catalog's virus check has not cleared the file that would be installed.
+    pub flagged: bool,
     /// The look changes it, and its author allows no changes.
     pub forbidden: bool,
 }
@@ -296,7 +304,7 @@ pub async fn look_inspect(state: State<'_, AppState>, look: Look, codes: Vec<Str
         } else {
             "effects"
         };
-        let mut s = ModState { role, status: "missing", id: link.id.clone(), name: link.name.clone(), version: link.version.clone(), have_version: None, file_id: link.file.clone(), size: None, nsfw: false, forbidden: no.contains(&i) };
+        let mut s = ModState { role, status: "missing", id: link.id.clone(), name: link.name.clone(), version: link.version.clone(), have_version: None, file_id: link.file.clone(), size: None, nsfw: false, flagged: false, forbidden: no.contains(&i) };
         match found {
             Found::Exact(h) | Found::Other(h) => {
                 s.status = if matches!(found, Found::Exact(_)) { "here" } else { "other" };
@@ -314,6 +322,7 @@ pub async fn look_inspect(state: State<'_, AppState>, look: Look, codes: Vec<Str
                     let file = page.files.iter().chain(&page.old_files).find(|f| Some(&f.id) == link.file.as_ref()).or_else(|| page.files.first());
                     s.file_id = file.map(|f| f.id.clone());
                     s.size = file.map(|f| f.size);
+                    s.flagged = file.is_some_and(|f| !f.av_clean);
                     s.nsfw = page.summary.nsfw;
                     s.name = page.summary.name;
                     s.forbidden = page.no_changes && look.changed_mods().contains(&i);

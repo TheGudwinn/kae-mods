@@ -2330,6 +2330,7 @@
     "seatsFull": "Six are on the scene already: remove one first"
   },
   "party": {
+    "flagged": "“{{name}}”: the file was not cleared by the virus check. If you trust the author, install it from the mod page.",
     "title": "Team",
     "style": "Common style",
     "styles": {
@@ -2466,6 +2467,103 @@
     "err": {
       "not_a_picture": "This is not a PNG, JPG or WebP picture, or the file is damaged.",
       "picture_too_large": "The picture is too large."
+    }
+  },
+  "squad": {
+    "mode": {
+      "squad": "Squad",
+      "codes": "One-time team"
+    },
+    "emptyTitle": "Gather a squad",
+    "emptyText": "Create a squad and send friends the link. Everybody sees each other's looks, and before a game the launcher offers to put them on.",
+    "signInText": "A squad is a lasting group of up to 6 friends. Sign in through Steam to create one or join by a link.",
+    "create": "Create a squad",
+    "join": "Join by a link",
+    "invite": "Copy the link",
+    "copied": "The link is copied, send it to your friends.",
+    "share": "Share a look",
+    "more": "More",
+    "rename": "Rename",
+    "newLink": "Change the link",
+    "linkChanged": "The old link no longer works. Copy the new one.",
+    "leave": "Leave the squad",
+    "delete": "Delete the squad",
+    "kick": "Remove from the squad",
+    "wear": "Put friends' looks on",
+    "wearSize": "Put friends' looks on · {{size}}",
+    "wearHint": "Mods and colours change only for you. What you had can be brought back.",
+    "fresh_one": "{{count}} new look from friends.",
+    "fresh_other": "{{count}} new looks from friends.",
+    "hint": "Your looks update by themselves when you change a hero's skin.",
+    "noLooks": "Nobody has shared a look yet",
+    "noLooksText": "Press “Share a look”: your hero steps onto the scene in what it wears now.",
+    "you": "you",
+    "owner": "owner",
+    "friend": "in the squad",
+    "shareFirst": "Share the looks of the heroes you play.",
+    "nothingYet": "No looks yet.",
+    "new": "new",
+    "unshare": "Take out of the squad",
+    "picksTitle": "Whose look to put on",
+    "picksText": "Several players share these heroes, and in the game a hero has one look.",
+    "mine": "Mine",
+    "name": "Squad name",
+    "link": "Invitation link",
+    "next": "Next",
+    "invitedBy": "“{{name}}”, owned by {{owner}}. In the squad: {{count}}. The members will see your name, avatar and the looks you share.",
+    "ask": {
+      "create": "New squad",
+      "join": "Join a squad",
+      "add": "Share a look",
+      "rename": "Rename the squad",
+      "leave": "Leave “{{name}}”?",
+      "delete": "Delete “{{name}}”?",
+      "kick": "Remove {{name}} from the squad?"
+    },
+    "askText": {
+      "create": "Up to 6 players. They join by a link, and only members see the looks.",
+      "join": "Paste the link a friend sent you.",
+      "add": "The hero is taken as it is now: skin, colours, hidden parts and sounds. No mod files are sent.",
+      "rename": "All members will see the new name.",
+      "leave": "Your looks are taken out of the squad at once.",
+      "delete": "The squad disappears for all its members. Mods stay where they are.",
+      "kick": "Their looks are taken out, and the link changes."
+    },
+    "do": {
+      "create": "Create",
+      "join": "Join",
+      "add": "Share",
+      "rename": "Save",
+      "leave": "Leave",
+      "delete": "Delete",
+      "kick": "Remove"
+    },
+    "checking": "Checking what is missing…",
+    "downloading": "Downloading mods: {{count}}…",
+    "notArrived": "{{name}}: did not download.",
+    "noSkin": "{{player}}, {{hero}}: no fitting skin, the look was left out.",
+    "worn": "Looks put on: {{done}} of {{total}}.",
+    "gateTitle_one": "A friend has a new look",
+    "gateTitle_other": "Friends have {{count}} new looks",
+    "gateText": "Put them on to see them in the match? What you had can be brought back under “Team”.",
+    "gateSize": "{{size}} to download. What you had can be brought back under “Team”.",
+    "gateYes": "Put on and play",
+    "gateSkip": "Play as is",
+    "err": {
+      "not_found": "You are no longer in this squad.",
+      "forbidden": "Only the owner of the squad can do this.",
+      "bad_name": "This name will not do.",
+      "bad_look": "The site did not accept this look.",
+      "look_newer": "The look was made in a newer version of the launcher. Update it.",
+      "squad_full": "The squad already has 6 players.",
+      "too_many_squads": "You are already in 5 squads. Leave one and try again.",
+      "invite_gone": "This link no longer works. Ask for a new one.",
+      "invite_old": "The link has run out. Only the owner of the squad can make a new one.",
+      "bad_link": "This does not look like an invitation link.",
+      "too_big": "The look is too big.",
+      "worn_other": "This hero wears a friend's look now. Bring yours back and share it.",
+      "local_mod": "The skin or a sound of this hero was installed from a file and has no page. Friends could not download it.",
+      "clipboard": "Could not copy the link."
     }
   }
 }

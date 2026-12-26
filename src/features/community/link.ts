@@ -6,6 +6,11 @@ export interface LinkRequest {
   fileId?: string;
 }
 
+/** kaemods://squad?id=…: a squad the player is already in; nothing is joined by a link. */
+export function squadLink(raw: string): string | null {
+  return /^kaemods:\/\/squad\/?\?id=([\w-]{1,20})$/.exec(raw.trim())?.[1] ?? null;
+}
+
 // GameBanana 1-click: kaemods:https://gamebanana.com/mmdl/<file>,Mod,<mod> or …,Sound,<sound>. The address itself is never
 // downloaded from: the file is looked up by its number on the mod's page.
 const ONE_CLICK = /^kaemods:https:\/\/gamebanana\.com\/mmdl\/(\d{1,9})(?:\?[^,]*)?,(Mod|Sound),(\d{1,9})$/i;

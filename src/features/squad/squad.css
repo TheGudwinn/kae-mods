@@ -1,0 +1,27 @@
+/* the squad: the scene of the wardrobe and the lists of the team page */
+.sq-door { display: flex; flex-direction: column; align-items: center; gap: 10px; margin: 0; padding: 48px 24px; text-align: center; }
+.sq-door b { font-size: 20px; }
+.sq-door p { max-width: 52ch; margin: 0; color: var(--muted); }
+.sq-door .pt-warn { color: var(--warn); }
+.sq-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.sq-member { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 16px; }
+.sq-member.is-on { box-shadow: 0 0 0 2px var(--text); }
+.sq-member p { margin: 0; }
+.sq-who { display: flex; align-items: center; gap: 12px; }
+.sq-who > img, .sq-who > .wd-card-ph { flex: none; width: 44px; height: 44px; margin: 0; border-radius: 50%; object-fit: cover; background: var(--ink-3); }
+.sq-who > div { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.sq-who > div > * { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sq-looks { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.sq-looks li { display: flex; align-items: center; gap: 4px; }
+.sq-look { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; padding: 6px 10px 6px 6px; border: 0; border-radius: 16px; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.sq-look:hover:not(:disabled) { background: var(--ink-2); }
+.sq-look[aria-pressed="true"] { background: var(--ink-3); }
+.sq-look > img, .sq-look > .wd-card-ph { flex: none; width: 36px; height: 36px; margin: 0; border-radius: 50%; object-fit: cover; font-size: 14px; }
+.sq-look > span:not(.wd-card-ph) { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.sq-look .note { margin: 0; }
+.sq-look em { flex: none; padding: 2px 8px; border-radius: 10px; background: var(--text); color: var(--ink-1); font-size: 12px; font-style: normal; }
+.sq-picks { display: flex; flex-direction: column; gap: 10px; margin: 0; }
+.sq-picks > p { margin: 0; }
+.sq-picks > div { display: flex; align-items: center; gap: 12px; }
+.sq-picks > div > b { min-width: 120px; }
+.sq-mode { align-self: flex-start; margin-bottom: 12px; }

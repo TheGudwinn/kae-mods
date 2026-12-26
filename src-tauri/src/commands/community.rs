@@ -82,6 +82,40 @@ pub async fn pack_api(state: State<'_, AppState>, method: String, path: String, 
     send(&state, &method, &path, body).await
 }
 
+/// `/api/squads/…` of the squads API (see `memory/squad-api.md`), with a trailing slash and at most `?rev=12`.
+fn squad_path(path: &str) -> bool {
+    let (path, query) = path.split_once('?').unwrap_or((path, ""));
+    let rev = query.is_empty() || query.strip_prefix("rev=").is_some_and(|n| !n.is_empty() && n.len() < 16 && n.bytes().all(|b| b.is_ascii_digit()));
+    let rest = path.strip_prefix("/api/squads/").filter(|r| r.is_empty() || r.ends_with('/'));
+    rev && rest.is_some_and(|r| r.len() < 80 && r.trim_end_matches('/').split('/').all(|p| p.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')))
+}
+
+/// Looks come from other people: each is checked like one from a code, and one that does not pass is left out.
+fn check_squad(mut squad: Value) -> Value {
+    for member in squad.get_mut("members").and_then(Value::as_array_mut).into_iter().flatten() {
+        if let Some(looks) = member.get_mut("looks").and_then(Value::as_array_mut) {
+            looks.retain_mut(|l| {
+                let good = serde_json::from_value(l["look"].take()).ok().and_then(|look| crate::game::looks::received(look).ok()).and_then(|look| serde_json::to_value(look).ok());
+                good.map(|look| l["look"] = look).is_some()
+            });
+        }
+    }
+    squad
+}
+
+/// Squads: the players of a group and the looks they share.
+#[tauri::command]
+pub async fn squad_api(state: State<'_, AppState>, method: String, path: String, body: Option<Value>) -> Result<Value, String> {
+    if !squad_path(&path) || !["GET", "POST", "PUT", "DELETE"].contains(&method.as_str()) {
+        return Err("site:not_allowed".into());
+    }
+    let mut squad = check_squad(send(&state, &method, &path, body).await?);
+    if squad.get("invite").is_some_and(Value::is_object) {
+        squad["site"] = json!(site());
+    }
+    Ok(squad)
+}
+
 #[tauri::command]
 pub fn account_status(state: State<'_, AppState>) -> Option<SiteAuthor> {
     account(&state).map(|a| a.author)
@@ -261,6 +295,26 @@ mod tests {
         for bad in ["/api/launcher/approve/", "/api/packs/../me/", "https://evil.example/", "@evil.example/api/packs/", "/api/packs/#x"] {
             assert!(!pack_path(bad), "{bad}");
         }
+    }
+
+    #[test]
+    fn only_the_squads_api_is_reachable_from_the_page() {
+        for good in ["/api/squads/", "/api/squads/WWWDtMjy/", "/api/squads/a-b_c/?rev=12", "/api/squads/invite/mHoDaz35PUjm/", "/api/squads/WWWDtMjy/looks/"] {
+            assert!(squad_path(good), "{good}");
+        }
+        for bad in ["/api/squads", "/api/squads/../me/", "/api/squads/x", "/api/squads//evil.example/", "/api/squads/x/?rev=", "/api/squads/x/?rev=1&a=2", "/api/squads/x/#/", "/api/squads/%2e%2e/", "/api/packs/"] {
+            assert!(!squad_path(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_bad_look_of_a_friend_is_left_out() {
+        let look = |hero: &str, id: &str| json!({ "at": 5, "look": { "format": "kae-look", "version": 1, "name": "n", "hero": hero, "mods": [{ "id": id, "file": "2", "name": "m" }], "skin": 0, "colors": [], "hidden": [], "abilities": [] } });
+        let squad = check_squad(json!({ "id": "x", "members": [{ "id": 1, "looks": [look("haze", "600001"), look("haze", "../x"), { "at": 1 }, look("a/b", "600001")] }, { "id": 2, "looks": [] }] }));
+        let looks = squad["members"][0]["looks"].as_array().unwrap();
+        assert_eq!(looks.len(), 1);
+        assert_eq!((looks[0]["at"].as_i64(), looks[0]["look"]["hero"].as_str()), (Some(5), Some("haze")));
+        assert_eq!(check_squad(json!({ "rev": 3, "same": true })), json!({ "rev": 3, "same": true }));
     }
 
     #[test]

@@ -50,6 +50,8 @@ export function looksMock(cmd: string, args?: Record<string, unknown>): unknown 
     case "look_delete":
       saved = shelf(hero).filter((s) => s.id !== args?.id);
       return undefined;
+    case "look_same":
+      return true;
     case "look_code":
       return `kael1:sample-${args?.parcel ? "parcel" : "open"}-${look!.hero}`;
     case "look_read": {

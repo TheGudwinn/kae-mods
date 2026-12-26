@@ -1,29 +1,33 @@
 // "To the launcher" on kaemods.cc opens kaemods://install?ids=…&name=…: show what it asks for,
 // and install only after the player agrees. A 1-click link of GameBanana asks for one file of one mod.
 import Leave from "../../components/Leave";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { useTranslation } from "react-i18next";
 import Dialog from "../../components/Dialog";
 import { call, isTauri, type Mod, type ModDetails, type ModFile } from "../../lib/api";
 import { isSound } from "../../lib/openmod";
-import { parseLink, type LinkRequest } from "./link";
+import { parseLink, squadLink, type LinkRequest } from "./link";
 import "./community.css";
 
 interface Installed { profile: string; queued: number; already: number; failed: string[] }
 type Item = { id: string; name: string; thumbnail: string | null; mod: Mod; file: ModFile | null; old: boolean };
 
-export default function LinkInstall({ onInstalled, onFile }: { onInstalled: () => void; onFile: (mod: Mod, fileId: string, flagged: boolean) => void }) {
+export default function LinkInstall({ onInstalled, onSquad, onFile }: { onInstalled: () => void; onSquad: (id: string) => void; onFile: (mod: Mod, fileId: string, flagged: boolean) => void }) {
   const { t } = useTranslation();
   const [request, setRequest] = useState<LinkRequest | null>(null);
   const [items, setItems] = useState<Item[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ bad?: boolean; text: string } | null>(null);
 
+  const toSquad = useRef(onSquad);
+  toSquad.current = onSquad;
   useEffect(() => {
     const take = () =>
       call<string | null>("take_link").then(
         (url) => {
+          const squad = url && squadLink(url);
+          if (squad) return toSquad.current(squad);
           const next = url ? parseLink(url) : null;
           if (next) setRequest(next);
         },
