@@ -13,7 +13,7 @@ const numbers = (v: unknown): v is Record<string, number> => !!v && typeof v ===
 /** The squad the player is with now; null: none. */
 export const current = stored<string | null>("kae.squad", null, (v): v is string | null => v === null || (typeof v === "string" && /^[\w-]{1,20}$/.test(v)));
 /** What the team page shows: the lasting squad, or a team put together once from codes. */
-export const teamMode = stored<"squad" | "codes">("kae.teamMode", "squad", (v): v is "squad" | "codes" => v === "squad" || v === "codes");
+export const teamMode = stored<"squad" | "codes" | "friends">("kae.teamMode", "squad", (v): v is "squad" | "codes" | "friends" => v === "squad" || v === "codes" || v === "friends");
 /** A link of the site leads here. */
 export function openSquad(id: string) {
   teamMode.set("squad");

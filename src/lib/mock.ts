@@ -155,6 +155,7 @@ if (typeof location !== "undefined" && location.search.includes("many")) {
 type Shot = { installed: typeof INSTALLED; foreign: Record<string, boolean>; kind: string };
 const mockJournal: Shot[] = [];
 const JOURNALED: Record<string, string> = { set_mod_enabled: "toggle", set_foreign_enabled: "foreign", uninstall_mod: "uninstall", reorder_mods: "reorder", apply_profile: "profile" };
+let mockFriends = false;
 let mockSigned = false;
 let mockForeign = true; // design preview: another manager's set is in gameinfo.gi until the user presses Fix
 
@@ -402,6 +403,18 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
       return r(Array.from({ length: 40 }, (_, i) => ({ match_id: 9000 + i, hero_id: [1, 2, 3, 4, 6][i % 5], start_time: 1766000000 - i * 3600, game_mode: 1, match_mode: i % 3 ? 4 : 1, player_team: 0, player_kills: 5 + (i % 7), player_deaths: 3 + (i % 5), player_assists: 8, net_worth: 20000 + i * 150, abandoned_time_s: null, match_duration_s: 1800 + i * 20, match_result: i % 3 === 0 ? 1 : 0, player_match_outcome: 0, ranked_display_badge: 63, ranked_delta: i % 3 ? 12 : -9 })));
     case "account_status":
       return r(mockSigned ? { id: 1, name: "Player", avatar: null } : null);
+    case "friends_on":
+      return r(mockFriends);
+    case "set_friends_on":
+      return r(void (mockFriends = !!args?.on));
+    case "friends_find":
+      return r({ found: [{ id: 2, name: "Ember", avatar: null, builds: 3 }, { id: 3, name: "Юрий", avatar: null, builds: 0 }], others: ["Alex", "Borealis", "Cleo", "Дима", "Echo", "Fern", "Glitch", "Honey"].map((name, i) => ({ id: 100 + i, name })) });
+    case "friend_chat":
+      return r(null);
+    case "friends_api":
+      if (String(args?.path).endsWith("invites/")) return r(args?.method === "GET" ? { invites: [{ squad: "s1", name: "Night", count: 2, from: { id: 2, name: "Ember", avatar: null } }] } : { id: "s1" });
+      if (String(args?.path).endsWith("invite/")) return r({ ok: true });
+      return r({ builds: [{ id: "b1", title: "Neon Night", heroes: ["Haze", "Lash"], modCount: 6, likes: 4, installs: 12, cover: null }, { id: "b2", title: "Calm sounds", heroes: [], modCount: 3, likes: 1, installs: 2, cover: null }] });
     case "squad_api":
       return r(squadMock(String(args?.method), String(args?.path), (args?.body ?? null) as Record<string, unknown> | null));
     case "account_link":

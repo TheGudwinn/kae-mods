@@ -61,7 +61,8 @@ import { useLibrarySync } from "./features/account/account";
 import TopAccount from "./features/account/TopAccount";
 import LinkInstall from "./features/community/LinkInstall";
 import SquadGate, { squadNews, type News } from "./features/squad/SquadGate";
-import { openSquad, useMail } from "./features/squad/squad";
+import { openSquad, teamMode, useMail } from "./features/squad/squad";
+import TopFriends from "./features/squad/TopFriends";
 import Community, { type PublishRequest } from "./features/community/Community";
 import Profiles from "./features/profiles/Profiles";
 import Collections from "./features/profiles/Collections";
@@ -1380,7 +1381,7 @@ export default function App() {
             ["stats", "trend", 0],
           ] as const
         ).map(([id, icon, badge]) => (
-          <button key={id} className="rail-item" data-tip={hint(id)} aria-current={railOf(view) === id ? "page" : undefined} aria-label={navName(id)} aria-keyshortcuts={`Alt+${order.indexOf(id) + 1}`} onClick={() => setView(id)}>
+          <button key={id} className="rail-item" data-tip={hint(id)} aria-current={railOf(view) === id ? "page" : undefined} aria-label={navName(id)} aria-keyshortcuts={`Alt+${order.indexOf(id) + 1}`} onClick={() => (id === "skins" && setToTeam(0), setView(id))}>
             <Icon name={icon} />
             <span className="rail-label">{navName(id)}</span>
             {badge > 0 && <span className="rail-badge">{badge}</span>}
@@ -1451,7 +1452,17 @@ export default function App() {
               )}
               <History items={history} unread={unread} onOpen={() => setUnread(0)} onClear={() => setHistory([])} />
             </div>
-            <TopAccount onOpen={() => setView("settings")} onError={(text) => setActivity({ kind: "error", text })} />
+            <div className="top-social">
+              <TopFriends
+                parcels={parcels}
+                onOpen={() => {
+                  teamMode.set("friends");
+                  setToTeam((n) => n + 1);
+                  setView("skins");
+                }}
+              />
+              <TopAccount onOpen={() => setView("settings")} onError={(text) => setActivity({ kind: "error", text })} />
+            </div>
             {gameId === "deadlock" && (
               <div className="top-play">
                 {profiles && profiles.length > 0 && (

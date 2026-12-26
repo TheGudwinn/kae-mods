@@ -2460,6 +2460,7 @@
       "release": "Free the place"
     },
     "mode": {
+      "friends": "Friends",
       "squad": "Squad",
       "codes": "One-time team"
     },
@@ -2566,5 +2567,54 @@
       "local_mod": "The skin or a sound of this hero was installed from a file and has no page. Friends could not download it.",
       "clipboard": "Could not copy the link."
     }
+  },
+  "friends": {
+    "title": "Steam friends",
+    "guest": "After you sign in with Steam, friends who use Kae Mods show up here.",
+    "consent": "The launcher reads your friend list from the Steam files and sends kaemods.cc only the account numbers. The site does not keep the list. Friends who turned the search on will see you, and you them. You can turn it off at any time.",
+    "find": "Find friends",
+    "looking": "Looking for friends…",
+    "again": "Refresh",
+    "off": "Stop searching",
+    "nobody": "No friends found yet. Invite them: they appear here once they turn the search on.",
+    "inKae": "uses Kae Mods",
+    "builds_one": "{{count}} build",
+    "builds_other": "{{count}} builds",
+    "others": "Invite the others ({{count}})",
+    "search": "Friend's name",
+    "invite": "Invite",
+    "inviteTip": "Copies a link and opens the Steam chat: paste it there",
+    "copied": "Link copied",
+    "more": "Show all",
+    "less": "Show fewer",
+    "errors": {
+      "offline": "The site does not answer. Try again later.",
+      "auth": "Sign in with Steam again.",
+      "too_many": "Too many searches today. Try tomorrow.",
+      "no_friends_file": "No friend list of this account on this computer. Sign in to Steam with the same account.",
+      "copy": "Could not copy the link.",
+      "server": "That did not work. Try again later.",
+      "friends_off": "Friend search is off.",
+      "not_found": "This player is no longer searching for friends.",
+      "already_in": "This friend is already in the squad.",
+      "squad_full": "The squad is full.",
+      "invite_gone": "The invitation is no longer valid.",
+      "too_many_squads": "You are already in as many squads as allowed."
+    },
+    "top": "Friends",
+    "count_one": "{{count}} friend here",
+    "count_other": "{{count}} friends here",
+    "hisBuilds": "Their builds",
+    "noBuilds": "No builds yet.",
+    "mods_one": "{{count}} mod",
+    "mods_other": "{{count}} mods",
+    "install": "Install",
+    "toSquad": "Invite to a squad",
+    "noSquad": "Create a squad on the “Squad” tab first.",
+    "into": "To “{{name}}”",
+    "invited": "Invited to “{{name}}”",
+    "callsYou": "{{name}} invites you to the squad “{{squad}}”",
+    "accept": "Join",
+    "decline": "Decline"
   }
 }

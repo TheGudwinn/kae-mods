@@ -12,7 +12,7 @@ export default function TopAccount({ onOpen, onError }: { onOpen: () => void; on
 
   if (me) {
     return (
-      <button className="top-acct" onClick={onOpen} title={t("account.openSettings")}>
+      <button className="top-acct" onClick={onOpen} title={`${me.name}. ${t("account.openSettings")}`} aria-label={`${me.name}. ${t("account.openSettings")}`}>
         <span className="top-ava" aria-hidden="true">{me.avatar ? <img src={me.avatar} alt="" /> : me.name.slice(0, 1).toUpperCase()}</span>
         <span className="top-name">{me.name}</span>
       </button>

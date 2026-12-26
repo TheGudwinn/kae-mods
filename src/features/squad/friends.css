@@ -1,0 +1,34 @@
+/* Steam friends: the button of the top bar and the "Friends" page of the team */
+.top-social { display: flex; align-items: center; gap: 2px; height: 44px; padding: 3px; border-radius: 999px; background: var(--ink-2); }
+.fr-top { position: relative; display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent; color: var(--text); font: 600 13px/1 var(--font-body); white-space: nowrap; cursor: pointer; }
+.fr-top:hover { background: var(--ink-3); }
+.fr-top-faces { display: inline-flex; }
+.fr-top-faces .fr-face { width: 28px; height: 28px; border: 2px solid var(--ink-2); font-size: 11px; }
+.fr-top-faces .fr-face + .fr-face { margin-left: -9px; }
+.fr-top .top-badge { position: static; }
+.status .top-social .top-acct { height: 38px; background: transparent; }
+.status .top-social button.top-acct:hover { background: var(--ink-3); }
+.top-social button.top-acct:not(.top-in) { padding: 0 3px; }
+.top-social button.top-acct:not(.top-in) .top-name { display: none; }
+@media (max-width: 1150px) { .fr-top-name { display: none; } }
+
+.fr-face { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; overflow: hidden; background: var(--ink-3); font-weight: 600; }
+.fr-face img { width: 100%; height: 100%; object-fit: cover; }
+.fr-block { display: grid; gap: 14px; justify-items: start; max-width: 720px; }
+.fr-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; width: 100%; }
+.fr-head h2, .fr-head h3 { margin: 0 auto 0 0; }
+.fr-head .field { width: 220px; }
+.fr-note { margin: 0; color: var(--muted); line-height: 1.5; }
+.fr-bad { color: var(--star); }
+.fr-list, .fr-invites, .fr-card ul { display: grid; gap: 6px; width: 100%; margin: 0; padding: 0; list-style: none; }
+.fr-list > li, .fr-invites > li, .fr-card li { display: flex; align-items: center; gap: 12px; min-height: 48px; }
+.fr-list > li > b, .fr-invites span, .fr-card li > span { margin-right: auto; min-width: 0; overflow-wrap: anywhere; }
+.fr-list > li.fr-friend { display: grid; gap: 8px; }
+.fr-friend > button { display: flex; align-items: center; gap: 12px; padding: 6px 12px; border: 0; border-radius: 14px; background: var(--ink-2); color: var(--text); text-align: left; cursor: pointer; }
+.fr-friend > button:hover, .fr-friend > button[aria-expanded="true"] { background: var(--ink-3); }
+.fr-friend > button b { margin-right: auto; }
+.fr-friend > button > span:last-child { color: var(--muted); font-size: 13px; }
+.fr-card { display: grid; gap: 10px; padding: 4px 12px 8px; }
+.fr-card h3 { margin: 0; font-size: 13px; color: var(--muted); }
+.fr-card small { display: block; color: var(--muted); }
+.fr-acts { display: flex; flex-wrap: wrap; gap: 8px; }

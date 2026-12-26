@@ -82,6 +82,21 @@ pub async fn pack_api(state: State<'_, AppState>, method: String, path: String, 
     send(&state, &method, &path, body).await
 }
 
+/// A friend's page and the invitations into squads: `/api/friends/<number>/`, `…/invite/`, `…/invites/`.
+fn friend_path(path: &str) -> bool {
+    path.strip_prefix("/api/friends/")
+        .and_then(|r| r.strip_suffix('/'))
+        .is_some_and(|r| r == "invite" || r == "invites" || (!r.is_empty() && r.len() < 16 && r.bytes().all(|b| b.is_ascii_digit())))
+}
+
+#[tauri::command]
+pub async fn friends_api(state: State<'_, AppState>, method: String, path: String, body: Option<Value>) -> Result<Value, String> {
+    if !friend_path(&path) || !["GET", "POST"].contains(&method.as_str()) {
+        return Err("site:not_allowed".into());
+    }
+    send(&state, &method, &path, body).await
+}
+
 /// `/api/squads/…` of the squads API (see `memory/squad-api.md`), with a trailing slash and at most `?rev=12`.
 fn squad_path(path: &str) -> bool {
     let (path, query) = path.split_once('?').unwrap_or((path, ""));
@@ -177,6 +192,52 @@ pub async fn account_logout(state: State<'_, AppState>) -> Result<(), String> {
     let _ = send(&state, "POST", "/api/launcher/logout/", Some(json!({}))).await;
     let _ = std::fs::remove_file(account_file(&state));
     Ok(())
+}
+
+/// Whether friends can find this player on the site, and he them.
+#[tauri::command]
+pub async fn friends_on(state: State<'_, AppState>) -> Result<bool, String> {
+    Ok(send(&state, "GET", "/api/friends/", None).await?["on"] == true)
+}
+
+#[tauri::command]
+pub async fn set_friends_on(state: State<'_, AppState>, on: bool) -> Result<(), String> {
+    send(&state, "PUT", "/api/friends/", Some(json!({ "on": on }))).await.map(|_| ())
+}
+
+/// A Steam friend who is not found in Kae Mods. His name stays on this computer.
+#[derive(Serialize)]
+pub struct Other {
+    id: u32,
+    name: String,
+}
+
+#[derive(Serialize)]
+pub struct Friends {
+    /// Those who use Kae Mods and turned friend search on, as the site describes them.
+    found: Value,
+    others: Vec<Other>,
+}
+
+/// Compares the Steam friends of the signed-in account with the players of the site: only numbers are sent.
+#[tauri::command]
+pub async fn friends_find(state: State<'_, AppState>) -> Result<Friends, String> {
+    let me = account(&state).ok_or("site:auth")?.author.id;
+    let list = u32::try_from(me).ok().and_then(crate::steam::friends::of).ok_or("site:no_friends_file")?;
+    let ids: Vec<u32> = list.iter().map(|f| f.id).take(2000).collect();
+    let mut answer = send(&state, "POST", "/api/friends/match/", Some(json!({ "ids": ids }))).await?;
+    let found = answer["friends"].take();
+    let known: Vec<u64> = found.as_array().into_iter().flatten().filter_map(|f| f["id"].as_u64()).collect();
+    let mut others: Vec<Other> = list.into_iter().filter(|f| !known.contains(&u64::from(f.id))).map(|f| Other { id: f.id, name: f.name }).collect();
+    others.sort_by_key(|f| f.name.to_lowercase());
+    Ok(Friends { found, others })
+}
+
+/// Opens the Steam chat with one friend, to send him the link by hand.
+#[tauri::command]
+pub fn friend_chat(app: AppHandle, id: u32) -> Result<(), String> {
+    let steam64 = 76_561_197_960_265_728 + u64::from(id);
+    app.opener().open_url(format!("steam://friends/message/{steam64}"), None::<&str>).map_err(err)
 }
 
 /// Catalog numbers of the installed mods and sounds (`s123`): the only thing about them the site is told.
@@ -360,5 +421,18 @@ mod tests {
     fn an_account_saved_by_an_older_version_syncs() {
         let a: Account = serde_json::from_str(r#"{"token":"t","author":{"id":1,"name":"n","avatar":null}}"#).unwrap();
         assert!(!a.no_sync);
+    }
+}
+
+#[cfg(test)]
+mod friend_tests {
+    #[test]
+    fn only_the_pages_about_friends_pass() {
+        for good in ["/api/friends/12/", "/api/friends/invite/", "/api/friends/invites/"] {
+            assert!(super::friend_path(good), "{good}");
+        }
+        for bad in ["/api/friends/", "/api/friends/match/", "/api/friends/12", "/api/friends/../packs/", "/api/friends/12/x/", "/api/packs/12/"] {
+            assert!(!super::friend_path(bad), "{bad}");
+        }
     }
 }
