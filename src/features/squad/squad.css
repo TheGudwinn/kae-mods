@@ -25,3 +25,30 @@
 .sq-picks > div { display: flex; align-items: center; gap: 12px; }
 .sq-picks > div > b { min-width: 120px; }
 .sq-mode { align-self: flex-start; margin-bottom: 12px; }
+/* parcels, the theme of the week and the shared album */
+.sq-part { display: flex; flex-direction: column; gap: 14px; }
+.sq-part > * { margin: 0; }
+.sq-lead { max-width: 70ch; }
+.sq-tabs { align-self: flex-start; }
+.sq-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.sq-card { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 10px 10px 14px; }
+.sq-card.is-on { box-shadow: 0 0 0 2px var(--text); }
+.sq-card > *, .sq-card > .note, .sq-part > .note { margin: 0; }
+.sq-card > :not(.sq-pic) { padding: 0 6px; overflow-wrap: anywhere; }
+.sq-pic { display: grid; place-items: center; aspect-ratio: 16 / 10; border-radius: 20px; overflow: hidden; background: var(--ink-2); color: var(--muted); }
+.sq-pic img { width: 100%; height: 100%; min-height: 0; object-fit: cover; }
+.sq-pic img.sq-face { object-fit: contain; }
+.sq-card-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; padding-top: 6px; }
+.sq-sealed .sq-pic { border: 1px dashed var(--edge-hi); color: var(--text); }
+.sq-sent, .sq-handed { display: flex; flex-direction: column; gap: 6px; padding: 0; list-style: none; }
+.sq-sent li { display: flex; flex-wrap: wrap; gap: 4px 12px; overflow-wrap: anywhere; }
+.sq-sent .note { margin: 0; }
+.sq-handed { flex-flow: row wrap; gap: 8px; }
+.sq-handed li { padding: 6px 14px; border-radius: 999px; border: 1px dashed var(--edge-hi); }
+.sq-handed li.is-in { border-style: solid; background: var(--ink-2); }
+.sq-theme { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; }
+.sq-theme h2 { margin: 2px 0; font-size: 28px; }
+.sq-theme .note { margin: 0; }
+.sq-reveal { animation: sq-reveal 520ms var(--ease-out) backwards; }
+@keyframes sq-reveal { from { opacity: 0; transform: perspective(900px) rotateY(-70deg) scale(0.94); } }
+@media (prefers-reduced-motion: reduce) { .sq-reveal { animation: none; } }

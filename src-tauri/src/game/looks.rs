@@ -305,6 +305,12 @@ pub fn received(look: Look) -> Result<Look, String> {
     Ok(look)
 }
 
+/// Nobody is surprised with an ability that cannot be heard.
+pub fn no_silence(look: &mut Look) {
+    look.abilities.iter_mut().filter(|a| a.sound == Some(Sound::Silence)).for_each(|a| a.sound = None);
+    look.abilities.retain(|a| a.tint.is_some() || a.sound.is_some());
+}
+
 pub fn to_code(sent: &Sent) -> Result<String, String> {
     sendable(&sent.look)?;
     seal(CODE_PREFIX, sent, 1)
@@ -314,9 +320,7 @@ pub fn from_code(code: &str) -> Result<Sent, String> {
     let mut sent: Sent = unseal("kael", CODE_PREFIX, code, 1)?;
     sent.look = received(sent.look)?;
     if sent.parcel {
-        // nobody is surprised with an ability that cannot be heard
-        sent.look.abilities.iter_mut().filter(|a| a.sound == Some(Sound::Silence)).for_each(|a| a.sound = None);
-        sent.look.abilities.retain(|a| a.tint.is_some() || a.sound.is_some());
+        no_silence(&mut sent.look);
     }
     Ok(sent)
 }

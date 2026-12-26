@@ -90,14 +90,36 @@ fn squad_path(path: &str) -> bool {
     rev && rest.is_some_and(|r| r.len() < 80 && r.trim_end_matches('/').split('/').all(|p| p.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')))
 }
 
-/// Looks come from other people: each is checked like one from a code, and one that does not pass is left out.
+/// A look of somebody else, checked like one from a code. `false`: it did not pass and must be left out.
+fn check_look(at: &mut Value, parcel: bool) -> bool {
+    let good = serde_json::from_value(at["look"].take()).ok().and_then(|look| crate::game::looks::received(look).ok()).map(|mut look| {
+        if parcel {
+            crate::game::looks::no_silence(&mut look);
+        }
+        look
+    });
+    good.and_then(|look| serde_json::to_value(look).ok()).map(|look| at["look"] = look).is_some()
+}
+
+/// Looks of a squad come from other people: those that do not pass the check are left out, wherever they are.
 fn check_squad(mut squad: Value) -> Value {
+    fn keep(list: Option<&mut Value>, parcel: bool) {
+        if let Some(list) = list.and_then(Value::as_array_mut) {
+            list.retain_mut(|l| l.is_object() && check_look(l, parcel));
+        }
+    }
     for member in squad.get_mut("members").and_then(Value::as_array_mut).into_iter().flatten() {
-        if let Some(looks) = member.get_mut("looks").and_then(Value::as_array_mut) {
-            looks.retain_mut(|l| {
-                let good = serde_json::from_value(l["look"].take()).ok().and_then(|look| crate::game::looks::received(look).ok()).and_then(|look| serde_json::to_value(look).ok());
-                good.map(|look| l["look"] = look).is_some()
-            });
+        keep(member.get_mut("looks"), false);
+    }
+    keep(squad.get_mut("parcels"), true);
+    if let Some(week) = squad.get_mut("week").filter(|w| w.is_object()) {
+        keep(week.get_mut("entries"), false);
+        for past in week.get_mut("past").and_then(Value::as_array_mut).into_iter().flatten() {
+            keep(past.get_mut("winners"), false);
+        }
+        let mut mine = json!({ "look": week["mine"].take() });
+        if check_look(&mut mine, false) {
+            week["mine"] = mine["look"].take();
         }
     }
     squad
@@ -299,7 +321,7 @@ mod tests {
 
     #[test]
     fn only_the_squads_api_is_reachable_from_the_page() {
-        for good in ["/api/squads/", "/api/squads/WWWDtMjy/", "/api/squads/a-b_c/?rev=12", "/api/squads/invite/mHoDaz35PUjm/", "/api/squads/WWWDtMjy/looks/"] {
+        for good in ["/api/squads/", "/api/squads/WWWDtMjy/", "/api/squads/a-b_c/?rev=12", "/api/squads/invite/mHoDaz35PUjm/", "/api/squads/WWWDtMjy/looks/", "/api/squads/WWWDtMjy/album/viper_2/"] {
             assert!(squad_path(good), "{good}");
         }
         for bad in ["/api/squads", "/api/squads/../me/", "/api/squads/x", "/api/squads//evil.example/", "/api/squads/x/?rev=", "/api/squads/x/?rev=1&a=2", "/api/squads/x/#/", "/api/squads/%2e%2e/", "/api/packs/"] {
@@ -314,6 +336,17 @@ mod tests {
         let looks = squad["members"][0]["looks"].as_array().unwrap();
         assert_eq!(looks.len(), 1);
         assert_eq!((looks[0]["at"].as_i64(), looks[0]["look"]["hero"].as_str()), (Some(5), Some("haze")));
+        let good = look("haze", "600001")["look"].clone();
+        let mut quiet = good.clone();
+        quiet["abilities"] = json!([{ "class": "ability_a", "sound": "silence" }]);
+        let more = check_squad(json!({
+            "parcels": [{ "id": "a", "look": quiet }, { "id": "b", "look": { "hero": "x" } }, 5],
+            "week": { "mine": { "bad": 1 }, "entries": [look("haze", "../x"), { "id": "e", "look": good }], "past": [{ "winners": [{ "name": "n", "look": 1 }] }] },
+        }));
+        assert_eq!(more["parcels"].as_array().unwrap().len(), 1);
+        assert!(!more["parcels"][0].to_string().contains("silence"), "a parcel silences nothing");
+        assert_eq!((more["week"]["entries"].as_array().unwrap().len(), &more["week"]["entries"][0]["id"]), (1, &json!("e")));
+        assert!(more["week"]["mine"].is_null() && more["week"]["past"][0]["winners"].as_array().unwrap().is_empty());
         assert_eq!(check_squad(json!({ "rev": 3, "same": true })), json!({ "rev": 3, "same": true }));
     }
 

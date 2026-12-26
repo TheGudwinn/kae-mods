@@ -4,7 +4,7 @@ import Party from "../party/Party";
 import SquadPage from "./SquadPage";
 import { teamMode } from "./squad";
 
-export default function TeamRoom(props: Parameters<typeof Party>[0]) {
+export default function TeamRoom(props: Parameters<typeof SquadPage>[0]) {
   const { t } = useTranslation();
   const now = teamMode.use();
   return (

@@ -1,7 +1,8 @@
 // Stand-in catalog data of the album for the browser preview (see src/lib/mock.ts). `?album` also installs one
 // whole world, to look at a finished album.
 import worlds from "../../../content/worlds.json";
-import type { InstalledMod, Mod } from "../../lib/api";
+import type { AddonContent, InstalledMod, Mod } from "../../lib/api";
+import { HEROES } from "../../lib/heroes";
 
 const all = worlds.worlds.flatMap((w) => w.skins);
 
@@ -24,3 +25,10 @@ export const albumInstalled = (): InstalledMod[] =>
         game_build: null,
         files: [{ name: `pak${20 + i}_dir.vpk`, size: 1_000_000, present: true, enabled: true }],
       }));
+
+/** What is inside those files: the model of the hero they dress. */
+export const albumContents = (): AddonContent[] =>
+  albumInstalled().map((m) => {
+    const code = HEROES.find((h) => m.name.endsWith(` as ${h.name}`))?.codes[0] ?? "";
+    return { name: m.files[0].name, content: { sounds: 0, folders: [], heroes: [], model_heroes: [{ code, files: 9 }] } as unknown as AddonContent["content"] };
+  });

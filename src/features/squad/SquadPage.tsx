@@ -19,8 +19,12 @@ import { heroByCode, toDownload, wornBy } from "../party/apply";
 import { STAGINGS, type StagingId } from "../skins/scene/stagings";
 import { saveCapture } from "../skins/viewerConfig";
 import TeamScene, { type SceneHero, type TeamSceneHandle } from "../party/TeamScene";
-import { choices, fresh, inviteCode, theirs, type Member, type Shared } from "./model";
-import { clearJob, current, dress, inspect, LOOKS, mine, picks, refreshMine, settled, squadError, squads, undress, useJob, useSquad, wearable, type Invited } from "./squad";
+import { choices, fresh, inviteCode, sealedFor, theirs, type Member, type Shared } from "./model";
+import Parcels from "./Parcels";
+import type { PartProps } from "./parts";
+import TeamAlbum from "./TeamAlbum";
+import Week from "./Week";
+import { clearJob, current, dress, inspect, LOOKS, mail, mine, picks, refreshMine, settled, squadError, squads, undress, useJob, useSquad, wearable, type Invited } from "./squad";
 import "../party/scene.css";
 import "../party/party.css";
 import "./squad.css";
@@ -29,9 +33,10 @@ const bare = (file: string) => file.replace(/\.disabled$/, "");
 const keyOf = (m: Member, s: Shared) => `${m.id}:${s.look.hero}:${s.at}`;
 type Ask = "create" | "join" | "add" | "rename" | "leave" | "delete" | { kick: Member };
 
-type Props = { byHero: Map<string, Skin[]>; mods: InstalledMod[] | null; groups: ForeignGroup[]; onChanged: () => void };
+type Props = { byHero: Map<string, Skin[]>; mods: InstalledMod[] | null; groups: ForeignGroup[]; onChanged: () => void; onAlbum: () => void };
+type Tab = "team" | "parcels" | "week" | "album";
 
-export default function SquadPage({ byHero, mods, groups, onChanged }: Props) {
+export default function SquadPage({ byHero, mods, groups, onChanged, onAlbum }: Props) {
   const { t, i18n } = useTranslation();
   const portrait = useHeroPortraits();
   const id = current.use();
@@ -46,11 +51,14 @@ export default function SquadPage({ byHero, mods, groups, onChanged }: Props) {
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [ask, setAsk] = useState<Ask | null>(null);
+  const [tab, setTab] = useState<Tab>(() => (mail.get() ? "parcels" : "team"));
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const [found, setFound] = useState<Record<string, Inspect>>({});
   /** Whose other hero is looked at: the player's number to the hero. */
   const [viewed, setViewed] = useState<Record<number, string>>({});
+
+  const installedIds = useMemo(() => new Set([...(mods ?? []).map((m) => m.remote_id), ...groups.map((g) => g.id)].filter((x): x is string => !!x)), [mods, groups]);
 
   const forget = useRef(() => {});
   const fail = useCallback(
@@ -128,8 +136,10 @@ export default function SquadPage({ byHero, mods, groups, onChanged }: Props) {
     setNote("");
     try {
       await work();
+      return true;
     } catch (e) {
       fail(e);
+      return false;
     } finally {
       setBusy(false);
     }
@@ -203,6 +213,10 @@ export default function SquadPage({ byHero, mods, groups, onChanged }: Props) {
   const shared = squad ? choices(squad, picked) : [];
   const disputed = shared.filter((c) => c.from.length > 1);
   const locked = busy || !!job.step;
+  // an older site does not send some of them
+  const tabs = squad ? (["team", "parcels", "week", "album"] as const).filter((x) => x === "team" || squad[x]) : [];
+  const now = tabs.find((x) => x === tab) ?? "team";
+  const part: PartProps | null = squad && { squad, onSquad: setSquad, byHero, locked, busy, error, run, onNote: setNote, onChanged };
 
   return (
     <div className="wd">
@@ -315,7 +329,21 @@ export default function SquadPage({ byHero, mods, groups, onChanged }: Props) {
         </ul>
       )}
 
-      {squad && (
+      {tabs.length > 1 && (
+        <div className="seg sq-tabs" role="radiogroup" aria-label={t("squad.mode.squad")}>
+          {tabs.map((x) => (
+            <button key={x} type="button" className="seg-btn" role="radio" aria-checked={now === x} onClick={() => setTab(x)}>
+              {t(`squad.tabs.${x}`)}
+              {x === "parcels" && sealedFor(squad!) > 0 && <span className="tab-badge">{sealedFor(squad!)}</span>}
+            </button>
+          ))}
+        </div>
+      )}
+      {part && now === "parcels" && <Parcels key={squad!.id} {...part} />}
+      {part && now === "week" && <Week key={squad!.id} {...part} week={squad!.week!} />}
+      {part && now === "album" && <TeamAlbum key={squad!.id} {...part} album={squad!.album!} installed={installedIds} onAlbum={onAlbum} />}
+
+      {squad && now === "team" && (
         <ul className="sq-list">
           {squad.members.map((m) => (
             <li key={m.id} className={`block sq-member ${selected === String(m.id) ? "is-on" : ""}`}>
@@ -374,7 +402,7 @@ export default function SquadPage({ byHero, mods, groups, onChanged }: Props) {
           ))}
         </ul>
       )}
-      {disputed.length > 0 && (
+      {now === "team" && disputed.length > 0 && (
         <section className="block sq-picks">
           <h2 className="block-title">{t("squad.picksTitle")}</h2>
           <p className="note">{t("squad.picksText")}</p>

@@ -14,6 +14,7 @@ import HeroViewer from "./HeroViewer";
 import Looks from "../looks/Looks";
 import type { LookPreview } from "../../lib/looks";
 import TeamRoom from "../squad/TeamRoom";
+import { mail } from "../squad/squad";
 
 type Props = {
   mods: InstalledMod[] | null;
@@ -113,6 +114,7 @@ export default function Skins({ mods, groups, known, contents, gameFound, onTogg
 
   const byHero = useMemo(() => skinsByHero(mods ?? [], groups, known, contents, t), [mods, groups, known, contents, t]);
   const random = randomSkins.use();
+  const parcels = mail.use();
   const [room, setRoom] = useState<"heroes" | "party">(team ? "party" : "heroes");
 
   const roster = HEROES;
@@ -150,6 +152,7 @@ export default function Skins({ mods, groups, known, contents, gameFound, onTogg
         {(["heroes", "party"] as const).map((r) => (
           <button key={r} type="button" className="seg-btn" role="radio" aria-checked={room === r} onClick={() => setRoom(r)}>
             {t(r === "heroes" ? "nav.skins" : "party.title")}
+            {r === "party" && parcels > 0 && <span className="tab-badge">{parcels}</span>}
           </button>
         ))}
       </div>
@@ -167,7 +170,7 @@ export default function Skins({ mods, groups, known, contents, gameFound, onTogg
     return (
       <div className="view skins">
         {head}
-        <TeamRoom byHero={byHero} mods={mods} groups={groups} onChanged={onChanged} />
+        <TeamRoom byHero={byHero} mods={mods} groups={groups} onChanged={onChanged} onAlbum={onAlbum} />
       </div>
     );
 

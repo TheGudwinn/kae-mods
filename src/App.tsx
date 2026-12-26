@@ -61,7 +61,7 @@ import { useLibrarySync } from "./features/account/account";
 import TopAccount from "./features/account/TopAccount";
 import LinkInstall from "./features/community/LinkInstall";
 import SquadGate, { squadNews, type News } from "./features/squad/SquadGate";
-import { openSquad } from "./features/squad/squad";
+import { openSquad, useMail } from "./features/squad/squad";
 import Community, { type PublishRequest } from "./features/community/Community";
 import Profiles from "./features/profiles/Profiles";
 import Collections from "./features/profiles/Collections";
@@ -627,6 +627,7 @@ export default function App() {
   const queuedModIds = useMemo(() => new Set(activeDownloads.map((r) => r.remote_id)), [activeDownloads]);
 
   // mods installed by this app and by other managers: the catalog marks and can hide both
+  const parcels = useMail();
   const installedIds = useMemo(() => new Set([...(installed ?? []).map((m) => m.remote_id), ...foreign.map((f) => f.remote_id)].filter((x): x is string => !!x)), [installed, foreign]);
 
   async function run<T>(fn: () => Promise<T>): Promise<T | undefined> {
@@ -1375,7 +1376,7 @@ export default function App() {
             ["catalog", "catalog", 0],
             ["library", "library", modReport?.updates.length ?? 0],
             ["profiles", "layers", 0],
-            ["skins", "skins", 0],
+            ["skins", "skins", parcels],
             ["stats", "trend", 0],
           ] as const
         ).map(([id, icon, badge]) => (

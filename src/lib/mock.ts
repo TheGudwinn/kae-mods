@@ -1,5 +1,5 @@
 // Development-only sample data so the UI can be previewed in a regular browser.
-import { albumInstalled, albumMod } from "../features/album/mock";
+import { albumContents, albumInstalled, albumMod } from "../features/album/mock";
 import { looksMock } from "./looks.mock";
 import { squadMock } from "../features/squad/squad.mock";
 import type { AddonContent, Content, InstalledMod, Mod, ModDetails, QueueRow, SettingsView } from "./api";
@@ -378,7 +378,7 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
     case "scan_compat":
       return r({ findings: [{ kind: "sound_tags_old", severity: "warn", model: "models/heroes_wip/necro/necro.vmdl_c", mods: ["pak05_dir.vpk"] }], fixed: [{ file: "pak07_dir.vpk", models: ["models/heroes_staging/archer/archer.vmdl_c"] }], kept: [{ file: "pak02_dir.vpk", models: ["models/heroes_wip/ivy/ivy.vmdl_c"] }], details: { mods_scanned: 4, hero_models: 1, models_looked_into: 1, mods_unreadable: [], skipped: [] } });
     case "describe_installed":
-      return r(CONTENTS);
+      return r([...CONTENTS, ...albumContents()]);
     case "portable_code":
       return r({ code: "mp1:sample", without: ["Two files"] });
     case "import_profile_code":
