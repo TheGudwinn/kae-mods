@@ -119,6 +119,9 @@ pub struct ModDetails {
     /// Other mods of the same catalog the author says this one needs.
     #[serde(default)]
     pub needs: Vec<NeededMod>,
+    /// The author does not allow changed versions of it.
+    #[serde(default)]
+    pub no_changes: bool,
     pub cached_at: Option<i64>,
 }
 

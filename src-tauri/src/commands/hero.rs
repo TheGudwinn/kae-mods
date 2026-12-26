@@ -71,7 +71,7 @@ fn touches_hero(entries: &[String], codes: &[String]) -> bool {
 
 /// The game's archive, the mod's archive when one is asked for (it falls back to the game's files), and the
 /// model entry to draw: the mod's own model, or the game's when the mod only swaps materials and textures.
-fn open_hero(citadel: &Path, addons: &Path, hero: &str, codes: &[String], addon: Option<&str>) -> Result<(Arc<kae_source2::vpk_extract::VpkArchive>, Option<kae_source2::vpk_extract::VpkArchive>, String), String> {
+pub(super) fn open_hero(citadel: &Path, addons: &Path, hero: &str, codes: &[String], addon: Option<&str>) -> Result<(Arc<kae_source2::vpk_extract::VpkArchive>, Option<kae_source2::vpk_extract::VpkArchive>, String), String> {
     use kae_source2::vpk_extract::VpkArchive;
     let code = hero.trim_start_matches("hero_").to_ascii_lowercase();
     if code.is_empty() || !code.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
@@ -282,7 +282,7 @@ pub async fn hero_clips(state: State<'_, AppState>, hero: String) -> Result<Vec<
 }
 
 /// Bumped when the decoder changes what it writes, so old cache files are not used.
-const CACHE_VERSION: u32 = 8;
+const CACHE_VERSION: u32 = 9;
 const CACHE_KEEP: usize = 40;
 const CACHE_MAX_BYTES: u64 = 300 * 1024 * 1024;
 

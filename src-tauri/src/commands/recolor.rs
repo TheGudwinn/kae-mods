@@ -2,6 +2,7 @@
 use super::library::{dirs, game, installed_mods};
 use super::AppState;
 use crate::game::effects::{self, Files};
+use crate::game::hidden::{self, Hidden};
 use crate::game::recolor::{self, Built, Owners, Recolor, Tint};
 use crate::game::sounds::{self, Pick};
 use crate::install::extract::Limits;
@@ -10,6 +11,8 @@ use crate::install::installer::{room_batch, Ctx};
 use crate::install::journal::Journal;
 use crate::library::scan::{scan_addons, ExistingAddon};
 use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::sync::Mutex;
 use kae_source2::vpk_extract::VpkArchive;
 use tauri::State;
 
@@ -28,6 +31,59 @@ fn load(state: &AppState) -> Result<Vec<Recolor>, String> {
 
 fn picks_path(state: &AppState) -> std::path::PathBuf {
     state.app_dir.join("ability-sounds.json")
+}
+
+fn hidden_path(state: &AppState) -> std::path::PathBuf {
+    state.app_dir.join("hidden-parts.json")
+}
+
+/// What `game::hidden::wanted` works from. Without a hidden part the library is not asked for.
+pub(super) async fn hidden_and_owners(state: &AppState) -> Result<(Vec<Hidden>, Owners), String> {
+    let list: Vec<Hidden> = read_list(&hidden_path(state))?;
+    let owners = if list.is_empty() { Owners::new() } else { owners(state).await? };
+    Ok((list, owners))
+}
+
+/// Which of these addon files are mods whose authors allow no changes. Pages are asked for once; a mod that is not
+/// known or whose page cannot be read is not on the list.
+async fn banned(state: &AppState, files: &HashSet<String>) -> Result<HashSet<String>, String> {
+    static KNOWN: Mutex<BTreeMap<String, bool>> = Mutex::new(BTreeMap::new());
+    if files.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let mut pages: Vec<(String, String)> = Vec::new();
+    for m in installed_mods(state).await? {
+        if let (Some("gamebanana"), Some(id)) = (m.source.as_deref(), m.remote_id) {
+            pages.extend(m.files.iter().map(|f| (recolor::plain(&f.name).to_string(), id.clone())));
+        }
+    }
+    let (g, journal, store) = (game(state)?, dirs(state).journal, state.app_dir.join("foreign_ids.json"));
+    let foreign = tokio::task::spawn_blocking(move || super::library::foreign_addons(&g, &journal, &store)).await.map_err(err)??;
+    pages.extend(foreign.into_iter().filter_map(|a| Some((recolor::plain(&a.name).to_string(), a.remote_id?))));
+    pages.retain(|(f, _)| files.contains(f));
+    let ask: Vec<String> = {
+        let known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
+        pages.iter().map(|(_, id)| id).filter(|id| !known.contains_key(*id)).cloned().collect::<BTreeSet<_>>().into_iter().collect()
+    };
+    let source = state.source();
+    for some in ask.chunks(4) {
+        let answers = futures_util::future::join_all(some.iter().map(|id| source.get_mod_details(id))).await;
+        let mut known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
+        known.extend(some.iter().zip(answers).filter_map(|(id, page)| Some((id.clone(), page.ok()?.no_changes))));
+    }
+    let known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
+    Ok(pages.into_iter().filter(|(_, id)| known.get(id) == Some(&true)).map(|(f, _)| f).collect())
+}
+
+async fn is_banned(state: &AppState, addon: Option<&str>) -> Result<bool, String> {
+    let files: HashSet<String> = addon.map(|a| recolor::plain(a).to_string()).into_iter().collect();
+    Ok(!banned(state, &files).await?.is_empty())
+}
+
+/// Whether the author of this addon allows no changes to it.
+#[tauri::command]
+pub async fn changes_banned(state: State<'_, AppState>, addon: Option<String>) -> Result<bool, String> {
+    is_banned(&state, addon.as_deref()).await
 }
 
 fn read_list<T: serde::de::DeserializeOwned>(path: &std::path::Path) -> Result<Vec<T>, String> {
@@ -96,6 +152,10 @@ pub struct Synced {
 /// Keeps the colours of these textures and brings the package in line. A part without a change is forgotten.
 #[tauri::command]
 pub async fn recolor_save(state: State<'_, AppState>, addon: Option<String>, parts: Vec<Part>) -> Result<Synced, String> {
+    // going back to the author's colours is always allowed
+    if parts.iter().any(|p| p.tint.clean().is_some()) && is_banned(&state, addon.as_deref()).await? {
+        return Err("author_forbids".into());
+    }
     let _guard = state.busy.lock().await;
     if super::game::game_running().await {
         return Err("game_running".into());
@@ -137,10 +197,92 @@ async fn keep_list<T: Serialize + serde::de::DeserializeOwned>(state: &AppState,
 }
 
 #[derive(Debug, Serialize)]
+pub struct HeroPart {
+    /// As `hidden::plain_material` writes it.
+    pub material: String,
+    pub hidden: bool,
+    /// Its pieces can be left out.
+    pub writable: bool,
+}
+
+/// The parts of the hero's model as it is in one mod (or in the game).
+#[tauri::command]
+pub async fn hidden_parts(state: State<'_, AppState>, hero: String, codes: Vec<String>, addon: Option<String>) -> Result<Vec<HeroPart>, String> {
+    let g = game(&state)?;
+    let (list, owners) = hidden_and_owners(&state).await?;
+    tokio::task::spawn_blocking(move || {
+        let all = scan_addons(&g.addons_dir).map_err(err)?;
+        let from = addon_named(&all, addon.as_deref())?;
+        let (base, own, model) = super::hero::open_hero(&g.citadel_dir, &g.addons_dir, &hero, &codes, addon.as_deref())?;
+        let bytes = own.as_ref().unwrap_or(&*base).read_file(&model).map_err(err)?;
+        let now = recolor::source_in(from, &owners, &model);
+        let kept = list.iter().rev().find(|h| h.model == model && recolor::same_source(&h.from, &now));
+        Ok(hidden::parts(&bytes)?.into_iter().map(|(material, writable)| HeroPart { hidden: kept.is_some_and(|h| h.materials.contains(&material)), material, writable }).collect())
+    })
+    .await
+    .map_err(err)?
+}
+
+#[derive(Debug, Serialize)]
+pub struct HiddenSaved {
+    /// The change shows in the game (this skin is the one worn).
+    pub shown: bool,
+    /// The model lies among the repaired ones: `repair_models` has to make it again.
+    pub repair: bool,
+}
+
+/// Keeps which parts of the hero are not drawn; none = the whole hero again.
+#[tauri::command]
+pub async fn hidden_save(state: State<'_, AppState>, hero: String, codes: Vec<String>, addon: Option<String>, materials: Vec<String>) -> Result<HiddenSaved, String> {
+    if !materials.is_empty() && is_banned(&state, addon.as_deref()).await? {
+        return Err("author_forbids".into());
+    }
+    let _guard = state.busy.lock().await;
+    if super::game::game_running().await {
+        return Err("game_running".into());
+    }
+    let g = game(&state)?;
+    let owners = owners(&state).await?;
+    let mut list: Vec<Hidden> = read_list(&hidden_path(&state))?;
+    let (list, owners, model, shown, repair) = tokio::task::spawn_blocking(move || -> Result<_, String> {
+        let all = scan_addons(&g.addons_dir).map_err(err)?;
+        let from = addon_named(&all, addon.as_deref())?;
+        let (base, own, model) = super::hero::open_hero(&g.citadel_dir, &g.addons_dir, &hero, &codes, addon.as_deref())?;
+        let from = recolor::source_in(from, &owners, &model);
+        list.retain(|h| h.model != model || !recolor::same_source(&h.from, &from));
+        let materials: BTreeSet<String> = materials.iter().map(|m| hidden::plain_material(m)).collect();
+        if !materials.is_empty() {
+            // tried before it is kept
+            hidden::apply(&own.as_ref().unwrap_or(&*base).read_file(&model).map_err(err)?, &materials)?;
+            list.push(Hidden { model: model.clone(), from: from.clone(), materials });
+        }
+        let worn = recolor::source_in(recolor::winner(&all, &model), &owners, &model);
+        let repair = repaired(&g.citadel_dir).contains(&model);
+        Ok((list, owners, model, recolor::same_source(&from, &worn), repair))
+    })
+    .await
+    .map_err(err)??;
+    let done = keep_list(&state, &hidden_path(&state), list, owners).await?;
+    if let Some((_, why)) = done.skipped.iter().find(|(m, _)| *m == model) {
+        return Err(why.clone());
+    }
+    Ok(HiddenSaved { shown, repair })
+}
+
+/// Models in the package of repaired ones.
+fn repaired(citadel: &std::path::Path) -> BTreeSet<String> {
+    use crate::game::compat::{COMPAT_DIR, PACKAGE_FILE};
+    let read = crate::install::vpk::read_vpk_entries(&citadel.join(COMPAT_DIR).join(PACKAGE_FILE));
+    read.map(|d| d.entries.into_iter().map(|e| e.path).collect()).unwrap_or_default()
+}
+
+#[derive(Debug, Serialize)]
 pub struct AbilityColors {
     pub class: String,
     /// The few colours the ability is made of, before any change; none = it has nothing to recolour.
     pub colors: Vec<[u8; 3]>,
+    /// The effects are from a mod whose author allows no changes.
+    pub locked: bool,
     #[serde(flatten)]
     pub tint: Tint,
 }
@@ -157,12 +299,30 @@ fn hero_code(hero: &str) -> Result<String, String> {
     if code.is_empty() || !code.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') { Err("bad_hero".into()) } else { Ok(code) }
 }
 
+/// The mod whose copy of this file the game uses.
+fn of_mod(all: &[ExistingAddon], file: &str) -> Option<String> {
+    recolor::winner(all, file).map(|a| recolor::plain(&a.file_name).to_string())
+}
+
+/// The mods the effects of a hero's abilities are from.
+async fn effect_mods(g: &crate::steam::locate::GameInstall, code: &str) -> Result<HashSet<String>, String> {
+    let (g, code) = (g.clone(), code.to_string());
+    tokio::task::spawn_blocking(move || {
+        let all = scan_addons(&g.addons_dir).map_err(err)?;
+        let base = VpkArchive::open(&g.citadel_dir.join("pak01_dir.vpk")).map_err(err)?;
+        Ok(effects::abilities(&Files::new(&base, &all), &code)?.iter().flat_map(|a| &a.files).filter_map(|f| of_mod(&all, f)).collect())
+    })
+    .await
+    .map_err(err)?
+}
+
 /// The abilities of a hero with the colours of their effects, as the game shows them with the mods that are on.
 #[tauri::command]
 pub async fn ability_colors(state: State<'_, AppState>, hero: String) -> Result<Vec<AbilityColors>, String> {
     let code = hero_code(&hero)?;
     let g = game(&state)?;
     let (recipes, owners) = (load(&state)?, owners(&state).await?);
+    let banned = banned(&state, &effect_mods(&g, &code).await?).await?;
     tokio::task::spawn_blocking(move || {
         let all = scan_addons(&g.addons_dir).map_err(err)?;
         let base = VpkArchive::open(&g.citadel_dir.join("pak01_dir.vpk")).map_err(err)?;
@@ -175,7 +335,7 @@ pub async fn ability_colors(state: State<'_, AppState>, hero: String) -> Result<
                     let now = recolor::source_in(recolor::winner(&all, f), &owners, f);
                     recipes.iter().rev().find(|r| r.texture == *f && recolor::same_source(&r.from, &now))
                 });
-                AbilityColors { class: a.class, colors: effects::main_colours(&seen), tint: kept.map_or(recolor::AS_IS, |r| r.tint) }
+                AbilityColors { locked: a.files.iter().any(|f| of_mod(&all, f).is_some_and(|m| banned.contains(&m))), class: a.class, colors: effects::main_colours(&seen), tint: kept.map_or(recolor::AS_IS, |r| r.tint) }
             })
             .collect())
     })
@@ -188,6 +348,7 @@ pub async fn ability_colors(state: State<'_, AppState>, hero: String) -> Result<
 #[tauri::command]
 pub async fn ability_colors_save(state: State<'_, AppState>, hero: String, abilities: Vec<AbilityTint>) -> Result<Synced, String> {
     let code = hero_code(&hero)?;
+    let banned = banned(&state, &effect_mods(&game(&state)?, &code).await?).await?;
     let _guard = state.busy.lock().await;
     if super::game::game_running().await {
         return Err("game_running".into());
@@ -201,6 +362,9 @@ pub async fn ability_colors_save(state: State<'_, AppState>, hero: String, abili
         let files = Files::new(&base, &all);
         for a in effects::abilities(&files, &code)? {
             let Some(want) = abilities.iter().find(|w| w.class == a.class) else { continue };
+            if want.tint.clean().is_some() && a.files.iter().any(|f| of_mod(&all, f).is_some_and(|m| banned.contains(&m))) {
+                return Err("author_forbids".into());
+            }
             for f in a.files {
                 let from = recolor::source_in(recolor::winner(&all, &f), &owners, &f);
                 recipes.retain(|r| r.texture != f || !recolor::same_source(&r.from, &from));
@@ -307,7 +471,7 @@ pub async fn ability_sound_sample(state: State<'_, AppState>, hero: String, clas
 pub async fn sync_recolors(state: State<'_, AppState>) -> Result<Synced, String> {
     let _guard = state.busy.lock().await;
     let g = game(&state)?;
-    if load(&state)?.is_empty() && read_list::<Pick>(&picks_path(&state))?.is_empty() && !recolor::package(&g.citadel_dir).exists() {
+    if load(&state)?.is_empty() && read_list::<Pick>(&picks_path(&state))?.is_empty() && read_list::<Hidden>(&hidden_path(&state))?.is_empty() && !recolor::package(&g.citadel_dir).exists() {
         return Ok(Synced::default());
     }
     let owners = owners(&state).await?;
@@ -318,7 +482,7 @@ async fn sync(state: &AppState, owners: Owners) -> Result<Synced, String> {
     if crate::game::vanilla::active(&state.app_dir) {
         return Ok(Synced::default()); // the mods are out on purpose; the next check after they return does it
     }
-    let (recipes, picks) = (load(state)?, read_list::<Pick>(&picks_path(state))?);
+    let (recipes, picks, parts) = (load(state)?, read_list::<Pick>(&picks_path(state))?, read_list::<Hidden>(&hidden_path(state))?);
     let running = super::game::game_running().await;
     let g = game(state)?;
     let d = dirs(state);
@@ -330,6 +494,7 @@ async fn sync(state: &AppState, owners: Owners) -> Result<Synced, String> {
         let all = scan_addons(&g.addons_dir).map_err(err)?;
         let mut jobs = recolor::jobs(&recipes, &all, &owners, &game_pak);
         jobs.extend(sounds::jobs(&picks, &all, &owners, &game_pak));
+        jobs.extend(hidden::jobs(&parts, &all, &owners, &game_pak, &repaired(&g.citadel_dir)));
         let gi_old = std::fs::read(&g.gameinfo).map_err(err)?;
         let gi_new = if jobs.is_empty() {
             None

@@ -97,6 +97,8 @@ enum Make {
     Paint(Tint),
     /// The bytes of this file as they are.
     Copy(String),
+    /// The model without the pieces of these materials.
+    Hide(std::collections::BTreeSet<String>),
 }
 
 pub struct Job {
@@ -111,6 +113,10 @@ impl Job {
     /// `to` in the package is the file `of` of an addon or, without one, of the game.
     pub fn copy(to: &str, of: &str, addon: Option<PathBuf>, sign: String) -> Job {
         Job { texture: to.into(), make: Make::Copy(of.into()), file: addon, sign }
+    }
+
+    pub fn hide(model: &str, materials: std::collections::BTreeSet<String>, addon: Option<PathBuf>, sign: String) -> Job {
+        Job { texture: model.into(), make: Make::Hide(materials), file: addon, sign }
     }
 
     pub fn texture(&self) -> &str {
@@ -195,6 +201,7 @@ pub fn build(jobs: &[Job], built: &Built, package: &Path, game_pak: &Path) -> Re
         let made = match &j.make {
             Make::Paint(tint) => read(&j.texture).and_then(|b| paint(&j.texture, b, *tint)),
             Make::Copy(of) => read(of),
+            Make::Hide(materials) => read(&j.texture).and_then(|b| super::hidden::apply(&b, materials)),
         };
         match made {
             Ok(b) => files.push((j.texture.clone(), b)),

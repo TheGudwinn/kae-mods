@@ -8,12 +8,13 @@ import Range from "../../components/Range";
 import Icon from "../../components/Icons";
 import Select from "../../components/Select";
 import { assignAbilitySlots, type PreviewAnimationChoice } from "./scene/actions";
-import { applyGroups, readGroups, type BodyGroup } from "./scene/bodyGroups";
+import { applyGroups, materialOf, materialsOf, readGroups, type BodyGroup } from "./scene/bodyGroups";
 import { createPreviewClip, type PreviewAnimation } from "./scene/clip";
 import { installLiveMaterials, type LiveMaterials } from "./scene/liveMaterials";
 import { attachOutlines, type Outlines } from "./scene/outline";
 import { createStage, VIEW_FROM } from "./scene/stage";
 import { installRecolor, NO_TINT, sameTint, textureOf, tintOf, type Recolor, type Tint } from "./render/recolor";
+import PartsPanel, { Banned, type HeroPart } from "./PartsPanel";
 import AbilityColors from "./AbilityColors";
 import AbilitySounds from "./AbilitySounds";
 import ColorPanel, { type ColorPart } from "./ColorPanel";
@@ -50,7 +51,7 @@ function disposeTree(root: THREE.Object3D) {
   });
 }
 
-type ShowResult = { groups: BodyGroup[]; textures: string[] };
+type ShowResult = { groups: BodyGroup[]; textures: string[]; materials: string[] };
 type ViewerApi = {
   /** Null when a newer model was requested while this one was still being prepared. */
   show: (buf: ArrayBuffer, keepView?: boolean) => Promise<ShowResult | null>;
@@ -59,8 +60,10 @@ type ViewerApi = {
   tint: (tints: Record<string, Tint>) => void;
   /** Keeps this many pixels at the bottom clear: the picture moves up and shrinks to fit. */
   inset: (px: number) => void;
-  /** The texture of the part under a point of the page. */
-  partAt: (x: number, y: number) => string | null;
+  /** The part under a point of the page: its colour texture and its material. */
+  partAt: (x: number, y: number) => { texture: string | null; material: string } | null;
+  /** Shows the model without the pieces of these materials. */
+  hide: (materials: Set<string>) => void;
   choose: (chosen: Record<string, number>) => void;
   configure: (c: ViewerCfg) => void;
   snap: (x: number, y: number) => void;
@@ -144,7 +147,13 @@ export default function HeroViewer({ hero, codes, addon, trial, addonTitles = {}
   // the colours as they are kept on disk
   const [keptTints, setKeptTints] = useState<Record<string, Tint>>({});
   const [part, setPart] = useState("");
-  const [colorTab, setColorTab] = useState<"hero" | "abilities" | "sounds">("hero");
+  // the parts of the model that can be left out, those left out now and as they are kept on disk
+  const [pieces, setPieces] = useState<HeroPart[]>([]);
+  const [hidden, setHidden] = useState<Set<string>>(new Set());
+  const [keptHidden, setKeptHidden] = useState<Set<string>>(new Set());
+  // the author of the mod does not allow changes to it
+  const [banned, setBanned] = useState(false);
+  const [colorTab, setColorTab] = useState<"hero" | "parts" | "abilities" | "sounds">("hero");
   const [saving, setSaving] = useState(false);
   const [colorError, setColorError] = useState("");
   const pressed = useRef({ x: 0, y: 0 });
@@ -171,6 +180,9 @@ export default function HeroViewer({ hero, codes, addon, trial, addonTitles = {}
     let outlines: Outlines | null = null;
     let recolor: Recolor | null = null;
     let simTime = 0;
+    // which variants are shown, and the materials whose pieces are not
+    let picked: Record<string, number> = {};
+    let without: Set<string> = new Set();
     let running = true;
     let showTicket = 0;
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -316,6 +328,11 @@ export default function HeroViewer({ hero, codes, addon, trial, addonTitles = {}
         recolor?.set(tints);
         wake();
       },
+      hide: (materials) => {
+        without = materials;
+        if (model) applyGroups(model, table.current, picked, without);
+        wake();
+      },
       inset: (px) => {
         inset = px;
         resize();
@@ -329,7 +346,7 @@ export default function HeroViewer({ hero, codes, addon, trial, addonTitles = {}
           const m = hit.object as THREE.Mesh;
           if (!m.visible || m.userData.previewOutline) continue;
           const mat = Array.isArray(m.material) ? m.material[hit.face?.materialIndex ?? 0] : m.material;
-          return textureOf(mat);
+          return { texture: textureOf(mat), material: materialOf(m) };
         }
         return null;
       },
@@ -438,7 +455,9 @@ export default function HeroViewer({ hero, codes, addon, trial, addonTitles = {}
         scene.add(model);
         const read = readGroups(model);
         table.current = read.groups;
-        applyGroups(model, read.groups, read.chosen);
+        picked = read.chosen;
+        without = new Set();
+        applyGroups(model, read.groups, picked, without);
         // The model stands in a still pose; the animation chosen in the viewer is decoded as bone tracks and
         // played on top of it, so the pose the bones start from is kept to return to.
         mixer = new THREE.AnimationMixer(model);
@@ -467,11 +486,12 @@ export default function HeroViewer({ hero, codes, addon, trial, addonTitles = {}
         gm.opacity = 0.22;
         scene.add(grid);
         configure(live);
-        return { groups: read.groups, textures: recolor.textures };
+        return { groups: read.groups, textures: recolor.textures, materials: materialsOf(model) };
       },
       choose: (c) => {
         if (!model) return;
-        applyGroups(model, table.current, c);
+        picked = c;
+        applyGroups(model, table.current, c, without);
         wake();
       },
     };
@@ -507,6 +527,10 @@ export default function HeroViewer({ hero, codes, addon, trial, addonTitles = {}
     setTints({});
     setKeptTints({});
     setPart("");
+    setPieces([]);
+    setHidden(new Set());
+    setKeptHidden(new Set());
+    setBanned(false);
     setColorError("");
     fetchModel(hero, codes, addon)
       // an answer that arrives after the hero was switched again is dropped before it reaches the scene
@@ -520,8 +544,20 @@ export default function HeroViewer({ hero, codes, addon, trial, addonTitles = {}
         setShownTick((n) => n + 1);
         setSoft(false);
         setState("ready");
+        if (trial) return;
+        const drawn = new Set(res?.materials ?? []);
+        call<HeroPart[]>("hidden_parts", { hero, codes, addon }).then(
+          (list) => {
+            if (stale) return;
+            const off = new Set((list ?? []).filter((p) => p.hidden).map((p) => p.material));
+            setPieces((list ?? []).filter((p) => drawn.has(p.material)));
+            setHidden(off);
+            setKeptHidden(off);
+          },
+          (e) => console.error("hidden parts", e),
+        );
         const textures = res?.textures ?? [];
-        if (textures.length === 0 || trial) return;
+        if (textures.length === 0) return;
         call<(Tint & ColorPart)[]>("recolor_state", { addon, textures }).then(
           (list) => {
             if (stale) return;
@@ -621,6 +657,22 @@ export default function HeroViewer({ hero, codes, addon, trial, addonTitles = {}
   useEffect(() => {
     api.current?.tint(tints);
   }, [tints, shownTick]);
+  useEffect(() => {
+    api.current?.hide(hidden);
+  }, [hidden, shownTick]);
+  // asked for only when the editor is opened: it may need the mod's page
+  const editing = menu === "color";
+  useEffect(() => {
+    if (!editing || !addon || trial) return;
+    let stale = false;
+    call<boolean>("changes_banned", { addon }).then(
+      (no) => !stale && setBanned(no === true),
+      () => {},
+    );
+    return () => {
+      stale = true;
+    };
+  }, [editing, addon, trial]);
   // the hero stands above the colour panel, whatever height its remarks give it
   useEffect(() => {
     const box = colorBox.current;
@@ -645,6 +697,39 @@ export default function HeroViewer({ hero, codes, addon, trial, addonTitles = {}
       const wanted = changedParts.filter((p) => !sameTint(sent[p.texture] ?? NO_TINT, NO_TINT));
       if (r.skipped.length > 0) setColorError(t("skins.color.skipped", { count: r.skipped.length }));
       setNote(t(wanted.length > 0 && !wanted.some((p) => r.shown.includes(p.texture)) ? "skins.color.savedLater" : "skins.color.saved"));
+    } catch (e) {
+      setColorError(humanizeError(t, e));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const saveHidden = async (now: Set<string>) => {
+    setSaving(true);
+    setColorError("");
+    const model = loaded.current;
+    try {
+      const r = await call<{ shown: boolean; repair: boolean }>("hidden_save", { hero, codes, addon, materials: [...now] });
+      // the repaired copy of the model is in front of ours, so it is made again as well
+      if (r.repair) await call("repair_models", { auto: true });
+      if (loaded.current !== model) return;
+      setHidden(now);
+      setKeptHidden(now);
+      setNote(t(r.shown ? "skins.color.partsSaved" : "skins.color.partsLater"));
+    } catch (e) {
+      setColorError(humanizeError(t, e));
+    } finally {
+      setSaving(false);
+    }
+  };
+  const resetColors = async () => {
+    const plain = parts.map((p) => ({ texture: p.texture, ...NO_TINT }));
+    setSaving(true);
+    setColorError("");
+    try {
+      await call("recolor_save", { addon, parts: plain });
+      setTints({});
+      setKeptTints({});
     } catch (e) {
       setColorError(humanizeError(t, e));
     } finally {
@@ -770,7 +855,10 @@ export default function HeroViewer({ hero, codes, addon, trial, addonTitles = {}
           // a click picks the part under it; turning the model ends in a click as well, but further away
           if (menu !== "color" || Math.hypot(e.clientX - pressed.current.x, e.clientY - pressed.current.y) > 4) return;
           const hit = api.current?.partAt(e.clientX, e.clientY);
-          if (hit && parts.some((p) => p.texture === hit && p.writable)) setPart(hit);
+          if (!hit || banned) return;
+          if (colorTab === "parts") {
+            if (pieces.some((p) => p.material === hit.material && p.writable)) setHidden((cur) => new Set([...cur, hit.material]));
+          } else if (parts.some((p) => p.texture === hit.texture && p.writable)) setPart(hit.texture ?? "");
         }}
       />
       {state === "loading" && !soft && <div className="skin-veil">{t("skins.loading")}</div>}
@@ -830,13 +918,25 @@ export default function HeroViewer({ hero, codes, addon, trial, addonTitles = {}
       {menu === "color" && ready2 && (
         <div ref={colorBox} className="vw-pop vw-color" role="dialog" aria-label={t("skins.color.title")}>
           <div className="seg vw-color-tabs" role="radiogroup" aria-label={t("skins.color.title")}>
-            {(["hero", "abilities", "sounds"] as const).map((k) => (
-              <button key={k} type="button" role="radio" aria-checked={colorTab === k} className="seg-btn" onClick={() => setColorTab(k)}>
+            {(["hero", "parts", "abilities", "sounds"] as const).map((k) => (
+              <button key={k} type="button" role="radio" aria-checked={colorTab === k} className="seg-btn" onClick={() => {
+                setColorTab(k);
+                setColorError("");
+              }}>
                 {t("skins.color." + k)}
               </button>
             ))}
           </div>
-          {colorTab === "hero" ? (
+          {banned && (colorTab === "hero" || colorTab === "parts") ? (
+            <Banned
+              changed={colorTab === "hero" ? Object.values(keptTints).some((x) => !sameTint(x, NO_TINT)) : keptHidden.size > 0}
+              saving={saving}
+              error={colorError}
+              onReset={() => void (colorTab === "hero" ? resetColors() : saveHidden(new Set()))}
+            />
+          ) : colorTab === "parts" ? (
+            <PartsPanel parts={pieces} hidden={hidden} kept={keptHidden} onChange={setHidden} saving={saving} error={colorError} onSave={() => void saveHidden(hidden)} />
+          ) : colorTab === "hero" ? (
             <ColorPanel parts={parts} tints={tints} part={part} onPart={setPart} onChange={setTints} dirty={changedParts.length > 0} saving={saving} error={colorError} onSave={() => void saveColors()} />
           ) : colorTab === "sounds" ? (
             <AbilitySounds key={hero} hero={hero} names={abilities} titles={addonTitles} onSaved={() => setNote(t("skins.color.soundsSaved"))} />

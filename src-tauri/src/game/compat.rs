@@ -13,6 +13,7 @@
 //!
 //! It also reports hero models several enabled mods replace, and models this reader cannot look into
 //! (scan details only). A finding is a hint, not proof of a defect; the page says so.
+use super::hidden::Wanted;
 use super::kv3::Kv3;
 use super::resource::{block, block_table, contains, data_block, key_values, kv3_strings, replace_block_at, with_key_values};
 use super::rig::{self, Basis};
@@ -240,7 +241,12 @@ pub fn model_marks(addons: &[ExistingAddon]) -> Vec<String> {
     out
 }
 
-pub fn scan(addons: &[ExistingAddon], package: Option<&Path>, game_pak: Option<&Path>, keep: &Keep) -> CompatReport {
+/// The repaired model without the parts the player hid; as it is when they cannot be left out.
+fn without(model: Vec<u8>, path: &str, hidden: &Wanted) -> Vec<u8> {
+    hidden.get(path).and_then(|m| super::hidden::apply(&model, m).ok()).unwrap_or(model)
+}
+
+pub fn scan(addons: &[ExistingAddon], package: Option<&Path>, game_pak: Option<&Path>, keep: &Keep, hidden: &Wanted) -> CompatReport {
     let mut kept: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     let mut rep = CompatReport::default();
     let game = game_pak.and_then(|p| GameModels::open(p).ok());
@@ -304,7 +310,7 @@ pub fn scan(addons: &[ExistingAddon], package: Option<&Path>, game_pak: Option<&
                     Ok(an) => {
                         if an.needs_repair() {
                             if let Some(held) = pkg.get(&e.path) {
-                                if patch_model(&bytes, &g, &an).map(|b| &b == held).unwrap_or(false) {
+                                if patch_model(&bytes, &g, &an).map(|b| &without(b, &e.path, hidden) == held).unwrap_or(false) {
                                     covered.insert((e.path.clone(), a.file_name.clone()));
                                 }
                             }
@@ -495,8 +501,8 @@ fn slot(file_name: &str) -> u32 {
 /// model for every one that needs it. Nothing from an earlier package is kept, because a copy made from a mod
 /// that was since updated, disabled or removed would override the real model. Nothing is written here.
 /// `only`: the models to look at, when not all (a package rebuilt without being asked takes on nothing new).
-pub fn repair_models(game_pak: &Path, addons: &[ExistingAddon], only: Option<&BTreeSet<String>>, keep: &Keep) -> Result<(Vec<(String, Vec<u8>)>, RepairReport), String> {
-    let found = scan(addons, None, Some(game_pak), keep);
+pub fn repair_models(game_pak: &Path, addons: &[ExistingAddon], only: Option<&BTreeSet<String>>, keep: &Keep, hidden: &Wanted) -> Result<(Vec<(String, Vec<u8>)>, RepairReport), String> {
+    let found = scan(addons, None, Some(game_pak), keep, hidden);
     let mut rep = RepairReport::default();
     let mut files: Vec<(String, Vec<u8>)> = Vec::new();
     // one entry per model: the mods that need work
@@ -526,7 +532,7 @@ pub fn repair_models(game_pak: &Path, addons: &[ExistingAddon], only: Option<&BT
         let result = games.analyze(&m_bytes, &g_bytes, &data).and_then(|an| if an.needs_repair() { patch_model(&m_bytes, &g_bytes, &an) } else { Err("nothing to repair".into()) });
         match result {
             Ok(bytes) => {
-                files.push((model.to_string(), bytes));
+                files.push((model.to_string(), without(bytes, model, hidden)));
                 rep.fixed.push(model.to_string());
             }
             Err(why) => skip(&mut rep, &why),
@@ -647,7 +653,7 @@ mod tests {
         let p = d.path().join("pak01_dir.vpk");
         std::fs::write(&p, crate::install::vpk::build_vpk(&[("models/heroes_wip/wraith/wraith.vmdl_c", b"not a resource")])).unwrap();
         let addon = ExistingAddon { file_name: "pak01_dir.vpk".into(), path: p, ours: false, disabled: false, size: 0, installed_at: None, entries: Ok(vec![]) };
-        let r = scan(&[addon], None, None, &Keep::new());
+        let r = scan(&[addon], None, None, &Keep::new(), &Wanted::new());
         assert!(r.findings.is_empty());
         assert_eq!(r.details.hero_models, 1);
         assert_eq!(r.details.skipped.len(), 1);
@@ -674,7 +680,7 @@ mod tests {
         eprintln!("describe: {:?}", t.elapsed());
         let t = std::time::Instant::now();
         let pkg = addons_dir.parent().unwrap().join("guddion_compat/pak01_dir.vpk");
-        let rep = scan(&addons, Some(&pkg), Some(&game_pak), &Keep::new());
+        let rep = scan(&addons, Some(&pkg), Some(&game_pak), &Keep::new(), &Wanted::new());
         eprintln!("compat scan: {:?} findings={}", t.elapsed(), rep.findings.len()); for f in &rep.findings { eprintln!("FINDING {f:?}"); } eprintln!("FIXED {:?}", rep.fixed);
     }
 
@@ -686,14 +692,14 @@ mod tests {
         let game_pak = addons_dir.parent().unwrap().join("pak01_dir.vpk");
         let addons = crate::library::scan::scan_addons(&addons_dir).unwrap();
         let pkg = PathBuf::from(&out).join(PACKAGE_FILE);
-        let (files, rep) = repair_models(&game_pak, &addons, None, &Keep::new()).unwrap();
+        let (files, rep) = repair_models(&game_pak, &addons, None, &Keep::new(), &Wanted::new()).unwrap();
         eprintln!("fixed {:?}\nskipped {:?}", rep.fixed, rep.skipped);
         assert!(!files.is_empty());
         let refs: Vec<(&str, &[u8])> = files.iter().map(|(p, b)| (p.as_str(), b.as_slice())).collect();
         std::fs::write(&pkg, crate::install::vpk::build_vpk(&refs)).unwrap();
 
         // the package answers every finding, and a renamed sound block is the only change in the text beside the camera
-        let r = scan(&addons, Some(&pkg), Some(&game_pak), &Keep::new());
+        let r = scan(&addons, Some(&pkg), Some(&game_pak), &Keep::new(), &Wanted::new());
         let left: Vec<_> = r.findings.iter().filter(|f| is_repairable(&f.kind) || f.kind == "compat_stale").collect();
         eprintln!("left {left:?}");
         assert_eq!(left.iter().filter(|f| f.kind == "compat_stale").count(), 0);
@@ -716,14 +722,14 @@ mod tests {
         // a model the player keeps is out of the package and out of the findings, the rest stays
         let marks: Keep = addons.iter().filter(|a| !a.disabled && a.file_name == r.fixed[0].file).flat_map(|a| model_marks(std::slice::from_ref(a))).collect();
         assert!(!marks.is_empty());
-        let (fewer, _) = repair_models(&game_pak, &addons, None, &marks).unwrap();
+        let (fewer, _) = repair_models(&game_pak, &addons, None, &marks, &Wanted::new()).unwrap();
         assert_eq!(fewer.len(), files.len() - r.fixed[0].models.len());
-        let k = scan(&addons, Some(&pkg), Some(&game_pak), &marks);
+        let k = scan(&addons, Some(&pkg), Some(&game_pak), &marks, &Wanted::new());
         assert_eq!(k.kept, vec![r.fixed[0].clone()]);
         assert!(k.findings.iter().any(|f| f.kind == "compat_stale"), "the package still holds it");
         // brought up to date without being asked: nothing new is added
         let one = BTreeSet::from([files[0].0.clone()]);
-        assert_eq!(repair_models(&game_pak, &addons, Some(&one), &Keep::new()).unwrap().0.len(), 1);
+        assert_eq!(repair_models(&game_pak, &addons, Some(&one), &Keep::new(), &Wanted::new()).unwrap().0.len(), 1);
     }
 
     /// Models in zstd (archer) and in the older uncompressed v4 (astro): read, analysed, repaired.
@@ -774,7 +780,7 @@ mod tests {
         let Ok(dir) = std::env::var("DEADLOCK_ADDONS") else { return };
         let addons = crate::library::scan::scan_addons(&PathBuf::from(dir)).unwrap();
         let game_pak = PathBuf::from(std::env::var("DEADLOCK_ADDONS").unwrap()).parent().unwrap().join("pak01_dir.vpk");
-        let r = scan(&addons, None, Some(&game_pak), &Keep::new());
+        let r = scan(&addons, None, Some(&game_pak), &Keep::new(), &Wanted::new());
         eprintln!("{:?}", r.details.mods_scanned);
         eprintln!("hero models {} looked into {}", r.details.hero_models, r.details.models_looked_into);
         for f in &r.findings {

@@ -37,11 +37,27 @@ export function readGroups(root: THREE.Object3D): { groups: BodyGroup[]; chosen:
   return { groups, chosen };
 }
 
-/** Shows the chosen variants. A piece with a number in a listed group needs one of its numbers chosen; the rest is always visible. */
-export function applyGroups(root: THREE.Object3D, groups: BodyGroup[], chosen: ChosenGroups) {
+/** The material file a piece is drawn with, spelled the way `hidden::plain_material` does it. */
+export function materialOf(mesh: THREE.Mesh): string {
+  const path: unknown = mesh.geometry.userData.material;
+  return typeof path === "string" ? path.toLowerCase().replace(/\\/g, "/").replace(/_c$/, "") : "";
+}
+
+/** Material files of all pieces. */
+export function materialsOf(root: THREE.Object3D): string[] {
+  const out = new Set<string>();
+  eachPiece(root, (mesh) => out.add(materialOf(mesh)));
+  return [...out];
+}
+
+/**
+ * Shows the chosen variants. A piece with a number in a listed group needs one of its numbers chosen; the rest is always
+ * visible. Pieces of the materials in `hidden` are left out.
+ */
+export function applyGroups(root: THREE.Object3D, groups: BodyGroup[], chosen: ChosenGroups, hidden: ReadonlySet<string>) {
   const switched = new Set(groups.flatMap((g) => g.choices.map((c) => c.bit)));
   const on = new Set(groups.map((g) => chosen[g.name] ?? g.choices[0]?.bit));
   eachPiece(root, (mesh, bits) => {
-    mesh.visible = !bits.some((b) => switched.has(b)) || bits.some((b) => on.has(b));
+    mesh.visible = !hidden.has(materialOf(mesh)) && (!bits.some((b) => switched.has(b)) || bits.some((b) => on.has(b)));
   });
 }

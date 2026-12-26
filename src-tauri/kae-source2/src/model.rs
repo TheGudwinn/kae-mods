@@ -314,8 +314,15 @@ fn write(parts: &[Part], loaded: &Loaded, skeleton: Option<&Skeleton>, groups: &
             let colored = at.is_some_and(|i| own[i].1.vertex_color);
             let mut p = json!({ "attributes": attributes(&mut w, piece, colored, skinned.is_some()), "material": at.map_or(0, |i| numbers[i]), "mode": 4 });
             p["indices"] = json!(w.indices(&piece.indices, piece.positions.len()));
+            let mut extras = Map::new();
+            if let Some(path) = &piece.material {
+                extras.insert("material".into(), json!(path));
+            }
             if groups.switchable() && part.groups != u64::MAX {
-                p["extras"] = json!({ "meshGroups": (0..64).filter(|b| part.groups >> b & 1 != 0).collect::<Vec<_>>() });
+                extras.insert("meshGroups".into(), (0..64).filter(|b| part.groups >> b & 1 != 0).collect::<Vec<_>>().into());
+            }
+            if !extras.is_empty() {
+                p["extras"] = extras.into();
             }
             primitives.push(p);
             vertex_count += piece.positions.len();

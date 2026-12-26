@@ -245,10 +245,12 @@ pub async fn keep_original(state: State<'_, AppState>, files: Vec<String>, on: b
 pub async fn scan_compat(state: State<'_, AppState>) -> Result<crate::game::compat::CompatReport, String> {
     let g = game(&state)?;
     let keep = load_keep(&state);
+    let (list, owners) = super::recolor::hidden_and_owners(&state).await?;
     tokio::task::spawn_blocking(move || -> Result<crate::game::compat::CompatReport, String> {
         let addons = crate::library::scan::scan_addons(&g.addons_dir).map_err(err)?;
         let pkg = g.citadel_dir.join(crate::game::compat::COMPAT_DIR).join(crate::game::compat::PACKAGE_FILE);
-        let mut rep = crate::game::compat::scan(&addons, Some(&pkg), Some(&g.citadel_dir.join("pak01_dir.vpk")), &keep);
+        let hidden = crate::game::hidden::wanted(&list, &addons, &owners);
+        let mut rep = crate::game::compat::scan(&addons, Some(&pkg), Some(&g.citadel_dir.join("pak01_dir.vpk")), &keep, &hidden);
         let active = std::fs::read_to_string(&g.gameinfo)
             .map(|t| matches!(crate::install::gameinfo::ensure_path_before_addons(&t, crate::game::compat::SEARCH_PATH), crate::install::gameinfo::PatchResult::AlreadyPresent))
             .unwrap_or(true);
@@ -287,6 +289,7 @@ pub async fn repair_models(state: State<'_, AppState>, auto: bool) -> Result<cra
     let g = game(&state)?;
     let d = dirs(&state);
     let keep = load_keep(&state);
+    let (list, owners) = super::recolor::hidden_and_owners(&state).await?;
     tokio::task::spawn_blocking(move || -> Result<compat::RepairReport, String> {
         let addons = crate::library::scan::scan_addons(&g.addons_dir).map_err(err)?;
         let dir = g.citadel_dir.join(COMPAT_DIR);
@@ -295,7 +298,7 @@ pub async fn repair_models(state: State<'_, AppState>, auto: bool) -> Result<cra
         let (files, rep) = {
             let known = |p: &std::path::Path| crate::install::vpk::read_vpk_entries(p).map(|d| d.entries.into_iter().map(|e| e.path).collect::<Vec<_>>()).unwrap_or_default();
             let only = auto.then(|| [&package, &legacy].into_iter().flat_map(|p| known(p)).collect());
-            compat::repair_models(&g.citadel_dir.join("pak01_dir.vpk"), &addons, only.as_ref(), &keep)?
+            compat::repair_models(&g.citadel_dir.join("pak01_dir.vpk"), &addons, only.as_ref(), &keep, &crate::game::hidden::wanted(&list, &addons, &owners))?
         };
         let journal = Journal::open(&d.journal);
         let ctx = Ctx { game: &g, staging: &d.staging, backups: &d.backups, journal: &journal, limits: Limits::default() };

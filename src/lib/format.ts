@@ -37,6 +37,7 @@ export function humanizeError(t: TFunction, e: unknown): string {
     case "already_installed":
     case "no_free_slots":
     case "game_running":
+    case "author_forbids":
     case "dmm_running":
     case "dmm_not_found":
     case "dmm_unreadable":

@@ -5,7 +5,7 @@ import { humanizeError } from "../../lib/format";
 import TintSliders from "./TintSliders";
 import { NO_TINT, sameTint, shiftColor, tintOf, type Rgb, type Tint } from "./render/recolor";
 
-type Row = Tint & { class: string; colors: Rgb[] };
+type Row = Tint & { class: string; colors: Rgb[]; locked?: boolean };
 type Names = { class: string; name: string; icon: string | null }[];
 
 // changes that are not saved yet outlive a closed panel
@@ -43,8 +43,9 @@ export default function AbilityColors({ hero, names, onSaved }: { hero: string; 
   }, [hero, t]);
 
   if (!rows) return <p className="note vw-hint" role="status">{t("skins.color.reading")}</p>;
-  const usable = rows.filter((r) => r.colors.length > 0);
-  if (usable.length === 0) return <p className="note vw-hint" role={error ? "alert" : undefined}>{error || t("skins.color.noAbilities")}</p>;
+  const usable = rows.filter((r) => r.colors.length > 0 && !r.locked);
+  const locked = rows.some((r) => r.locked);
+  if (usable.length === 0) return <p className="note vw-hint" role={error ? "alert" : undefined}>{error || t(locked ? "skins.color.bannedFx" : "skins.color.noAbilities")}</p>;
 
   const of = (c: string) => tints[c] ?? NO_TINT;
   const targets = picked ? [picked] : usable.map((r) => r.class);
@@ -83,7 +84,7 @@ export default function AbilityColors({ hero, names, onSaved }: { hero: string; 
         {rows.map((r, i) => {
           const known = names.find((n) => n.class === r.class);
           return (
-            <button key={r.class} type="button" className="fx-item" aria-pressed={picked === r.class} disabled={r.colors.length === 0} onClick={() => setPicked(r.class)}>
+            <button key={r.class} type="button" className="fx-item" aria-pressed={picked === r.class} disabled={r.colors.length === 0 || r.locked} title={r.locked ? t("skins.color.bannedFx") : undefined} onClick={() => setPicked(r.class)}>
               {known?.icon && <img src={known.icon} alt="" width={24} height={24} />}
               <span className="fx-name">{known?.name ?? t("skins.color.abilityN", { n: i + 1 })}</span>
               <span className="fx-colors" aria-hidden="true">
@@ -96,6 +97,7 @@ export default function AbilityColors({ hero, names, onSaved }: { hero: string; 
         })}
       </div>
       <p className="note vw-hint">{t(mixed ? "skins.color.mixedFx" : "skins.color.hintFx")}</p>
+      {locked && <p className="note vw-hint">{t("skins.color.bannedFx")}</p>}
       <TintSliders now={now} onChange={patch} />
       {error && (
         <p className="note vw-hint" role="alert">

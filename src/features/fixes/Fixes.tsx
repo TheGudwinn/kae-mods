@@ -282,7 +282,7 @@ export default function Fixes({ game, compat, onChanged, gameRunning, onPlay, bi
               {f.items.length > 0 && (
                 <ul className="find-items">
                   {f.items.slice(0, 8).map((i) => (
-                    <li key={i}>{shortName(i)}</li>
+                    <li key={i}>{nameOf(i)}</li>
                   ))}
                   {f.items.length > 8 && <li>{t("fixes.more", { count: f.items.length - 8 })}</li>}
                 </ul>

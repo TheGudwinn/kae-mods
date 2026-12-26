@@ -336,6 +336,12 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
       return r(((args?.textures as string[]) ?? []).map((texture) => ({ texture, hue: 0, saturation: 1, brightness: 1, writable: true })));
     case "recolor_save":
       return r({ changed: true, shown: ((args?.parts as { texture: string }[]) ?? []).map((p) => p.texture), skipped: [] });
+    case "changes_banned":
+      return r(String(args?.addon ?? "").includes("pak07"));
+    case "hidden_parts":
+      return r([]);
+    case "hidden_save":
+      return r({ shown: true, repair: false });
     case "ability_colors":
       return r([[[20, 95, 255], [255, 0, 0], [40, 197, 229]], [[0, 84, 255], [234, 217, 178]], [], [[0, 127, 255], [255, 63, 204]]].map((colors, i) => ({ class: `ability_${i + 1}`, colors, hue: i === 1 ? 120 : 0, saturation: 1, brightness: 1 })));
     case "ability_colors_save":

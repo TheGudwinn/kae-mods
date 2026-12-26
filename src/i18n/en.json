@@ -418,6 +418,7 @@
     "chunks": "This mod is split over several chunk files, so it cannot be switched safely from here.",
     "backup_gone": "This can no longer be undone: the copy of the mod is gone. Copies are kept for 14 days and take up to 1 GB.",
     "undo_newer": "Something else has changed since. Undo the changes one by one in the library.",
+    "author_forbids": "The author of this mod does not allow changes to it.",
     "game_running": "Close Deadlock first.",
     "dmm_running": "Close Deadlock Mod Manager first.",
     "dmm_not_found": "Deadlock Mod Manager was not found on this computer.",
@@ -931,6 +932,10 @@
       "title": "Damaged mod files",
       "text": "These files cannot be read and may block loading. Turn them off or install the mod again."
     },
+    "old_game_data": {
+      "title": "Mods with old game data",
+      "text": "These mods carry an old copy of the game's tables. While they are on, whatever Valve added later is missing, such as the abilities of a new hero. Turn them off until their authors update them."
+    },
     "camera_mod": {
       "title": "Mods change the camera",
       "text": "These mods contain camera files, which often break the view after a game update. Turn them off and see whether the problem goes away."
@@ -1162,6 +1167,15 @@
       "fromGame": "From the game",
       "silence": "Silent",
       "hintSounds": "Sounds can come from any mod that is on. The mods themselves stay as they are.",
+      "parts": "Parts",
+      "hintParts": "Click a part of the hero or its name to hide it. Hidden parts can be brought back from the list.",
+      "noParts": "This model has no parts that can be hidden.",
+      "showAll": "Show all",
+      "partsSaved": "Parts saved to the game",
+      "partsLater": "Saved. The change will show once this skin is worn.",
+      "banned": "The author of this mod does not allow changes to it, so the editor is off.",
+      "bannedFx": "The author of a mod does not allow changes to the effects of some abilities.",
+      "asAuthor": "Restore the original look",
       "soundsSaved": "Sounds saved to the game",
       "skippedSounds": "Some sounds could not be written.",
       "title": "Editor",

@@ -7,9 +7,11 @@ use crate::install::gameinfo::{ensure_addons_path, ensure_extra_path, ensure_pin
 use crate::install::installer::{set_enabled, Ctx};
 use crate::install::journal::{content_hash, ensure_within, Op};
 use crate::install::pak_order::{extra_dir, is_ours, names_in, EXTRA_SEARCH_PATH};
-use crate::library::scan::scan_addons;
+use crate::library::scan::{scan_addons, ExistingAddon};
 use crate::steam::locate::GameInstall;
+use kae_source2::{kv3::Kv, vpk_extract::VpkArchive};
 use serde::Serialize;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -47,6 +49,45 @@ fn is_camera_cvar(line: &str) -> bool {
 fn is_camera_path(path: &str) -> bool {
     let p = path.to_ascii_lowercase();
     p.contains("camera") || p.contains("/cam_") || p.ends_with(".vcam")
+}
+
+/// The entries of a compiled table: heroes, abilities and the like.
+fn table_keys(archive: &VpkArchive, path: &str) -> Option<BTreeSet<String>> {
+    let res = kae_source2::Resource::parse(archive.read_file(path).ok()?).ok()?;
+    match kae_source2::kv3::parse(res.section_bytes("DATA")?).ok()? {
+        Kv::Map(m) => Some(m.into_keys().collect()),
+        _ => None,
+    }
+}
+
+/// Mods that are on and replace a whole table of the game with a copy that lacks some of its entries: it was made
+/// before an update, and everything Valve has added since is gone while the mod is on.
+fn old_game_data(game: &GameInstall, addons: &[ExistingAddon]) -> Vec<String> {
+    let is_table = |p: &str| p.starts_with("scripts/") && p.ends_with(".vdata_c");
+    let carriers: Vec<(&ExistingAddon, Vec<&str>)> = addons
+        .iter()
+        .filter(|a| !a.disabled)
+        .map(|a| (a, a.entries.iter().flatten().map(|f| f.path.as_str()).filter(|p| is_table(p)).collect::<Vec<_>>()))
+        .filter(|(_, tables)| !tables.is_empty())
+        .collect();
+    if carriers.is_empty() {
+        return Vec::new();
+    }
+    let Ok(base) = VpkArchive::open(&game.citadel_dir.join("pak01_dir.vpk")) else { return Vec::new() };
+    let mut of_game: BTreeMap<&str, Option<BTreeSet<String>>> = BTreeMap::new();
+    let mut out = Vec::new();
+    for (addon, tables) in carriers {
+        let Ok(own) = VpkArchive::open(&addon.path) else { continue };
+        let old = tables.into_iter().any(|t| {
+            let now = of_game.entry(t).or_insert_with(|| table_keys(&base, t));
+            // a table that cannot be read is not called old
+            matches!((now, table_keys(&own, t)), (Some(now), Some(had)) if !now.is_subset(&had))
+        });
+        if old {
+            out.push(addon.file_name.clone());
+        }
+    }
+    out
 }
 
 fn temp_files(addons: &Path) -> Vec<String> {
@@ -108,6 +149,11 @@ pub fn run_checks(game: &GameInstall) -> Vec<Finding> {
         .collect();
     if !camera.is_empty() {
         out.push(finding("camera_mod", "warn", camera, Some("disable")));
+    }
+
+    let old = old_game_data(game, &addons);
+    if !old.is_empty() {
+        out.push(finding("old_game_data", "warn", old, Some("disable")));
     }
 
     if let Ok(text) = std::fs::read_to_string(autoexec_path(game)) {
@@ -526,6 +572,49 @@ cam_idealdist 300
         assert_eq!(mods_blocked(&game).unwrap().kind, "gameinfo_unpatched");
         std::fs::write(&game.gameinfo, "not a gameinfo").unwrap();
         assert_eq!(mods_blocked(&game).unwrap().fix, None, "an unknown file is reported, not touched");
+    }
+
+    /// `{ <key> = true ... }` as a compiled table.
+    fn table(keys: &[&str]) -> Vec<u8> {
+        let n = keys.len() as u32;
+        let mut body: Vec<u8> = [n, n].iter().copied().chain(0..n).flat_map(u32::to_le_bytes).collect();
+        body.resize(body.len().next_multiple_of(8), 0);
+        let names: Vec<u8> = keys.iter().flat_map(|k| k.bytes().chain([0])).collect();
+        body.extend(&names);
+        body.push(9);
+        body.extend(keys.iter().map(|_| 13));
+        body.extend(0xffee_dd00u32.to_le_bytes());
+        let mut data = vec![0u8; 72];
+        for (at, v) in [(0, 0x4b_5633_04), (32, n + 2), (40, names.len() as u32 + n + 1), (48, body.len() as u32)] {
+            data[at..at + 4].copy_from_slice(&v.to_le_bytes());
+        }
+        data.extend(body);
+        let mut out: Vec<u8> = (28 + data.len() as u32).to_le_bytes().to_vec();
+        out.extend([12u8, 0, 1, 0]);
+        out.extend([8u32, 1].iter().flat_map(|v| v.to_le_bytes()));
+        out.extend(b"DATA");
+        out.extend([8u32, data.len() as u32].iter().flat_map(|v| v.to_le_bytes()));
+        out.extend(data);
+        out
+    }
+
+    #[test]
+    fn a_mod_with_an_older_table_is_found() {
+        use crate::install::vpk::build_vpk;
+        const T: &str = "scripts/abilities.vdata_c";
+        let tmp = tempfile::tempdir().unwrap();
+        let game = fake_game(tmp.path());
+        let put = |name: &str, bytes: Vec<u8>| std::fs::write(game.addons_dir.join(name), build_vpk(&[(T, &bytes)])).unwrap();
+        std::fs::write(game.citadel_dir.join("pak01_dir.vpk"), build_vpk(&[(T, &table(&["a", "b", "new"]))])).unwrap();
+        put("pak02_dir.vpk", table(&["a", "b", "new", "own"]));
+        put("pak03_dir.vpk", b"not a table".to_vec());
+        let old = || run_checks(&game).into_iter().find(|f| f.kind == "old_game_data");
+        assert_eq!(old(), None, "a full copy with additions, and a file that cannot be read, are left alone");
+        put("pak04_dir.vpk", table(&["a", "b"]));
+        let f = old().unwrap();
+        assert_eq!((f.items, f.fix), (vec!["pak04_dir.vpk".to_string()], Some("disable")));
+        std::fs::rename(game.addons_dir.join("pak04_dir.vpk"), game.addons_dir.join("pak04_dir.vpk.disabled")).unwrap();
+        assert_eq!(old(), None, "a mod that is off changes nothing");
     }
 
     #[test]

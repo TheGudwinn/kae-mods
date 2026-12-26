@@ -4076,6 +4076,7 @@ input.range.range:disabled { opacity: 0.4; cursor: default; }
 .fx-item img { flex: none; object-fit: contain; }
 .fx-all { grid-column: 1 / -1; justify-content: center; }
 .fx-name { flex: 1; min-width: 0; padding: 3px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hp-list { max-height: min(260px, 32vh); overflow-y: auto; }
 .fx-colors { display: flex; gap: 3px; flex: none; }
 .fx-colors i { width: 12px; height: 22px; border-radius: 4px; }
 .fx-sounds { display: grid; gap: 6px; }

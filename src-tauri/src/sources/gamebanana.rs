@@ -122,6 +122,8 @@ struct Rec {
     /// Pairs of a name and a link, but anything may be written there.
     #[serde(rename = "_aRequirements", default)]
     requirements: serde_json::Value,
+    #[serde(rename = "_aLicenseChecklist", default)]
+    license: serde_json::Value,
 }
 
 #[derive(Deserialize)]
@@ -202,6 +204,13 @@ fn needs(v: &serde_json::Value, own: &str) -> Vec<NeededMod> {
     out
 }
 
+/// The author's answer on changed versions. "Ask first" and a ban on other sites only are no ban here: what the
+/// launcher changes stays on the player's computer.
+fn bans_changes(license: &serde_json::Value) -> bool {
+    let no = license.get("no").and_then(|n| n.as_array());
+    no.into_iter().flatten().filter_map(|l| l.as_str()).any(|l| l.starts_with("Modify this ") && l.ends_with(" on GameBanana"))
+}
+
 fn parse_details(body: &[u8]) -> Result<ModDetails, SourceError> {
     let r: Rec = serde_json::from_slice(body).map_err(|e| SourceError::Parse(e.to_string()))?;
     let file = |f: &WireFile| ModFile {
@@ -218,7 +227,7 @@ fn parse_details(body: &[u8]) -> Result<ModDetails, SourceError> {
     let images = r.media.as_ref().map(|m| m.images.iter().filter_map(image_url).collect()).unwrap_or_default();
     let summary = summary(&r);
     let needs = needs(&r.requirements, &summary.id);
-    Ok(ModDetails { summary, description_html: r.text.clone(), downloads: r.downloads, images, files, old_files, needs, cached_at: None })
+    Ok(ModDetails { summary, description_html: r.text.clone(), downloads: r.downloads, images, files, old_files, needs, no_changes: bans_changes(&r.license), cached_at: None })
 }
 
 fn parse_categories(body: &[u8]) -> Result<Vec<Category>, SourceError> {
@@ -420,6 +429,17 @@ mod tests {
         assert_eq!(f.md5.as_deref().map(str::len), Some(32));
         assert!(f.av_clean && f.size > 0);
         assert!(d.summary.updated_at > 0);
+    }
+
+    #[test]
+    fn only_a_plain_no_bans_changes() {
+        assert!(!parse_details(include_bytes!("../../tests/fixtures/gb_profile.json")).unwrap().no_changes, "the author wants to be asked");
+        let page = |no: &str| parse_details(format!(r#"{{"_idRow":1,"_sName":"x","_aLicenseChecklist":{{"yes":[],"no":[{no:?}]}}}}"#).as_bytes()).unwrap().no_changes;
+        assert!(page("Modify this Mod and distribute the modified Mod on GameBanana"));
+        assert!(page("Modify this Sound and distribute the modified Sound on GameBanana"));
+        assert!(!page("Modify this Mod and distribute the modified Mod on another site"));
+        assert!(!page("Use this Mod or components of this Mod commercially"));
+        assert!(!parse_details(br#"{"_idRow":1,"_sName":"x","_aLicenseChecklist":[]}"#).unwrap().no_changes);
     }
 
     #[test]

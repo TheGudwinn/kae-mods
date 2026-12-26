@@ -11,6 +11,7 @@ pub mod prefs;
 pub mod recorder;
 pub mod effects;
 pub mod sounds;
+pub mod hidden;
 pub mod recolor;
 pub mod resource;
 pub mod rig;
