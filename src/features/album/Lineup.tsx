@@ -7,8 +7,8 @@ import { call, type InstalledMod, type ModDetails, type ModFile, type Profile } 
 import { formatBytes, humanizeError, isInstallable } from "../../lib/format";
 import type { ForeignGroup } from "../../lib/foreign";
 import type { Skin as HeroSkin } from "../../lib/heroSkins";
-import { slotLimit, type Skin } from "./model";
-import { returnPoint } from "./state";
+import { keepsReturn, slotLimit, type Skin } from "./model";
+import { returnPoint, type ReturnPoint } from "./state";
 
 export type Plan = {
   off: { hero: string; skin: HeroSkin }[];
@@ -90,11 +90,12 @@ export default function Lineup({ world, plan, enabledFiles, mods, groups, onClos
   const toggle = (s: HeroSkin, enabled: boolean) =>
     s.foreign ? call("set_foreign_enabled", { files: s.foreign.files.map((f) => f.name), id: s.foreign.id, enabled }) : call("set_mod_enabled", { id: s.own, enabled });
 
-  /** The old set goes into a build first; one build is kept for this and overwritten each time. */
-  async function keepOldSet() {
+  /** The old set goes into a build first. A second lineup in a row keeps the set from before the first one. */
+  async function keepOldSet(): Promise<ReturnPoint> {
     const builds = await call<Profile[]>("list_profiles");
     const active = builds.find((b) => b.active)?.id ?? null;
     const before = returnPoint.get();
+    if (before && keepsReturn(before, builds)) return { ...before, world: world.id };
     const same = before && builds.some((b) => b.id === before.build) ? before.build : null;
     let build = same;
     if (same !== null) await call("update_profile_from_current", { id: same });
@@ -103,7 +104,7 @@ export default function Lineup({ world, plan, enabledFiles, mods, groups, onClos
       build = await call<number>("create_profile", { name }).catch(() => call<number>("create_profile", { name: `${name} ${new Date().toLocaleString()}` }));
     }
     await call("set_active_profile", { id: active === build ? null : active });
-    return { build: build as number, active: active === build ? null : active };
+    return { build: build as number, active: active === build ? null : active, world: world.id, local: [], foreign: [], queued: [] };
   }
 
   async function apply() {
@@ -112,7 +113,7 @@ export default function Lineup({ world, plan, enabledFiles, mods, groups, onClos
     setError(null);
     try {
       const old = await keepOldSet();
-      const point = { ...old, world: world.id, local: [] as number[], foreign: [] as string[], queued: [] as string[] };
+      const point = { ...old, local: [...old.local], foreign: [...old.foreign], queued: [...old.queued] };
       returnPoint.set(point);
       const failed: string[] = [];
       const lost = new Set<string>();

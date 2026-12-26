@@ -119,5 +119,12 @@ export function switchPlan<P extends Present>(
   return { off: [...off.values()], on: [...on.values()], download, waiting };
 }
 
+/**
+ * Whether the set kept before an earlier lineup is still the one to come back to. A lineup does not change
+ * which build is in use, so another build in use means the player has moved on since, and the set of today is kept instead.
+ */
+export const keepsReturn = (before: { build: number; active: number | null } | null, builds: readonly { id: number; active: boolean }[]) =>
+  !!before && builds.some((b) => b.id === before.build) && (builds.find((b) => b.active)?.id ?? null) === before.active;
+
 /** The game reads 99 numbered files, twice as many with the second folder. */
 export const slotLimit = (secondFolder: boolean) => (secondFolder ? 198 : 99);

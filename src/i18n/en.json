@@ -2142,6 +2142,7 @@
     "return": "Back to the old set",
     "returnHint": "Mods go back to how they were before the lineup. Downloaded skins stay in the library, switched off.",
     "restored": "Your old set is back.",
+    "returnGone": "The build “{{name}}” was deleted, so there is nothing to bring back. Your mods were not touched.",
     "confirmTitle": "Put on the “{{name}}” lineup?",
     "checking": "Checking mod pages: {{done}} of {{total}}",
     "nothing": "Nothing to do: everything is already on.",

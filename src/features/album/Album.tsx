@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import Dialog from "../../components/Dialog";
 import Icon from "../../components/Icons";
 import Leave from "../../components/Leave";
-import { call, type AddonContent, type ForeignAddon, type InstalledMod, type Mod, type ModDetails, type ModFile, type QueueRow } from "../../lib/api";
+import { call, type AddonContent, type ForeignAddon, type InstalledMod, type Mod, type ModDetails, type ModFile, type Profile, type QueueRow } from "../../lib/api";
 import { isInstallable, humanizeError } from "../../lib/format";
 import type { ForeignGroup } from "../../lib/foreign";
 import { HEROES } from "../../lib/heroes";
@@ -133,6 +133,11 @@ function WorldPage({ world, title, info, ...props }: Props & { world: World; tit
     if (!back) return;
     setBusy(true);
     try {
+      // applying a build that is gone would switch every mod off
+      if (!(await call<Profile[]>("list_profiles")).some((b) => b.id === back.build)) {
+        returnPoint.set(null);
+        return props.onSay("", [t("album.returnGone", { name: t("album.backupName") })]);
+      }
       for (const r of props.queue) {
         if (back.queued.includes(r.remote_id) && ["queued", "downloading", "paused"].includes(r.state)) await call("cancel_download", { id: r.id });
       }

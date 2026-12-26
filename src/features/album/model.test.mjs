@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { byHero, lineup, newest, parseAlbums, progress, switchPlan } from "./model.ts";
+import { byHero, keepsReturn, lineup, newest, parseAlbums, progress, switchPlan } from "./model.ts";
 
 const file = readFileSync(new URL("../../../content/worlds.json", import.meta.url), "utf8");
 const heroesFile = readFileSync(new URL("../../lib/heroes.ts", import.meta.url), "utf8");
@@ -84,4 +84,14 @@ test("switching: other skins go off, the chosen ones go on or are downloaded", (
   assert.deepEqual(plan.on.map((x) => x.key), ["b"]);
   assert.deepEqual(plan.download.map((s) => s.mod), ["3"]);
   assert.deepEqual(switchPlan(lineup(world, new Set()), new Map(), new Set(), new Set(["3"])).waiting.map((s) => s.mod), ["3"]);
+});
+
+test("a second lineup in a row does not replace the set to come back to", () => {
+  const before = { build: 7, active: null };
+  assert.equal(keepsReturn(before, [{ id: 7, active: false }, { id: 8, active: false }]), true);
+  assert.equal(keepsReturn({ build: 7, active: 8 }, [{ id: 7, active: false }, { id: 8, active: true }]), true);
+  // the player put on another build since, or deleted the kept one
+  assert.equal(keepsReturn(before, [{ id: 7, active: false }, { id: 8, active: true }]), false);
+  assert.equal(keepsReturn(before, [{ id: 8, active: false }]), false);
+  assert.equal(keepsReturn(null, []), false);
 });
