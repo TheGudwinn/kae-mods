@@ -357,6 +357,14 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
       return r([["pak02_dir.vpk", "pak05_dir.vpk"], ["pak05_dir.vpk"], [], []].map((addons, i) => ({ class: `ability_${i + 1}`, count: i === 2 ? 0 : 5, addons, pick: i === 1 ? "game" : null })));
     case "ability_sounds_save":
       return r({ changed: true, shown: [], skipped: [] });
+    case "entrance_state":
+      return r({ worn: { addon: null, sign: "game" }, banned: false, kept: null, stale: false, others: [{ file: "pak05_dir.vpk", merged: true }], sounds: ["UI.RevealRank", "UI.Ranked.Calibration.Complete"] });
+    case "entrance_stale":
+      return r([]);
+    case "entrance_save":
+    case "entrance_remove":
+    case "sync_entrance":
+      return r({ changed: true });
     case "sync_recolors":
       return r({ changed: false, shown: [], skipped: [] });
     case "scan_compat":

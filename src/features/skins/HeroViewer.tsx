@@ -20,10 +20,22 @@ import AbilityColors from "./AbilityColors";
 import AbilitySounds from "./AbilitySounds";
 import ColorPanel, { type ColorPart } from "./ColorPanel";
 import { humanizeError } from "../../lib/format";
+import { trim, type Pose } from "../entrance/draw";
 import { BG_COLOR, DEFAULT_CFG, LIGHTS, loadCfg, saveCapture, storeCfg, videoType, type Bg, type LightPreset, type ViewerCfg } from "./viewerConfig";
 
 /** `trial`: the skin is not installed, so there is nothing to recolour. */
-type Props = { hero: string; codes: string[]; addon: string | null; trial?: boolean; /** Names of the mods by their file in the addons folder. */ addonTitles?: Record<string, string>; /** A look shown in place of the kept colours; nothing in the game changes. */ look?: { tints: Record<string, Tint>; hidden: string[] } | null; /** Bumped when the kept colours were changed from outside. */ rev?: number };
+type Props = { hero: string; codes: string[]; addon: string | null; trial?: boolean; /** Names of the mods by their file in the addons folder. */ addonTitles?: Record<string, string>; /** A look shown in place of the kept colours; nothing in the game changes. */ look?: { tints: Record<string, Tint>; hidden: string[] } | null; /** Bumped when the kept colours were changed from outside. */ rev?: number; /** For a window that takes pictures of the hero. */ onHandle?: (handle: ViewerHandle | null) => void };
+
+export type ViewerHandle = {
+  /** The model and the chosen movement are on the screen. */
+  settled: () => boolean;
+  pose: () => Pose;
+  /** Puts the camera and the movement back; the moment inside it is set with `hold` once it has loaded. */
+  apply: (pose: Pose) => void;
+  hold: (time: number) => void;
+  /** The hero alone on a transparent background, trimmed to its outline. */
+  cutout: () => HTMLCanvasElement | null;
+};
 
 type ShowResult = { groups: BodyGroup[]; textures: string[]; materials: string[] };
 type ViewerApi = {
@@ -48,6 +60,9 @@ type ViewerApi = {
   setPlaying: (on: boolean) => void;
   seek: (t: number) => void;
   info: () => { time: number; dur: number };
+  view: () => Pick<Pose, "pos" | "target">;
+  look: (pos: Pose["pos"], target: Pose["target"]) => void;
+  cutout: () => HTMLCanvasElement | null;
 };
 
 const AXES = [
@@ -83,7 +98,7 @@ const clipLabel = (n: string, ru: boolean) =>
 const clock2 = (s: number) => Math.floor(s / 60) + ":" + (s % 60).toFixed(2).padStart(5, "0");
 
 /** A model viewer: drag to orbit, wheel to zoom, right button to pan. */
-export default function HeroViewer({ hero, codes, addon, trial, addonTitles = {}, look, rev = 0 }: Props) {
+export default function HeroViewer({ hero, codes, addon, trial, addonTitles = {}, look, rev = 0, onHandle }: Props) {
   const { t, i18n } = useTranslation();
   const ru = i18n.language.startsWith("ru");
   const host = useRef<HTMLDivElement>(null);
@@ -136,6 +151,8 @@ export default function HeroViewer({ hero, codes, addon, trial, addonTitles = {}
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const [error, setError] = useState("");
   const [ready, setReady] = useState(false);
+  // for `onHandle`: what was asked for and what is on the screen
+  const now = useRef({ state: "loading", busy: false, action: null as string | null, played: null as string | null, listed: false });
 
   useEffect(() => {
     const el = host.current;
@@ -381,6 +398,58 @@ export default function HeroViewer({ hero, codes, addon, trial, addonTitles = {}
         wake();
       },
       info: () => ({ time: action?.time ?? 0, dur: action?.getClip().duration ?? 0 }),
+      view: () => ({ pos: camera.position.toArray(), target: controls.target.toArray() }),
+      look: (pos, target) => {
+        camera.position.fromArray(pos);
+        controls.target.fromArray(target);
+        controls.update();
+        wake();
+      },
+      cutout: () => {
+        if (!model) return null;
+        // drawn over black and over white: the difference between the two is how see-through each pixel is
+        const height = 1200;
+        const width = Math.round(height * Math.max(0.6, Math.min(1.8, el.clientWidth / Math.max(el.clientHeight, 1))));
+        const background = scene.background as THREE.Color;
+        const before = { color: background.clone(), bloom: bloom.enabled, grid: grid?.visible ?? false, inset, ratio: renderer.getPixelRatio() };
+        bloom.enabled = false;
+        if (grid) grid.visible = false;
+        renderer.setPixelRatio(1);
+        composer.setPixelRatio(1);
+        camera.clearViewOffset();
+        stage.setSize(width, height);
+        outlines?.setViewportHeight(height);
+        const shoot = (level: number) => {
+          background.setScalar(level);
+          composer.render();
+          const c = document.createElement("canvas");
+          c.width = width;
+          c.height = height;
+          const g = c.getContext("2d", { willReadFrequently: true })!;
+          g.drawImage(renderer.domElement, 0, 0, width, height);
+          return { c, g, data: g.getImageData(0, 0, width, height) };
+        };
+        const dark = shoot(0);
+        const light = shoot(40);
+        const [a, b] = [dark.data.data, light.data.data];
+        // the corner of the picture is empty: it tells what the two backgrounds came out as
+        const span = Math.max(1, b[1] - a[1]);
+        for (let i = 0; i < a.length; i += 4) {
+          const alpha = Math.max(0, Math.min(1, 1 - (b[i + 1] - a[i + 1]) / span));
+          for (let k = 0; k < 3; k++) a[i + k] = alpha > 0 ? Math.min(255, a[i + k] / alpha) : 0;
+          a[i + 3] = Math.round(alpha * 255);
+        }
+        dark.g.putImageData(dark.data, 0, 0);
+        background.copy(before.color);
+        bloom.enabled = before.bloom;
+        if (grid) grid.visible = before.grid;
+        renderer.setPixelRatio(before.ratio);
+        composer.setPixelRatio(before.ratio);
+        inset = before.inset;
+        resize();
+        wake();
+        return trim(dark.c);
+      },
       show: async (buf, keepView) => {
         // Preparing a model takes several awaits; when the hero is switched meanwhile, only the newest request
         // may touch the scene, or an older hero drawn late replaces the one that was asked for.
@@ -557,6 +626,7 @@ export default function HeroViewer({ hero, codes, addon, trial, addonTitles = {}
   // movements and abilities the game's clips make up; the idle movement plays by default
   useEffect(() => {
     let stale = false;
+    now.current.listed = false;
     setChoices([]);
     setActionId(null);
     setAbilitiesEn([]);
@@ -567,6 +637,7 @@ export default function HeroViewer({ hero, codes, addon, trial, addonTitles = {}
       const list = await call<PreviewAnimationChoice[]>("hero_animations", { hero, abilityNames: (en ?? []).map((a) => a.name) }).catch(() => [] as PreviewAnimationChoice[]);
       if (stale) return;
       setChoices(list ?? []);
+      now.current.listed = true;
       setActionId((list ?? []).some((c) => c.id === "idle") ? "idle" : null);
     })();
     return () => {
@@ -581,6 +652,7 @@ export default function HeroViewer({ hero, codes, addon, trial, addonTitles = {}
     const choice = actionId ? choices.find((c) => c.id === actionId) : undefined;
     if (!choice) {
       api.current?.playTracks(null);
+      now.current.played = null;
       setAnimBusy(false);
       return;
     }
@@ -590,6 +662,7 @@ export default function HeroViewer({ hero, codes, addon, trial, addonTitles = {}
       (a) => {
         if (stale) return;
         api.current?.playTracks(a);
+        now.current.played = choice.id;
         setAnimBusy(false);
       },
       (e) => {
@@ -603,6 +676,28 @@ export default function HeroViewer({ hero, codes, addon, trial, addonTitles = {}
       stale = true;
     };
   }, [ready, shownTick, actionId, choices, hero, addon]);
+
+  now.current.state = state;
+  now.current.busy = animBusy;
+  now.current.action = actionId;
+  useEffect(() => {
+    if (!onHandle) return;
+    onHandle({
+      settled: () => now.current.state === "ready" && now.current.listed && !now.current.busy && now.current.action === now.current.played,
+      pose: () => ({ action: now.current.action, time: api.current?.info().time ?? 0, ...(api.current?.view() ?? { pos: [0, 0, 0], target: [0, 0, 0] }) }),
+      apply: (pose) => {
+        api.current?.look(pose.pos, pose.target);
+        setActionId(pose.action);
+      },
+      hold: (time) => {
+        setPlaying(false);
+        api.current?.setPlaying(false);
+        api.current?.seek(time);
+      },
+      cutout: () => api.current?.cutout() ?? null,
+    });
+    return () => onHandle(null);
+  }, [onHandle]);
 
   // the four abilities of the hero: name in the app's language, icon, and the animation that shows each one
   useEffect(() => {

@@ -2,7 +2,9 @@
 pub mod checks;
 pub mod compat;
 pub mod crosshair;
+pub mod entrance;
 pub mod kv3;
+pub mod kv3_tree;
 pub mod moments;
 pub mod graphics_sets;
 pub mod perf;

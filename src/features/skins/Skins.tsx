@@ -10,6 +10,7 @@ import type { CachedMod } from "../../lib/modcache";
 import { HEROES } from "../../lib/heroes";
 import Icon from "../../components/Icons";
 import EmptyState from "../../components/EmptyState";
+import EntranceButton from "../entrance/Entrance";
 import HeroViewer from "./HeroViewer";
 import Looks from "../looks/Looks";
 import type { LookPreview } from "../../lib/looks";
@@ -241,6 +242,7 @@ export default function Skins({ mods, groups, known, contents, gameFound, onTogg
         <aside className="skins-preview block">
           <h3 className="block-title">{t("skins.preview")}</h3>
           <p className="note">{viewed ? viewed.title : viewSkin ? viewSkin.title : t("skins.default")}</p>
+          {hero && <EntranceButton key={hero.name} hero={hero} addonTitles={addonTitles} />}
           {hero && <HeroViewer hero={hero.codes[0]} codes={viewSkin ? [viewSkin.code, ...hero.codes] : hero.codes} addon={viewAddon} addonTitles={addonTitles} look={viewed} rev={rev} />}
         </aside>
         <section className="skins-center">

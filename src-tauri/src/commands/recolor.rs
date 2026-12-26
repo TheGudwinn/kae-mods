@@ -75,7 +75,7 @@ pub(super) async fn banned(state: &AppState, files: &HashSet<String>) -> Result<
     Ok(pages.into_iter().filter(|(_, id)| known.get(id) == Some(&true)).map(|(f, _)| f).collect())
 }
 
-async fn is_banned(state: &AppState, addon: Option<&str>) -> Result<bool, String> {
+pub(super) async fn is_banned(state: &AppState, addon: Option<&str>) -> Result<bool, String> {
     let files: HashSet<String> = addon.map(|a| recolor::plain(a).to_string()).into_iter().collect();
     Ok(!banned(state, &files).await?.is_empty())
 }
