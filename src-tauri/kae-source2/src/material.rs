@@ -273,6 +273,12 @@ pub fn read_material(archive: &VpkArchive, path: &str) -> Option<Material> {
     })
 }
 
+/// Path of the colour texture of a `.vmat`, without reading the picture.
+pub fn color_texture(archive: &VpkArchive, path: &str) -> Option<String> {
+    let kv = Resource::parse(archive.read_file(&compiled(path)).ok()?).ok()?.kv("DATA").ok()?;
+    Params::read(&kv).color_texture().map(str::to_string)
+}
+
 /// A material that is nothing but a picture.
 pub fn from_texture(archive: &VpkArchive, path: &str) -> Option<Material> {
     let color = load(archive, path)?;

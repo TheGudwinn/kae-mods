@@ -1594,7 +1594,7 @@ export default function App() {
           />
           </>
         ) : view === "skins" ? (
-          <Suspense fallback={null}><Skins mods={installed} groups={groups} known={known} contents={contents} gameFound={!!game} onToggle={toggle} onToggleForeign={toggleForeign} onAlbum={() => setView("album")} onGoCatalog={() => setView("catalog")} onFind={(text) => { setSearch((x) => ({ text, n: x.n + 1 })); setView("catalog"); }} /></Suspense>
+          <Suspense fallback={null}><Skins mods={installed} groups={groups} known={known} contents={contents} gameFound={!!game} onToggle={toggle} onToggleForeign={toggleForeign} onAlbum={() => setView("album")} onGoCatalog={() => setView("catalog")} onFind={(text) => { setSearch((x) => ({ text, n: x.n + 1 })); setView("catalog"); }} onChanged={() => (markChanged(), void refresh())} /></Suspense>
         ) : view === "album" ? (
           <Suspense fallback={null}><Album mods={installed} foreign={foreign} groups={groups} known={known} contents={contents} queue={queue} installedIds={installedIds} queuedIds={queuedModIds} onOpen={setOpen} onFind={(text) => { setSearch((x) => ({ text, n: x.n + 1 })); setView("catalog"); }} onBack={() => setView("skins")} onChanged={() => { markChanged(); void refresh(); void loadQueue(); }} onSay={(text, failed) => setActivity(failed?.length ? { kind: "error", text: failed.join("; ") } : { kind: "ok", text })} /></Suspense>
         ) : view === "stats" ? (

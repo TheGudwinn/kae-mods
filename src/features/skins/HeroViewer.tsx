@@ -22,7 +22,7 @@ import { humanizeError } from "../../lib/format";
 import { BG_COLOR, DEFAULT_CFG, LIGHTS, loadCfg, saveCapture, storeCfg, type Bg, type LightPreset, type ViewerCfg } from "./viewerConfig";
 
 /** `trial`: the skin is not installed, so there is nothing to recolour. */
-type Props = { hero: string; codes: string[]; addon: string | null; trial?: boolean; /** Names of the mods by their file in the addons folder. */ addonTitles?: Record<string, string> };
+type Props = { hero: string; codes: string[]; addon: string | null; trial?: boolean; /** Names of the mods by their file in the addons folder. */ addonTitles?: Record<string, string>; /** A look shown in place of the kept colours; nothing in the game changes. */ look?: { tints: Record<string, Tint>; hidden: string[] } | null; /** Bumped when the kept colours were changed from outside. */ rev?: number };
 
 // decoded models are heavy: only the last few are kept so switching back and forth is quick
 const cache = new Map<string, ArrayBuffer>();
@@ -109,7 +109,7 @@ const clipLabel = (n: string, ru: boolean) =>
 const clock2 = (s: number) => Math.floor(s / 60) + ":" + (s % 60).toFixed(2).padStart(5, "0");
 
 /** A model viewer: drag to orbit, wheel to zoom, right button to pan. */
-export default function HeroViewer({ hero, codes, addon, trial, addonTitles = {} }: Props) {
+export default function HeroViewer({ hero, codes, addon, trial, addonTitles = {}, look, rev = 0 }: Props) {
   const { t, i18n } = useTranslation();
   const ru = i18n.language.startsWith("ru");
   const host = useRef<HTMLDivElement>(null);
@@ -577,7 +577,7 @@ export default function HeroViewer({ hero, codes, addon, trial, addonTitles = {}
     return () => {
       stale = true;
     };
-  }, [hero, addon, ready]);
+  }, [hero, addon, ready, rev]);
 
   // what the hero can do: its abilities in English first (clip names are matched against them), then the
   // movements and abilities the game's clips make up; the idle movement plays by default
@@ -655,11 +655,15 @@ export default function HeroViewer({ hero, codes, addon, trial, addonTitles = {}
   }, [cfg, ready]);
 
   useEffect(() => {
-    api.current?.tint(tints);
-  }, [tints, shownTick]);
+    api.current?.tint(look?.tints ?? tints);
+  }, [tints, shownTick, look]);
   useEffect(() => {
-    api.current?.hide(hidden);
-  }, [hidden, shownTick]);
+    api.current?.hide(look ? new Set(look.hidden) : hidden);
+  }, [hidden, shownTick, look]);
+  // the editor works on what is kept, not on a look that is only being looked at
+  useEffect(() => {
+    if (look) setMenu((m) => (m === "color" ? null : m));
+  }, [look]);
   // asked for only when the editor is opened: it may need the mod's page
   const editing = menu === "color";
   useEffect(() => {
@@ -880,7 +884,7 @@ export default function HeroViewer({ hero, codes, addon, trial, addonTitles = {}
             <Icon name="image" size={15} />
             {t("skins.vw.studio")}
           </button>
-          {!trial && <button className="vw-pill vw-menu-btn" aria-expanded={menu === "color"} disabled={!ready2} onClick={() => setMenu(menu === "color" ? null : "color")}>
+          {!trial && !look && <button className="vw-pill vw-menu-btn" aria-expanded={menu === "color"} disabled={!ready2} onClick={() => setMenu(menu === "color" ? null : "color")}>
             <Icon name="palette" size={15} />
             {t("skins.color.title")}
           </button>}

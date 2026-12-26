@@ -20,20 +20,20 @@ fn err<E: std::fmt::Display>(e: E) -> String {
     e.to_string()
 }
 
-fn recipes_path(state: &AppState) -> std::path::PathBuf {
+pub(super) fn recipes_path(state: &AppState) -> std::path::PathBuf {
     state.app_dir.join("recolors.json")
 }
 
 /// A file that cannot be read is an error, not an empty list: saving over it would lose every recipe.
-fn load(state: &AppState) -> Result<Vec<Recolor>, String> {
+pub(super) fn load(state: &AppState) -> Result<Vec<Recolor>, String> {
     read_list(&recipes_path(state))
 }
 
-fn picks_path(state: &AppState) -> std::path::PathBuf {
+pub(super) fn picks_path(state: &AppState) -> std::path::PathBuf {
     state.app_dir.join("ability-sounds.json")
 }
 
-fn hidden_path(state: &AppState) -> std::path::PathBuf {
+pub(super) fn hidden_path(state: &AppState) -> std::path::PathBuf {
     state.app_dir.join("hidden-parts.json")
 }
 
@@ -46,7 +46,7 @@ pub(super) async fn hidden_and_owners(state: &AppState) -> Result<(Vec<Hidden>, 
 
 /// Which of these addon files are mods whose authors allow no changes. Pages are asked for once; a mod that is not
 /// known or whose page cannot be read is not on the list.
-async fn banned(state: &AppState, files: &HashSet<String>) -> Result<HashSet<String>, String> {
+pub(super) async fn banned(state: &AppState, files: &HashSet<String>) -> Result<HashSet<String>, String> {
     static KNOWN: Mutex<BTreeMap<String, bool>> = Mutex::new(BTreeMap::new());
     if files.is_empty() {
         return Ok(HashSet::new());
@@ -86,7 +86,7 @@ pub async fn changes_banned(state: State<'_, AppState>, addon: Option<String>) -
     is_banned(&state, addon.as_deref()).await
 }
 
-fn read_list<T: serde::de::DeserializeOwned>(path: &std::path::Path) -> Result<Vec<T>, String> {
+pub(super) fn read_list<T: serde::de::DeserializeOwned>(path: &std::path::Path) -> Result<Vec<T>, String> {
     match std::fs::read(path) {
         Ok(b) => serde_json::from_slice(&b).map_err(err),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
@@ -94,7 +94,7 @@ fn read_list<T: serde::de::DeserializeOwned>(path: &std::path::Path) -> Result<V
     }
 }
 
-async fn owners(state: &AppState) -> Result<Owners, String> {
+pub(super) async fn owners(state: &AppState) -> Result<Owners, String> {
     Ok(installed_mods(state).await?.into_iter().flat_map(|m| m.files.into_iter().map(move |f| (recolor::plain(&f.name).to_string(), m.id))).collect())
 }
 
@@ -270,7 +270,7 @@ pub async fn hidden_save(state: State<'_, AppState>, hero: String, codes: Vec<St
 }
 
 /// Models in the package of repaired ones.
-fn repaired(citadel: &std::path::Path) -> BTreeSet<String> {
+pub(super) fn repaired(citadel: &std::path::Path) -> BTreeSet<String> {
     use crate::game::compat::{COMPAT_DIR, PACKAGE_FILE};
     let read = crate::install::vpk::read_vpk_entries(&citadel.join(COMPAT_DIR).join(PACKAGE_FILE));
     read.map(|d| d.entries.into_iter().map(|e| e.path).collect()).unwrap_or_default()
@@ -300,7 +300,7 @@ fn hero_code(hero: &str) -> Result<String, String> {
 }
 
 /// The mod whose copy of this file the game uses.
-fn of_mod(all: &[ExistingAddon], file: &str) -> Option<String> {
+pub(super) fn of_mod(all: &[ExistingAddon], file: &str) -> Option<String> {
     recolor::winner(all, file).map(|a| recolor::plain(&a.file_name).to_string())
 }
 
@@ -478,7 +478,7 @@ pub async fn sync_recolors(state: State<'_, AppState>) -> Result<Synced, String>
     sync(&state, owners).await
 }
 
-async fn sync(state: &AppState, owners: Owners) -> Result<Synced, String> {
+pub(super) async fn sync(state: &AppState, owners: Owners) -> Result<Synced, String> {
     if crate::game::vanilla::active(&state.app_dir) {
         return Ok(Synced::default()); // the mods are out on purpose; the next check after they return does it
     }
