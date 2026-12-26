@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { installRecolor, type Tint } from "../render/recolor";
+import { mainHue } from "../../party/style";
+import { installRecolor, textureOf, type Tint } from "../render/recolor";
 import { applyGroups, readGroups } from "./bodyGroups";
 import { createPreviewClip, type PreviewAnimation } from "./clip";
 import { installLiveMaterials } from "./liveMaterials";
@@ -15,6 +16,8 @@ export type Actor = {
   root: THREE.Group;
   /** Colour textures of the model, as the recolouring names them. */
   textures: string[];
+  /** The colour each of them is mostly made of, in degrees; null for grey ones. */
+  hues: Record<string, number | null>;
   size(): Size;
   /** Whether the hero changes from frame to frame. */
   moves(): boolean;
@@ -79,6 +82,22 @@ async function shrinkTextures(root: THREE.Object3D, limit: TextureLimit) {
   }
 }
 
+/** Looked at on a small copy, before the pictures leave the memory of the page. */
+function readHues(root: THREE.Object3D): Record<string, number | null> {
+  const out: Record<string, number | null> = {};
+  const side = 48;
+  const g = new OffscreenCanvas(side, side).getContext("2d", { willReadFrequently: true });
+  eachMaterial(root, (m) => {
+    const texture = textureOf(m);
+    const picture = m.map?.source.data as unknown;
+    if (!g || !texture || texture in out || !(picture instanceof ImageBitmap)) return;
+    g.clearRect(0, 0, side, side);
+    g.drawImage(picture, 0, 0, side, side);
+    out[texture] = mainHue(g.getImageData(0, 0, side, side).data);
+  });
+  return out;
+}
+
 const percentile = (sorted: number[], p: number) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))] ?? 0;
 /** Points looked at when a hero is measured: all of them would take a moment for every hero. */
 const POINTS = 4000;
@@ -120,6 +139,7 @@ export async function createActor(buf: ArrayBuffer, renderer: THREE.WebGLRendere
   const gltf = await new GLTFLoader().parseAsync(buf, "");
   const model = gltf.scene;
   await shrinkTextures(model, limit);
+  const hues = readHues(model);
   // masks are uploaded a second time by the live materials, at their first frame
   const masks = new Set<THREE.Source>();
   const live = await installLiveMaterials(model, async (index) => {
@@ -203,6 +223,7 @@ export async function createActor(buf: ArrayBuffer, renderer: THREE.WebGLRendere
   return {
     root,
     textures: recolor.textures,
+    hues,
     size: () => size,
     moves: () => plays || live.alive,
     pose,

@@ -14,6 +14,7 @@ import HeroViewer from "./HeroViewer";
 import Looks from "../looks/Looks";
 import type { LookPreview } from "../../lib/looks";
 import Wardrobe from "../wardrobe/Wardrobe";
+import Party from "../party/Party";
 
 type Props = {
   mods: InstalledMod[] | null;
@@ -110,7 +111,7 @@ export default function Skins({ mods, groups, known, contents, gameFound, onTogg
 
   const byHero = useMemo(() => skinsByHero(mods ?? [], groups, known, contents, t), [mods, groups, known, contents, t]);
   const random = randomSkins.use();
-  const [wardrobe, setWardrobe] = useState(false);
+  const [room, setRoom] = useState<"heroes" | "wardrobe" | "party">("heroes");
 
   const roster = HEROES;
 
@@ -144,9 +145,9 @@ export default function Skins({ mods, groups, known, contents, gameFound, onTogg
     <div className="view-head view-title-row">
       <h1 className="view-title">{t("skins.title")}</h1>
       <div className="seg wd-switch" role="radiogroup">
-        {[false, true].map((on) => (
-          <button key={String(on)} type="button" className="seg-btn" role="radio" aria-checked={wardrobe === on} onClick={() => setWardrobe(on)}>
-            {t(on ? "wardrobe.title" : "wardrobe.heroes")}
+        {(["heroes", "wardrobe", "party"] as const).map((r) => (
+          <button key={r} type="button" className="seg-btn" role="radio" aria-checked={room === r} onClick={() => setRoom(r)}>
+            {t(r === "heroes" ? "wardrobe.heroes" : `${r}.title`)}
           </button>
         ))}
       </div>
@@ -157,7 +158,14 @@ export default function Skins({ mods, groups, known, contents, gameFound, onTogg
       </div>
     </div>
   );
-  if (wardrobe)
+  if (room === "party")
+    return (
+      <div className="view skins">
+        {head}
+        <Party byHero={byHero} mods={mods} groups={groups} onChanged={onChanged} />
+      </div>
+    );
+  if (room === "wardrobe")
     return (
       <div className="view skins">
         {head}
@@ -165,7 +173,7 @@ export default function Skins({ mods, groups, known, contents, gameFound, onTogg
           byHero={byHero}
           onToggle={toggle}
           onOpen={(name) => {
-            setWardrobe(false);
+            setRoom("heroes");
             setQuery("");
             pick(name);
           }}

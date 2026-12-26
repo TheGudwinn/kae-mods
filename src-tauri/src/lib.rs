@@ -160,6 +160,8 @@ pub fn run() {
             commands::look_delete,
             commands::look_code,
             commands::look_read,
+            commands::look_party_code,
+            commands::look_party_read,
             commands::look_inspect,
             commands::look_wear,
             commands::look_keep,

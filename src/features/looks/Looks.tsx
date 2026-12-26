@@ -6,9 +6,9 @@ import Leave from "../../components/Leave";
 import Icon from "../../components/Icons";
 import { call, type InstalledMod } from "../../lib/api";
 import type { ForeignGroup } from "../../lib/foreign";
-import { formatBytes, humanizeError } from "../../lib/format";
+import { formatBytes } from "../../lib/format";
 import { HEROES, type Hero } from "../../lib/heroes";
-import { looksApi, modPage, tintsOf, type Inspect, type Look, type LookPreview, type ModState, type Shelf } from "../../lib/looks";
+import { lookError, looksApi, modPage, tintsOf, type Inspect, type Look, type LookPreview, type ModState, type Shelf } from "../../lib/looks";
 import "./looks.css";
 
 type Props = {
@@ -58,13 +58,7 @@ export default function Looks({ hero, mods, groups, onHero, onPreview, onChanged
   const [rev, setRev] = useState(0);
 
   const say = useCallback(
-    (e: unknown) => {
-      const raw = e instanceof Error ? e.message : String(e);
-      const [first, ...rest] = raw.split(":");
-      return first.startsWith("look_") || first === "not_a_look" || first === "addon_missing"
-        ? t(`looks.err.${first}`, { name: rest.join(":"), defaultValue: t("looks.err.generic") })
-        : humanizeError(t, e);
-    },
+    (e: unknown) => lookError(t, e),
     [t],
   );
   const run = async (work: () => Promise<void>) => {

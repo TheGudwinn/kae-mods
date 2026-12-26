@@ -116,6 +116,17 @@ pub fn look_read(code: String) -> Result<Sent, String> {
     looks::from_code(&code)
 }
 
+/// One code for the looks of a whole team.
+#[tauri::command]
+pub fn look_party_code(mates: Vec<looks::Mate>) -> Result<String, String> {
+    looks::party_code(mates)
+}
+
+#[tauri::command]
+pub fn look_party_read(code: String) -> Result<Vec<looks::Mate>, String> {
+    looks::read_party(&code)
+}
+
 /// The addon files that are here, with what a look needs to know of them.
 struct Mods {
     have: Vec<Have>,

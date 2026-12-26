@@ -58,6 +58,11 @@ export function looksMock(cmd: string, args?: Record<string, unknown>): unknown 
       if (!found) throw new Error(code.startsWith("kael1:") ? "look_broken" : "not_a_look");
       return { parcel: found[1] === "parcel", look: { ...base, hero: found[2], name: "Подарок", mods: [...base.mods, { id: "s600002", file: "2", name: "Deep Voice" }], abilities: [{ class: "ability_1", sound: { mod: 1 } }] } };
     }
+    case "look_party_code":
+      return `kaep1:sample-${(args?.mates as unknown[]).length}`;
+    case "look_party_read":
+      if (!String(args?.code ?? "").trim().startsWith("kaep1:sample")) throw new Error("not_a_look");
+      return ["ghost", "gigawatt", "haze"].map((h, i) => ({ player: ["Мира", "Tom", "Кай"][i], look: { ...base, hero: h, name: ["Полночь", "Искра", "Туман"][i] } }));
     case "look_inspect":
       return {
         skin_file: null,

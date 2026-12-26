@@ -8,6 +8,7 @@ import type { PreviewAnimation } from "../skins/scene/clip";
 import { fetchModel } from "../skins/scene/modelSource";
 import { stagingOf, type PoseWish, type StagingId } from "../skins/scene/stagings";
 import { createTeam, type Team } from "../skins/scene/team";
+import { styleTints, type StyleId } from "../party/style";
 import { tintOf, type Tint } from "../skins/render/recolor";
 
 /** One place of the team. The list may come from this computer or, later, from friends. */
@@ -21,12 +22,16 @@ export type SceneHero = {
   pose?: PoseWish;
   title: string;
   note?: string;
+  /** Drawn in place of what this computer has for the skin. */
+  look?: { tints: Record<string, Tint>; hidden: string[]; style?: StyleId | null };
 };
 
 export type TeamSceneHandle = {
   shot(): Promise<Blob | null>;
   film: Team["film"];
   reset(): void;
+  /** The colours a hero with a `look` is drawn with, by texture. Null: the hero is not on the scene yet. */
+  colors(id: string): Record<string, Tint> | null;
 };
 
 type Props = {
@@ -84,6 +89,12 @@ async function poseActor(actor: Actor, m: SceneHero, staging: StagingId) {
   actor.pose(null);
 }
 
+const lookTints = (actor: Actor, look: NonNullable<SceneHero["look"]>): Record<string, Tint> => ({ ...look.tints, ...styleTints(actor.hues, look.style) });
+function dress(actor: Actor, look: NonNullable<SceneHero["look"]>) {
+  actor.hide(new Set(look.hidden));
+  actor.tint(lookTints(actor, look));
+}
+
 /** The model with the parts hidden and the colours this computer has for the skin. */
 async function loadActor(m: SceneHero, team: Team, heroes: number) {
   const { hero, codes } = codesOf(m);
@@ -91,6 +102,10 @@ async function loadActor(m: SceneHero, team: Team, heroes: number) {
   // the loader may keep views into the buffer, and the cached one is handed out again
   const buf = (await fetchModel(hero, codes, addon)).slice(0);
   const actor = await createActor(buf, team.renderer, textureLimit(heroes));
+  if (m.look) {
+    dress(actor, m.look);
+    return actor;
+  }
   const hidden = await call<{ material: string; hidden: boolean }[]>("hidden_parts", { hero, codes, addon }).catch(() => []);
   const off = new Set((hidden ?? []).filter((p) => p.hidden).map((p) => p.material));
   if (off.size) actor.hide(off);
@@ -163,7 +178,10 @@ export default function TeamScene({ members, staging, playing, labels, selected,
           if (fresh) actor?.dispose();
           continue;
         }
-        if (actor && fresh) at.put(next.id, actor);
+        if (actor && fresh) {
+          if (still.look) dress(actor, still.look);
+          at.put(next.id, actor);
+        }
         loaded.current.set(next.id, { model, pose: poseKey(next, set) });
         at.arrange(stagingOf(wanted.current.staging), false);
         report(null);
@@ -198,6 +216,10 @@ export default function TeamScene({ members, staging, playing, labels, selected,
     if (!at) return;
     at.members(members.map((m) => ({ id: m.id, label: { title: m.title, note: m.note } })));
     for (const id of [...loaded.current.keys()]) if (!members.some((m) => m.id === id)) loaded.current.delete(id);
+    for (const m of members) {
+      const actor = loaded.current.get(m.id)?.model === modelKey(m) ? at.actor(m.id) : undefined;
+      if (actor && m.look) dress(actor, m.look);
+    }
     at.arrange(stagingOf(wanted.current.staging), false);
     report(null);
     void work();
@@ -223,6 +245,11 @@ export default function TeamScene({ members, staging, playing, labels, selected,
       shot: async () => (await team.current?.shot()) ?? null,
       film: (seconds) => team.current!.film(seconds),
       reset: () => team.current?.reset(),
+      colors: (id) => {
+        const m = wanted.current.members.find((x) => x.id === id);
+        const actor = m?.look && loaded.current.get(id)?.model === modelKey(m) ? team.current?.actor(id) : undefined;
+        return actor && m?.look ? lookTints(actor, m.look) : null;
+      },
     }),
     [],
   );

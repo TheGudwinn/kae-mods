@@ -254,34 +254,32 @@ pub struct Sent {
     pub look: Look,
 }
 
-/// `kael1:` and base64url of: CRC-32 of the rest (little endian), then the JSON packed with deflate.
-pub fn to_code(sent: &Sent) -> Result<String, String> {
+/// A prefix and base64url of: CRC-32 of the rest (little endian), then the JSON packed with deflate. `room`: how many
+/// looks it has to have space for.
+fn seal(prefix: &str, what: &impl Serialize, room: usize) -> Result<String, String> {
     use base64::Engine;
-    if let Some(m) = sent.look.mods.iter().find(|m| m.id.is_none()) {
-        return Err(format!("look_local_mod:{}", m.name));
-    }
-    let json = serde_json::to_vec(sent).map_err(|e| e.to_string())?;
+    let json = serde_json::to_vec(what).map_err(|e| e.to_string())?;
     let mut z = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::best());
     let packed = z.write_all(&json).and_then(|()| z.finish()).map_err(|e| e.to_string())?;
     let mut out = crc32fast::hash(&packed).to_le_bytes().to_vec();
     out.extend(packed);
-    let code = format!("{CODE_PREFIX}{}", base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(out));
-    if json.len() > MAX_UNPACKED || code.len() > MAX_CODE { Err("look_too_big".into()) } else { Ok(code) }
+    let code = format!("{prefix}{}", base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(out));
+    if json.len() > room * MAX_UNPACKED || code.len() > room * MAX_CODE { Err("look_too_big".into()) } else { Ok(code) }
 }
 
-pub fn from_code(code: &str) -> Result<Sent, String> {
+/// `family`: the prefix without its version, which tells a newer code from something else.
+fn unseal<T: serde::de::DeserializeOwned>(family: &str, prefix: &str, code: &str, room: usize) -> Result<T, String> {
     use base64::Engine;
     let broken = || "look_broken".to_string();
-    if code.len() > 2 * MAX_CODE {
+    if code.len() > 2 * room * MAX_CODE {
         return Err("look_too_big".into());
     }
-    // a chat may break a long line or put the code in marks
-    let code: String = code.chars().filter(|c| !c.is_whitespace() && *c != '`').collect();
-    let Some(body) = code.strip_prefix(CODE_PREFIX) else {
-        let newer = code.strip_prefix("kael").and_then(|r| r.split_once(':')).is_some_and(|(v, _)| v.parse::<u32>().is_ok_and(|v| v > VERSION));
+    let code = bare_code(code);
+    let Some(body) = code.strip_prefix(prefix) else {
+        let newer = code.strip_prefix(family).and_then(|r| r.split_once(':')).is_some_and(|(v, _)| v.parse::<u32>().is_ok_and(|v| v > VERSION));
         return Err(if newer { "look_newer" } else { "not_a_look" }.into());
     };
-    if code.len() > MAX_CODE {
+    if code.len() > room * MAX_CODE {
         return Err("look_too_big".into());
     }
     let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(body.trim_end_matches('=')).map_err(|_| broken())?;
@@ -290,22 +288,86 @@ pub fn from_code(code: &str) -> Result<Sent, String> {
         return Err(broken());
     }
     let mut json = Vec::new();
-    flate2::read::DeflateDecoder::new(packed).take(MAX_UNPACKED as u64 + 1).read_to_end(&mut json).map_err(|_| broken())?;
-    if json.len() > MAX_UNPACKED {
+    flate2::read::DeflateDecoder::new(packed).take((room * MAX_UNPACKED) as u64 + 1).read_to_end(&mut json).map_err(|_| broken())?;
+    if json.len() > room * MAX_UNPACKED {
         return Err("look_too_big".into());
     }
-    let mut sent: Sent = serde_json::from_slice(&json).map_err(|_| broken())?;
-    sent.look = sent.look.clean()?;
+    serde_json::from_slice(&json).map_err(|_| broken())
+}
+
+/// A chat may break a long line or put the code in marks.
+fn bare_code(code: &str) -> String {
+    code.chars().filter(|c| !c.is_whitespace() && *c != '`').collect()
+}
+
+/// A look can be sent only when all its mods have pages.
+fn sendable(look: &Look) -> Result<(), String> {
+    look.mods.iter().find(|m| m.id.is_none()).map_or(Ok(()), |m| Err(format!("look_local_mod:{}", m.name)))
+}
+
+/// A look from somebody else.
+fn received(look: Look) -> Result<Look, String> {
+    let look = look.clean()?;
     // only a look of this computer may use a mod that has no page
-    if sent.look.mods.iter().any(|m| m.id.is_none()) {
-        return Err("look_bad:mods".into());
-    }
+    sendable(&look).map_err(|_| "look_bad:mods")?;
+    Ok(look)
+}
+
+pub fn to_code(sent: &Sent) -> Result<String, String> {
+    sendable(&sent.look)?;
+    seal(CODE_PREFIX, sent, 1)
+}
+
+pub fn from_code(code: &str) -> Result<Sent, String> {
+    let mut sent: Sent = unseal("kael", CODE_PREFIX, code, 1)?;
+    sent.look = received(sent.look)?;
     if sent.parcel {
         // nobody is surprised with an ability that cannot be heard
         sent.look.abilities.iter_mut().filter(|a| a.sound == Some(Sound::Silence)).for_each(|a| a.sound = None);
         sent.look.abilities.retain(|a| a.tint.is_some() || a.sound.is_some());
     }
     Ok(sent)
+}
+
+/// One player of a team and what their hero wears.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Mate {
+    #[serde(default)]
+    pub player: String,
+    pub look: Look,
+}
+
+pub const PARTY_PREFIX: &str = "kaep1:";
+pub const PARTY: usize = 6;
+
+/// A team has no hero twice, as in a match.
+fn clean_party(mates: Vec<Mate>) -> Result<Vec<Mate>, String> {
+    if mates.is_empty() || mates.len() > PARTY {
+        return Err("look_bad:party".into());
+    }
+    let mut heroes = BTreeSet::new();
+    mates
+        .into_iter()
+        .map(|m| {
+            let look = received(m.look)?;
+            if heroes.insert(look.hero.clone()) { Ok(Mate { player: text(&m.player, MAX_AUTHOR), look }) } else { Err("look_same_hero".into()) }
+        })
+        .collect()
+}
+
+pub fn party_code(mates: Vec<Mate>) -> Result<String, String> {
+    mates.iter().try_for_each(|m| sendable(&m.look))?;
+    seal(PARTY_PREFIX, &clean_party(mates)?, PARTY)
+}
+
+/// Reads the code of a team, or of one look: its author is the player then.
+pub fn read_party(code: &str) -> Result<Vec<Mate>, String> {
+    if !bare_code(&code.chars().take(200).collect::<String>()).starts_with("kaep") {
+        let sent = from_code(code)?;
+        // a surprise is not shown to the whole team
+        return if sent.parcel { Err("look_sealed".into()) } else { Ok(vec![Mate { player: sent.look.author.clone(), look: sent.look }]) };
+    }
+    clean_party(unseal("kaep", PARTY_PREFIX, code, PARTY)?)
 }
 
 /// Tells one addon file from another by what is inside it, whatever it is called.
@@ -821,6 +883,34 @@ mod tests {
         let mut own = sent(false);
         own.look.mods[0].id = None;
         assert_eq!(to_code(&own).unwrap_err(), "look_local_mod:Mod 200");
+    }
+
+    #[test]
+    fn a_team_travels_in_one_code() {
+        let of = |hero: &str, player: &str| Mate { player: player.into(), look: Look { hero: hero.into(), ..look() } };
+        let team = vec![of("a", "Kae"), of("b", "\u{202e}Friend")];
+        let code = party_code(team.clone()).unwrap();
+        assert!(code.starts_with(PARTY_PREFIX));
+        let (x, y) = code.split_at(40);
+        let back = read_party(&format!("`{x}\n{y}`")).unwrap();
+        assert_eq!(back.iter().map(|m| (m.player.as_str(), m.look.hero.as_str())).collect::<Vec<_>>(), [("Kae", "a"), ("Friend", "b")]);
+        assert_eq!(back[0].look, team[0].look);
+
+        // one look is a team of one, a parcel stays closed
+        assert_eq!(read_party(&to_code(&sent(false)).unwrap()).unwrap()[0].look, look());
+        assert_eq!(read_party(&to_code(&sent(true)).unwrap()).unwrap_err(), "look_sealed");
+
+        assert_eq!(party_code(vec![of("a", ""), of("a", "")]).unwrap_err(), "look_same_hero");
+        assert_eq!(party_code(vec![]).unwrap_err(), "look_bad:party");
+        assert_eq!(party_code((0..7).map(|i| of(&format!("h{i}"), "")).collect()).unwrap_err(), "look_bad:party");
+        let mut own = team;
+        own[1].look.mods[0].id = None;
+        assert_eq!(party_code(own).unwrap_err(), "look_local_mod:Mod 200");
+        assert_eq!(read_party(&code[..code.len() - 3]).unwrap_err(), "look_broken");
+        assert_eq!(read_party("kaep2:abc").unwrap_err(), "look_newer");
+        assert_eq!(read_party("hello").unwrap_err(), "not_a_look");
+        // the code of a team is not the code of a look
+        assert_eq!(from_code(&code).unwrap_err(), "not_a_look");
     }
 
     #[test]
