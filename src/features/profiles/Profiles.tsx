@@ -49,9 +49,10 @@ type Props = {
   onImportCode: (code: string) => Promise<boolean>;
   onGoLibrary: () => void;
   onOpen: (m: Mod) => void;
+  onAlbum: () => void;
 };
 
-export default function Profiles({ profiles, startNew, onStarted, busy, changed, launch, onCreate, onApply, onUpdate, onInstallMissing, onLaunch, onApplyLoose, onRemoveLoose, onPublish, onRename, onDelete, onExport, onImport, onCopyCode, onCopyPortable, onImportCode, onGoLibrary, onOpen }: Props) {
+export default function Profiles({ profiles, startNew, onStarted, busy, changed, launch, onCreate, onApply, onUpdate, onInstallMissing, onLaunch, onApplyLoose, onRemoveLoose, onPublish, onRename, onDelete, onExport, onImport, onCopyCode, onCopyPortable, onImportCode, onGoLibrary, onOpen, onAlbum }: Props) {
   const { t } = useTranslation();
   const [dialog, setDialog] = useState<"new" | "import" | null>(null);
   const published = publishedBuilds();
@@ -78,6 +79,9 @@ export default function Profiles({ profiles, startNew, onStarted, busy, changed,
         <div className="view-title-row">
           <h1 className="view-title">{t("profiles.title")}</h1>
           <div className="head-actions">
+            <button className="btn" onClick={onAlbum}>
+              {t("album.open")}
+            </button>
             <button className="btn" disabled={busy} onClick={() => setDialog("import")}>
               {t("profiles.importShort")}
             </button>

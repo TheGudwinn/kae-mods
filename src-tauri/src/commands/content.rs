@@ -62,7 +62,7 @@ fn parse_news(html: &str, lang: &str) -> Vec<serde_json::Value> {
         .collect()
 }
 
-/// Returns the JSON text of `news`, `partner` or `collections`. The last good copy is kept on disk and used when
+/// Returns the JSON text of `news`, `partner`, `collections` or `worlds` (the universe album). The last good copy is kept on disk and used when
 /// there is no connection, so the blocks do not go empty offline. The text is untrusted: the interface validates it.
 #[tauri::command]
 pub async fn fetch_content(state: State<'_, AppState>, kind: String, lang: Option<String>) -> Result<String, String> {
@@ -71,6 +71,7 @@ pub async fn fetch_content(state: State<'_, AppState>, kind: String, lang: Optio
         "news" => (format!("news-{lang}.json"), format!("{SITE}/{lang}/news/")),
         "partner" => (format!("partner-{lang}.json"), format!("{SITE}/{lang}/partner.json")),
         "collections" => ("collections.json".to_string(), format!("{BASE}/collections.json")),
+        "worlds" => ("worlds.json".to_string(), format!("{BASE}/worlds.json")),
         _ => return Err("unknown_content".into()),
     };
     let cache = state.app_dir.join(format!("content-{name}"));

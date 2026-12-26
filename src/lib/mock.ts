@@ -1,4 +1,5 @@
 // Development-only sample data so the UI can be previewed in a regular browser.
+import { albumInstalled, albumMod } from "../features/album/mock";
 import type { AddonContent, Content, InstalledMod, Mod, ModDetails, QueueRow, SettingsView } from "./api";
 
 const img = "https://images.gamebanana.com/img/ss/mods/";
@@ -158,6 +159,8 @@ const SOUNDS: Mod[] = ["Drifter Flow", "Silver Ult", "Headshot Bell"].map((name,
   page_url: `https://gamebanana.com/sounds/${83198 + i}`, nsfw: i === 1, audio: "https://files.gamebanana.com/preview/sounds/drifter_flow_sample.mp3",
 }));
 
+INSTALLED.push(...albumInstalled());
+
 export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   await wait(120);
   const r = (v: unknown) => v as T;
@@ -239,7 +242,7 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
       if ((args?.query as { sounds?: boolean } | undefined)?.sounds) return r({ items: SOUNDS, total: SOUNDS.length, page: 1, has_more: false, cached_at: null });
       return r({ items: MODS, total: 6062, page: 1, has_more: true, cached_at: null });
     case "mod_details": {
-      const m = [...MODS, ...SOUNDS].find((x) => x.id === args?.id) ?? MODS[0];
+      const m = [...MODS, ...SOUNDS].find((x) => x.id === args?.id) ?? albumMod(args?.id, MODS) ?? MODS[0];
       const d: ModDetails = {
         summary: m,
         description_html: "<p>Sample description for the design preview.</p>",

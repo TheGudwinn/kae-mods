@@ -1,0 +1,66 @@
+/* The universe album: the launcher's plates and pills; only the two grids are new. */
+.alb { display: flex; flex-direction: column; gap: 16px; }
+.alb > * { flex: none; }
+.alb-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; }
+.alb-head .head-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.alb-bar { display: block; height: 6px; border-radius: 3px; background: var(--ink-3); overflow: hidden; }
+.alb-bar i { display: block; height: 100%; background: var(--ok); transform-origin: left; transition: transform 300ms var(--ease-out); }
+.alb-bar-wide { width: min(360px, 100%); margin-top: 12px; }
+
+.alb-worlds, .alb-grid, .alb-options, .alb-skipped { list-style: none; margin: 0; padding: 0; }
+.alb-worlds { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+.alb-world { display: flex; flex-direction: column; gap: 8px; width: 100%; height: 100%; padding: 10px 16px 18px; border: 1px solid transparent; border-radius: var(--r-card); background: var(--ink-1); color: var(--text); text-align: left; }
+.alb-world:hover { background: var(--ink-2); }
+.alb-world b { font-size: 17px; }
+.alb-world small { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.alb-strip { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 0 -6px 4px; border-radius: 22px; overflow: hidden; }
+.alb-strip > * { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: var(--ink-2); }
+.alb-full { border-color: var(--ok); }
+
+.alb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 12px; }
+.alb-slot { display: flex; flex-direction: column; gap: 4px; width: 100%; height: 100%; padding: 8px 8px 14px; border: 1px solid transparent; border-radius: 26px; background: var(--ink-1); color: var(--text); text-align: left; }
+.alb-slot:hover { background: var(--ink-2); }
+.alb-slot b, .alb-slot small { padding: 0 6px; overflow-wrap: anywhere; }
+.alb-slot small { color: var(--muted); font-size: 12px; }
+.alb-pic { position: relative; display: block; width: 100%; aspect-ratio: 4 / 3; border-radius: 20px; overflow: hidden; background: var(--ink-2); margin-bottom: 4px; }
+.alb-pic > img { width: 100%; height: 100%; object-fit: cover; transition: filter 200ms var(--ease-out), opacity 200ms var(--ease-out); }
+.alb-pic > img.alb-face { object-fit: contain; }
+.alb-missing .alb-pic > img, .alb-coming .alb-pic > img { filter: saturate(0.35) brightness(0.8); }
+.alb-slot:hover .alb-pic > img { filter: none; }
+.alb-slot.alb-skipped .alb-pic > img { opacity: 0.35; }
+.alb-have { border-color: rgb(255 255 255 / 0.14); }
+.alb-mark { position: absolute; top: 8px; right: 8px; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--ok); color: var(--ink-0); }
+.alb-count { position: absolute; left: 8px; bottom: 8px; padding: 2px 9px; border-radius: 999px; background: rgb(0 0 0 / 0.7); color: #fff; font-size: 11px; }
+/* a hero this world has nobody for: the shape alone */
+.alb-empty { background: transparent; border: 1px dashed var(--ink-3); }
+.alb-empty .alb-pic { background: var(--ink-1); }
+.alb-empty .alb-pic > img, .alb-empty:hover .alb-pic > img { object-fit: contain; filter: brightness(0); opacity: 0.55; }
+.alb-empty b { color: var(--muted); }
+
+.alb-reward { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; padding: 20px 26px; border-radius: var(--r-card); border: 1px solid var(--ok); background: var(--ink-1); }
+.alb-reward div { display: flex; flex-direction: column; gap: 4px; }
+.alb-reward b { font-size: 20px; }
+.alb-reward span { color: var(--muted); }
+.alb-done .alb-have { border-color: var(--ok); }
+
+.pick.alb-pick { width: min(620px, 100%); max-height: calc(100vh - 48px); display: flex; flex-direction: column; gap: 12px; }
+.alb-scroll { overflow-y: auto; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.alb-scroll > * { flex: none; margin: 0; }
+.alb-sum { font-size: 17px; font-weight: 600; }
+.alb-warn { margin: 0; color: var(--danger); }
+.alb-skipped { color: var(--muted); font-size: 13px; }
+.alb-variants { display: flex; flex-direction: column; gap: 8px; }
+.alb-variants .note { margin: 0; }
+.alb-variant { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.alb-options li { display: flex; align-items: center; gap: 8px; padding: 6px 10px 6px 6px; border: 1px solid transparent; border-radius: var(--r-field); background: var(--ink-2); }
+.alb-options li.alb-on { border-color: var(--text); }
+.alb-choose { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; padding: 0; border: 0; background: none; color: var(--text); text-align: left; }
+.alb-choose > span:last-child { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.alb-choose small { color: var(--muted); font-size: 12px; }
+.alb-thumb { flex: none; width: 96px; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: var(--ink-3); }
+.alb-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.alb-pick .btn-small { height: 32px; padding: 0 12px; flex: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .alb-bar i, .alb-pic > img { transition: none; }
+}

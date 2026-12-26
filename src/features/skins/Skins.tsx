@@ -21,6 +21,7 @@ type Props = {
   onToggle: (modId: number, enabled: boolean) => void;
   onToggleForeign: (g: ForeignGroup, enabled: boolean) => void;
   onGoCatalog: () => void;
+  onAlbum: () => void;
   /** Opens the catalog searching for this text (a hero name). */
   onFind: (text: string) => void;
 };
@@ -51,7 +52,7 @@ function ArtImage({ url, className }: { url: string; className: string }) {
 type Poster = { name: string; tags: string[]; role: string; lore: string; color: string | null; background: string | null; cutout: string | null };
 const heroKey = (name: string) => name.toLowerCase().replace(/^the /, "").replace(/[^\p{L}\p{N}]/gu, "");
 
-export default function Skins({ mods, groups, known, contents, gameFound, onToggle, onToggleForeign, onGoCatalog, onFind }: Props) {
+export default function Skins({ mods, groups, known, contents, gameFound, onToggle, onToggleForeign, onGoCatalog, onFind, onAlbum }: Props) {
   const { t, i18n } = useTranslation();
   const [posters, setPosters] = useState<Record<string, Poster>>({});
   useEffect(() => {
@@ -129,8 +130,13 @@ export default function Skins({ mods, groups, known, contents, gameFound, onTogg
 
   return (
     <div className="view skins">
-      <div className="view-head">
+      <div className="view-head view-title-row">
         <h1 className="view-title">{t("skins.title")}</h1>
+        <div className="head-actions">
+          <button type="button" className="btn" onClick={onAlbum}>
+            {t("album.open")}
+          </button>
+        </div>
       </div>
       <div className="skins-grid">
         <aside className="skins-heroes block">
