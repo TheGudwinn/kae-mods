@@ -366,7 +366,7 @@ struct Reader<'a> {
     strings: Vec<String>,
     blobs: std::vec::IntoIter<Vec<u8>>,
     free: usize,
-    /// Set while values to change are looked for.
+    /// Set while colours are looked for.
     seek: Option<Seek>,
 }
 
@@ -379,14 +379,6 @@ struct Seek {
     /// Every number read so far inside the value being looked at.
     numbers: Vec<(i64, Option<(usize, u8)>)>,
     colours: Vec<Colour>,
-    draws: Vec<Draw>,
-}
-
-/// One thing a mesh draws: its material, how many indices it takes and the address of that number.
-struct Draw {
-    material: String,
-    count: i64,
-    at: Option<(usize, u8)>,
 }
 
 /// Whether a member of an effect holds a colour.
@@ -400,16 +392,6 @@ struct Buffers {
     second: Vec<u8>,
 }
 
-impl Buffers {
-    /// Writes a small whole number where one of this width stands.
-    fn put(&mut self, at: usize, width: u8, n: u8) {
-        let split = self.first.len();
-        let place = if at < split { &mut self.first[at..] } else { &mut self.second[at - split..] };
-        place[..width as usize].fill(0);
-        place[0] = n;
-    }
-}
-
 pub fn parse(data: &[u8]) -> Result<Kv> {
     Ok(read(data, None)?.0)
 }
@@ -418,9 +400,13 @@ pub fn parse(data: &[u8]) -> Result<Kv> {
 /// stand; everything else stays as it was. `None` when nothing had to change. Also tells how many colours could
 /// not be written because their numbers take no room in the file.
 pub fn recolour(data: &[u8], change: impl Fn([u8; 3]) -> [u8; 3]) -> Result<Option<(Vec<u8>, usize, usize)>> {
-    let (h, seek, mut buffers) = open_to_change(data)?;
+    let h = header(data)?;
+    if h.version < 4 || h.blobs > 0 {
+        return Err(bad("this kind of document cannot be changed"));
+    }
+    let (_, seek, mut buffers) = read(data, Some(Seek::default()))?;
     let (mut done, mut stuck) = (0, 0);
-    for colour in seek.colours {
+    for colour in seek.map(|s| s.colours).unwrap_or_default() {
         let new = change([colour[0].0, colour[1].0, colour[2].0]);
         let edits: Vec<_> = colour.iter().zip(new).filter(|((old, _), new)| old != new).collect();
         if edits.is_empty() {
@@ -432,48 +418,16 @@ pub fn recolour(data: &[u8], change: impl Fn([u8; 3]) -> [u8; 3]) -> Result<Opti
         }
         for ((_, at), new) in edits {
             let Some((at, width)) = *at else { continue };
-            buffers.put(at, width, new);
+            let split = buffers.first.len();
+            let place = if at < split { &mut buffers.first[at..] } else { &mut buffers.second[at - split..] };
+            place[..width as usize].fill(0);
+            place[0] = new;
         }
         done += 1;
     }
     if done == 0 {
         return Ok(None);
     }
-    Ok(Some((write_back(data, &h, &buffers)?, done, stuck)))
-}
-
-/// Materials a mesh draws with, each once, and whether `hide` can take all of its pieces out.
-pub fn drawn_materials(mesh: &[u8]) -> Result<Vec<(String, bool)>> {
-    let mut out: BTreeMap<String, bool> = BTreeMap::new();
-    for d in open_to_change(mesh)?.1.draws.into_iter().filter(|d| d.count != 0) {
-        *out.entry(d.material).or_insert(true) &= d.at.is_some();
-    }
-    Ok(out.into_iter().collect())
-}
-
-/// The mesh without the pieces of the materials picked: they stay listed but draw nothing. `None` when there are none.
-pub fn hide(mesh: &[u8], pick: impl Fn(&str) -> bool) -> Result<Option<Vec<u8>>> {
-    let (h, seek, mut buffers) = open_to_change(mesh)?;
-    let mut done = false;
-    for d in seek.draws.iter().filter(|d| d.count != 0 && pick(&d.material)) {
-        let (at, width) = d.at.ok_or_else(|| bad("the size of a piece takes no room in the file"))?;
-        buffers.put(at, width, 0);
-        done = true;
-    }
-    if done { write_back(mesh, &h, &buffers).map(Some) } else { Ok(None) }
-}
-
-fn open_to_change(data: &[u8]) -> Result<(Header, Seek, Buffers)> {
-    let h = header(data)?;
-    if h.version < 4 || h.blobs > 0 {
-        return Err(bad("this kind of document cannot be changed"));
-    }
-    let (_, seek, buffers) = read(data, Some(Seek::default()))?;
-    Ok((h, seek.unwrap_or_default(), buffers))
-}
-
-/// The document with its buffers changed in place.
-fn write_back(data: &[u8], h: &Header, buffers: &Buffers) -> Result<Vec<u8>> {
     let pack = |raw: &[u8]| -> Result<Vec<u8>> {
         Ok(match h.packing {
             Packing::None => raw.to_vec(),
@@ -497,7 +451,7 @@ fn write_back(data: &[u8], h: &Header, buffers: &Buffers) -> Result<Vec<u8>> {
     out.extend(one);
     out.extend(two);
     out.extend_from_slice(data.get(old..).unwrap_or_default());
-    Ok(out)
+    Ok(Some((out, done, stuck)))
 }
 
 fn read(data: &[u8], seek: Option<Seek>) -> Result<(Kv, Option<Seek>, Buffers)> {
@@ -543,8 +497,8 @@ fn read(data: &[u8], seek: Option<Seek>) -> Result<(Kv, Option<Seek>, Buffers)> 
     let mut seek = r.seek.take();
     // addresses in memory become places in the buffers, the second one counted on from the first
     let (one, two) = (first.as_ptr_range(), second.as_ptr_range());
-    let found = seek.iter_mut().flat_map(|s| s.colours.iter_mut().flatten().map(|(_, at)| at).chain(s.draws.iter_mut().map(|d| &mut d.at)));
-    for (at, _) in found.flatten() {
+    for (_, at) in seek.iter_mut().flat_map(|s| &mut s.colours).flatten() {
+        let Some((at, _)) = at else { continue };
         *at = if (one.start as usize..one.end as usize).contains(at) { *at - one.start as usize } else { *at - two.start as usize + first.len() };
     }
     Ok((root, seek, Buffers { first, second }))
@@ -660,7 +614,6 @@ impl Reader<'_> {
                 let lengths = if self.version >= 5 { &mut self.objects } else { &mut self.main.by4 };
                 let count = u32::from_le_bytes(take(lengths)?);
                 let mut out = BTreeMap::new();
-                let mut drawn = None;
                 for _ in 0..count {
                     let kind = self.kind()?;
                     let name = self.string()?;
@@ -669,14 +622,7 @@ impl Reader<'_> {
                     if names_colour(&name) {
                         self.keep_colour(from, &value);
                     }
-                    if name == "m_nIndexCount" {
-                        drawn = self.seek.as_ref().and_then(|s| s.numbers.get(from).copied());
-                    }
                     out.insert(name, value);
-                }
-                let material = ["m_material", "m_pMaterial"].iter().find_map(|k| out.get(*k)?.string());
-                if let (Some(seek), Some((count, at)), Some(material)) = (&mut self.seek, drawn, material) {
-                    seek.draws.push(Draw { material: material.to_string(), count, at });
                 }
                 Map(out)
             }
@@ -739,34 +685,6 @@ mod tests {
         assert_eq!((done, stuck, new.len()), (1, 0, doc.len()));
         let colour = [30, 20, 10].map(Kv::Int).to_vec();
         assert_eq!(parse(&new).unwrap().get("m_ConstantColor"), Some(&Kv::List(colour)));
-    }
-
-    /// `{ m_material = "a.vmat" m_nIndexCount = 300 }`, version 4, not packed.
-    fn piece() -> Vec<u8> {
-        let mut body = vec![];
-        for n in [3u32, 2, 0, 1, 2, 300] {
-            body.extend(n.to_le_bytes());
-        }
-        body.extend(b"m_material\0a.vmat\0m_nIndexCount\0\x09\x06\x0b");
-        body.extend(TRAILER.to_le_bytes());
-        let mut head = vec![0; 72];
-        let mut put = |at: usize, n: u32| head[at..at + 4].copy_from_slice(&n.to_le_bytes());
-        put(0, 0x4b_5633_04);
-        put(32, 6);
-        put(40, 35);
-        put(48, body.len() as u32);
-        [head, body].concat()
-    }
-
-    #[test]
-    fn a_piece_is_hidden_by_its_material() {
-        let mesh = piece();
-        assert_eq!(drawn_materials(&mesh).unwrap(), [("a.vmat".to_string(), true)]);
-        assert!(hide(&mesh, |m| m == "b.vmat").unwrap().is_none());
-        let new = hide(&mesh, |m| m == "a.vmat").unwrap().unwrap();
-        assert_eq!(parse(&new).unwrap().get("m_nIndexCount"), Some(&Kv::Int(0)));
-        assert_eq!(parse(&new).unwrap().text("m_material"), Some("a.vmat"));
-        assert!(drawn_materials(&new).unwrap().is_empty() && hide(&new, |_| true).unwrap().is_none());
     }
 
     #[test]

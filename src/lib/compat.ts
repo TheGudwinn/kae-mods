@@ -106,8 +106,6 @@ export function useCompat(): Compat {
         await call("sync_recolors").catch((e) => {
           if (!String(e).includes("game_running")) console.error("recolors", e);
         });
-        // the entrance pictures follow the skin, too (see features/entrance/Keeper)
-        window.dispatchEvent(new Event("kae:mods-scanned"));
         const r = await call<CompatReport>("scan_compat");
         setReport(r);
         // a package made from mods that have changed since overrides the real models and shows up as red shapes

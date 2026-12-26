@@ -13,7 +13,6 @@ const base: Look = {
     { texture: "a.vtex_c", hue: 140, saturation: 1.2, brightness: 1 },
     { texture: "b.vtex_c", hue: -60, saturation: 1, brightness: 0.9 },
   ],
-  hidden: ["models/a/hat.vmat"],
   abilities: [{ class: "ability_1", tint: { hue: 200, saturation: 1, brightness: 1 }, sound: "game" }],
 };
 
@@ -24,7 +23,7 @@ let next = 3;
 const shelf = (hero: string) =>
   (saved ??= [
     { id: 1, look: { ...base, hero } },
-    { id: 2, look: { ...base, hero, name: "Медный", based_on: { name: "Ночная смена", author: "Гость" }, colors: base.colors.slice(0, 1), hidden: [], abilities: [] } },
+    { id: 2, look: { ...base, hero, name: "Медный", based_on: { name: "Ночная смена", author: "Гость" }, colors: base.colors.slice(0, 1), abilities: [] } },
   ]);
 
 export function looksMock(cmd: string, args?: Record<string, unknown>): unknown {
@@ -72,11 +71,11 @@ export function looksMock(cmd: string, args?: Record<string, unknown>): unknown 
       };
     case "look_wear":
       worn = { parcel: !!args?.parcel, look: look! };
-      return { missed: 0, repair: false };
+      return { missed: 0 };
     case "look_keep":
     case "look_return":
       worn = null;
-      return { repair: false };
+      return { missed: 0 };
     default:
       return undefined;
   }

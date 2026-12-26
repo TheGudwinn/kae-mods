@@ -1,7 +1,7 @@
 /** A made-up squad for the page in a browser. */
 import type { Look } from "../../lib/looks";
 
-const look = (hero: string, name: string): Look => ({ format: "kae-look", version: 1, name, hero, mods: [{ id: "600001", file: "1400001", name: "Demon Coat" }, { id: "s81950", file: "1400002", name: "Deep Voice" }], skin: 0, colors: [], hidden: [], abilities: [{ class: "ability_a", sound: { mod: 1 } }] });
+const look = (hero: string, name: string): Look => ({ format: "kae-look", version: 1, name, hero, mods: [{ id: "600001", file: "1400001", name: "Demon Coat" }, { id: "s81950", file: "1400002", name: "Deep Voice" }], skin: 0, colors: [], abilities: [{ class: "ability_a", sound: { mod: 1 } }] });
 const t0 = Math.floor(Date.now() / 1000);
 const make = (name: string, owner: number) => ({
   id: "WWWDtMjy", name, rev: 3, owner, me: 1, max: 6, site: "https://kaemods.cc", invite: { code: "mHoDaz35PUjm", expires: t0 + 600_000 },

@@ -1,4 +1,4 @@
-/* the squad: the scene of the wardrobe and the lists of the team page */
+/* the squad: the shared scene and the lists of the team page */
 .sq-door { display: flex; flex-direction: column; align-items: center; gap: 10px; margin: 0; padding: 48px 24px; text-align: center; }
 .sq-door b { font-size: 20px; }
 .sq-door p { max-width: 52ch; margin: 0; color: var(--muted); }

@@ -121,7 +121,6 @@ export default function Looks({ hero, mods, groups, onHero, onPreview, onChanged
     onPreview({
       addon: plain ? null : (found?.skin_file ?? null),
       tints: plain ? {} : tintsOf(look),
-      hidden: plain ? [] : look.hidden,
       title: sealed ? t("looks.parcel") : look.name,
     });
   }, [look, found, sealed]);
@@ -143,9 +142,7 @@ export default function Looks({ hero, mods, groups, onHero, onPreview, onChanged
       setAsk(null);
     });
 
-  const after = async (repair: boolean) => {
-    // the repaired copy of the model is in front of ours, so it is made again as well
-    if (repair) await call("repair_models", { auto: true });
+  const after = async () => {
     onChanged();
     setRev((n) => n + 1);
     await reload();
@@ -157,13 +154,13 @@ export default function Looks({ hero, mods, groups, onHero, onPreview, onChanged
         setPasted(null);
         setPicked(null);
       }
-      await after(r.repair);
+      await after();
       setNote(r.missed > 0 ? t("looks.wornMissed", { count: r.missed }) : t("looks.wornNow"));
     });
   const takeOff = () =>
     run(async () => {
-      const r = await looksApi.back(code);
-      await after(r.repair);
+      await looksApi.back(code);
+      await after();
       setNote(t("looks.returned"));
     });
   const keep = (w: NonNullable<Shelf["worn"]>) =>
@@ -223,7 +220,6 @@ export default function Looks({ hero, mods, groups, onHero, onPreview, onChanged
     [
       l.skin === undefined ? t("looks.gameSkin") : l.mods[l.skin]?.name,
       l.colors.length > 0 && t("looks.colors", { count: l.colors.length }),
-      l.hidden.length > 0 && t("looks.hidden", { count: l.hidden.length }),
       l.abilities.some((a) => a.tint) && t("looks.effects"),
       l.abilities.some((a) => a.sound !== undefined) && t("looks.sounds"),
     ].filter(Boolean) as string[];

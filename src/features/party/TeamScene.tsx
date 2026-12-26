@@ -23,12 +23,11 @@ export type SceneHero = {
   title: string;
   note?: string;
   /** Drawn in place of what this computer has for the skin. */
-  look?: { tints: Record<string, Tint>; hidden: string[]; style?: StyleId | null };
+  look?: { tints: Record<string, Tint>; style?: StyleId | null };
 };
 
 export type TeamSceneHandle = {
   shot(): Promise<Blob | null>;
-  film: Team["film"];
   reset(): void;
   /** The colours a hero with a `look` is drawn with, by texture. Null: the hero is not on the scene yet. */
   colors(id: string): Record<string, Tint> | null;
@@ -90,12 +89,7 @@ async function poseActor(actor: Actor, m: SceneHero, staging: StagingId) {
 }
 
 const lookTints = (actor: Actor, look: NonNullable<SceneHero["look"]>): Record<string, Tint> => ({ ...look.tints, ...styleTints(actor.hues, look.style) });
-function dress(actor: Actor, look: NonNullable<SceneHero["look"]>) {
-  actor.hide(new Set(look.hidden));
-  actor.tint(lookTints(actor, look));
-}
-
-/** The model with the parts hidden and the colours this computer has for the skin. */
+/** The model with the colours this computer has for the skin. */
 async function loadActor(m: SceneHero, team: Team, heroes: number) {
   const { hero, codes } = codesOf(m);
   const addon = m.skin?.file ?? null;
@@ -103,12 +97,9 @@ async function loadActor(m: SceneHero, team: Team, heroes: number) {
   const buf = (await fetchModel(hero, codes, addon)).slice(0);
   const actor = await createActor(buf, team.renderer, textureLimit(heroes));
   if (m.look) {
-    dress(actor, m.look);
+    actor.tint(lookTints(actor, m.look));
     return actor;
   }
-  const hidden = await call<{ material: string; hidden: boolean }[]>("hidden_parts", { hero, codes, addon }).catch(() => []);
-  const off = new Set((hidden ?? []).filter((p) => p.hidden).map((p) => p.material));
-  if (off.size) actor.hide(off);
   if (actor.textures.length) {
     const kept = await call<(Tint & { texture: string })[]>("recolor_state", { addon, textures: actor.textures }).catch(() => []);
     if (kept?.length) actor.tint(Object.fromEntries(kept.map((p) => [p.texture, tintOf(p)])));
@@ -179,7 +170,7 @@ export default function TeamScene({ members, staging, playing, labels, selected,
           continue;
         }
         if (actor && fresh) {
-          if (still.look) dress(actor, still.look);
+          if (still.look) actor.tint(lookTints(actor, still.look));
           at.put(next.id, actor);
         }
         loaded.current.set(next.id, { model, pose: poseKey(next, set) });
@@ -218,7 +209,7 @@ export default function TeamScene({ members, staging, playing, labels, selected,
     for (const id of [...loaded.current.keys()]) if (!members.some((m) => m.id === id)) loaded.current.delete(id);
     for (const m of members) {
       const actor = loaded.current.get(m.id)?.model === modelKey(m) ? at.actor(m.id) : undefined;
-      if (actor && m.look) dress(actor, m.look);
+      if (actor && m.look) actor.tint(lookTints(actor, m.look));
     }
     at.arrange(stagingOf(wanted.current.staging), false);
     report(null);
@@ -243,7 +234,6 @@ export default function TeamScene({ members, staging, playing, labels, selected,
     ref,
     () => ({
       shot: async () => (await team.current?.shot()) ?? null,
-      film: (seconds) => team.current!.film(seconds),
       reset: () => team.current?.reset(),
       colors: (id) => {
         const m = wanted.current.members.find((x) => x.id === id);
@@ -276,13 +266,13 @@ export default function TeamScene({ members, staging, playing, labels, selected,
       />
       {busy && (
         <div className="wd-progress" role="status">
-          <span>{t("wardrobe.loading", { done: progress.done, total: progress.total })}{progress.now ? ` · ${progress.now}` : ""}</span>
+          <span>{t("scene.loading", { done: progress.done, total: progress.total })}{progress.now ? ` · ${progress.now}` : ""}</span>
           <progress max={progress.total} value={progress.done} />
         </div>
       )}
       {!busy && progress.failed.length > 0 && (
         <div className="wd-progress" role="status">
-          <span>{t("wardrobe.failed", { names: progress.failed.join(", ") })}</span>
+          <span>{t("scene.failed", { names: progress.failed.join(", ") })}</span>
           <button
             type="button"
             className="btn btn-sm"
@@ -292,7 +282,7 @@ export default function TeamScene({ members, staging, playing, labels, selected,
               void work();
             }}
           >
-            {t("wardrobe.retry")}
+            {t("scene.retry")}
           </button>
         </div>
       )}

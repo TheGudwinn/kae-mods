@@ -57,7 +57,6 @@ export type Dress = {
 /** Puts the looks on one after another. `done`: heroes that wear theirs now; `forbidden`: heroes whose mod may not be changed. */
 export async function wearLooks(list: Dress[], t: TFunction, onStep: (hero: string) => void) {
   const [done, forbidden, plain, failed]: string[][] = [[], [], [], []];
-  let repair = false;
   const got = fetched.get();
   if (got.length && list.length) {
     const mods = await call<InstalledMod[]>("list_installed");
@@ -69,12 +68,11 @@ export async function wearLooks(list: Dress[], t: TFunction, onStep: (hero: stri
     const hero = heroByCode(look.hero)!;
     onStep(hero.name);
     try {
-      const r = await looksApi.wear(look, hero.codes, false).catch((e) => {
+      await looksApi.wear(look, hero.codes, false).catch((e) => {
         if (!bare || !String(e).includes("author_forbids")) throw e;
         plain.push(hero.name);
         return looksApi.wear(bare, hero.codes, false);
       });
-      repair ||= r.repair;
       done.push(look.hero);
       wornBy.set((w) => [...new Set([...w, look.hero])]);
     } catch (e) {
@@ -84,17 +82,15 @@ export async function wearLooks(list: Dress[], t: TFunction, onStep: (hero: stri
       if (/game_running|look_vanilla/.test(String(e))) break;
     }
   }
-  if (repair) await call("repair_models", { auto: true }).catch((e) => failed.push(lookError(t, e)));
   return { done, forbidden, plain, failed };
 }
 
 /** Everything is as it was before `wearLooks`; returns what did not work. */
 export async function takeOffLooks(t: TFunction): Promise<string[]> {
   const failed: string[] = [];
-  let repair = false;
   for (const hero of [...wornBy.get()].reverse()) {
     try {
-      repair = (await looksApi.back(hero)).repair || repair;
+      await looksApi.back(hero);
     } catch (e) {
       // already taken off or kept on the page of the hero
       if (!String(e).includes("look_gone")) {
@@ -104,6 +100,5 @@ export async function takeOffLooks(t: TFunction): Promise<string[]> {
     }
     wornBy.set((w) => w.filter((x) => x !== hero));
   }
-  if (repair) await call("repair_models", { auto: true }).catch((e) => failed.push(lookError(t, e)));
   return failed;
 }

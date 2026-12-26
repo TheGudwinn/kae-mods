@@ -1,4 +1,4 @@
-/* the team page: the scene is the one of the wardrobe */
+/* the team page: the scene itself is in scene.css */
 .pt-styles { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .pt-styles .note { margin: 0 4px 0 0; }
 .pt-styles .wd-chip i { width: 16px; height: 16px; border-radius: 50%; }

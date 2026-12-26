@@ -62,7 +62,7 @@ fn pick_model(entries: &[String], codes: &[String], wanted: Vec<String>) -> Opti
 }
 
 /// Whether the files of a VPK include any under a model folder of the hero (materials, textures, ...).
-pub(super) fn touches_hero(entries: &[String], codes: &[String]) -> bool {
+fn touches_hero(entries: &[String], codes: &[String]) -> bool {
     entries.iter().any(|e| {
         let e = e.to_ascii_lowercase();
         e.starts_with("models/heroes") && codes.iter().any(|code| e.split('/').any(|s| s == code || s.starts_with(&format!("{code}_")) || s.starts_with(&format!("hero_{code}"))))

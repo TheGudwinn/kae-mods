@@ -27,8 +27,6 @@ export type Team = {
   /** Compiles the shaders of a model beforehand, so that the picture does not stop when it appears. */
   prepare(actor: Actor): Promise<void>;
   shot(): Promise<Blob | null>;
-  /** Starts a slow move of the camera and gives the picture as a stream; the promise ends with the move. */
-  film(seconds: number): { stream: MediaStream; done: Promise<void>; stop: () => void };
   dispose(): void;
 };
 
@@ -148,7 +146,6 @@ export function createTeam(host: HTMLElement, onLost: () => void): Team {
   let selected: string | null = null;
   let turned = false;
   let glide: { from: View; to: View; start: number } | null = null;
-  let filming: { start: number; ms: number; from: View; end: () => void } | null = null;
 
   let raf = 0;
   let last = 0;
@@ -156,7 +153,7 @@ export function createTeam(host: HTMLElement, onLost: () => void): Team {
   let gone = false;
   let seen = true;
   const clock = new THREE.Clock();
-  const active = () => filming !== null || (seen && !document.hidden && document.hasFocus());
+  const active = () => seen && !document.hidden && document.hasFocus();
   const wake = () => {
     dirty = true;
     if (!raf && !gone) raf = requestAnimationFrame(loop);
@@ -185,16 +182,7 @@ export function createTeam(host: HTMLElement, onLost: () => void): Team {
     dirty = false;
     const dt = Math.min(clock.getDelta(), 0.1);
     let more = false;
-    if (filming) {
-      const part = Math.min(1, (now - filming.start) / filming.ms);
-      const { eye, target } = filming.from;
-      // from one side to the other, a little closer in the middle
-      const side = new THREE.Vector3().subVectors(eye, target).applyAxisAngle(new THREE.Vector3(0, 1, 0), (part - 0.5) * 0.7);
-      camera.position.copy(target).addScaledVector(side, 1 - Math.sin(part * Math.PI) * 0.12);
-      camera.lookAt(target);
-      more = true;
-      if (part >= 1) filming.end();
-    } else if (glide) {
+    if (glide) {
       const part = Math.min(1, (now - glide.start) / GLIDE);
       camera.position.lerpVectors(glide.from.eye, glide.to.eye, ease(part));
       controls.target.lerpVectors(glide.from.target, glide.to.target, ease(part));
@@ -202,7 +190,7 @@ export function createTeam(host: HTMLElement, onLost: () => void): Team {
       more = true;
       if (part >= 1) glide = null;
     } else if (controls.update()) more = true;
-    if (playing || filming) {
+    if (playing) {
       for (const m of members) {
         if (!m.actor?.moves()) continue;
         m.actor.update(dt);
@@ -306,7 +294,7 @@ export function createTeam(host: HTMLElement, onLost: () => void): Team {
   const resize = () => {
     stage.setSize(host.clientWidth || 1, host.clientHeight || 1);
     for (const m of members) m.actor?.setViewportHeight(Math.max(host.clientHeight, 1));
-    if (!turned && !filming) goHome(false);
+    if (!turned) goHome(false);
     wake();
   };
   const sizes = new ResizeObserver(resize);
@@ -373,7 +361,7 @@ export function createTeam(host: HTMLElement, onLost: () => void): Team {
       }
       if (fresh) turned = false;
       settle();
-      if (!turned && !filming) goHome(true);
+      if (!turned) goHome(true);
       wake();
     },
     look: (id) => {
@@ -394,7 +382,7 @@ export function createTeam(host: HTMLElement, onLost: () => void): Team {
     },
     labels: (on) => {
       named = on;
-      if (!turned && !filming) goHome(true);
+      if (!turned) goHome(true);
       wake();
     },
     select: (id) => {
@@ -453,33 +441,9 @@ export function createTeam(host: HTMLElement, onLost: () => void): Team {
       wake();
       return picture;
     },
-    film: (seconds) => {
-      const from = { eye: camera.position.clone(), target: controls.target.clone() };
-      glide = null;
-      ring.visible = false;
-      controls.enabled = false;
-      let finish = () => {};
-      const done = new Promise<void>((ok) => (finish = ok));
-      const end = () => {
-        if (!filming) return;
-        filming = null;
-        controls.enabled = true;
-        if (!gone) {
-          camera.position.copy(from.eye);
-          controls.target.copy(from.target);
-          controls.update();
-          mark();
-        }
-        finish();
-      };
-      filming = { start: performance.now(), ms: seconds * 1000, from, end };
-      wake();
-      return { stream: renderer.domElement.captureStream(30), done, stop: end };
-    },
     dispose: () => {
       gone = true;
       cancelAnimationFrame(raf);
-      filming?.end();
       sizes.disconnect();
       sight.disconnect();
       window.removeEventListener("focus", wake);

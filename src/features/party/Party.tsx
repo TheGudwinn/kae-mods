@@ -11,23 +11,22 @@ import { formatBytes } from "../../lib/format";
 import { HEROES } from "../../lib/heroes";
 import type { Skin } from "../../lib/heroSkins";
 import { lookError, looksApi, tintsOf, type Inspect, type Look, type Mate } from "../../lib/looks";
-import { mainHeroes } from "../../lib/mains";
 import { still } from "../../lib/motion";
 import { useHeroPortraits } from "../../lib/portraits";
 import { stored } from "../../lib/stored";
 import { saveCapture } from "../skins/viewerConfig";
 import { STAGINGS, type StagingId } from "../skins/scene/stagings";
-import TeamScene, { type SceneHero, type TeamSceneHandle } from "../wardrobe/TeamScene";
+import TeamScene, { type SceneHero, type TeamSceneHandle } from "./TeamScene";
 import { heroByCode, queueMods, takeOffLooks, toDownload, wearLooks, wornBy } from "./apply";
 import { isStyle, STYLES, type StyleId } from "./style";
-import "../wardrobe/wardrobe.css";
+import "./scene.css";
 import "./party.css";
 
 const SIX = 6;
 const heroOf = (look: Look) => heroByCode(look.hero);
 const isMate = (v: unknown): v is Mate => {
   const look = (v as Mate | null)?.look;
-  return !!look && typeof (v as Mate).player === "string" && look.format === "kae-look" && Array.isArray(look.mods) && Array.isArray(look.colors) && Array.isArray(look.hidden) && Array.isArray(look.abilities) && !!heroOf(look);
+  return !!look && typeof (v as Mate).player === "string" && look.format === "kae-look" && Array.isArray(look.mods) && Array.isArray(look.colors) && Array.isArray(look.abilities) && !!heroOf(look);
 };
 
 const team = stored<Mate[]>("kae.party", [], (v): v is Mate[] => Array.isArray(v) && v.length <= SIX && v.every(isMate));
@@ -98,7 +97,7 @@ export default function Party({ byHero, mods, groups, onChanged }: Props) {
         title: player || hero.name,
         note: here ? look.name : t("party.noSkin"),
         // the colours of a skin that is not here have nothing to lie on
-        look: { tints: here ? tintsOf(look) : {}, hidden: here ? look.hidden : [], style },
+        look: { tints: here ? tintsOf(look) : {}, style },
       };
     });
 
@@ -196,15 +195,15 @@ export default function Party({ byHero, mods, groups, onChanged }: Props) {
     <div className="wd">
       <section className="block wd-stage">
         <div className="wd-bar">
-          <div className="seg" role="radiogroup" aria-label={t("wardrobe.staging")}>
+          <div className="seg" role="radiogroup" aria-label={t("scene.staging")}>
             {STAGINGS.map((s) => (
               <button key={s.id} type="button" className="seg-btn" role="radio" aria-checked={staging === s.id} onClick={() => setStaging(s.id)}>
-                {t(`wardrobe.stagings.${s.id}`)}
+                {t(`scene.stagings.${s.id}`)}
               </button>
             ))}
           </div>
           <div className="wd-tools">
-            <button type="button" className="btn-icon" aria-label={t("wardrobe.resetCamera")} title={t("wardrobe.resetCamera")} onClick={() => scene.current?.reset()}>
+            <button type="button" className="btn-icon" aria-label={t("scene.resetCamera")} title={t("scene.resetCamera")} onClick={() => scene.current?.reset()}>
               <Icon name="refresh" size={16} />
             </button>
             <button type="button" className="btn btn-sm" disabled={working || loading || !members.length} onClick={() => void shot()}>
@@ -327,7 +326,7 @@ type WindowProps = { ask: "add" | "paste" | "code"; code: string; busy: boolean;
 function Window({ ask, code, busy, error, onClose, onAdd, onPaste }: WindowProps) {
   const { t } = useTranslation();
   const heroes = useMemo(() => HEROES.map((h) => ({ value: h.codes[0], label: h.name })), []);
-  const [hero, setHero] = useState(() => (HEROES.find((h) => h.name === mainHeroes.get()[0]) ?? HEROES[0]).codes[0]);
+  const [hero, setHero] = useState(HEROES[0].codes[0]);
   const [name, setName] = useState(me.get);
   const [text, setText] = useState("");
   const [copied, setCopied] = useState<boolean | null>(null);

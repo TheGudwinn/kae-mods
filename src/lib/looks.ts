@@ -1,4 +1,4 @@
-/** Looks of heroes: a look is a recipe (mod, colours, hidden parts, sounds), never files. See `game/looks.rs`. */
+/** Looks of heroes: a look is a recipe (mod, colours, sounds), never files. See `game/looks.rs`. */
 import type { TFunction } from "i18next";
 import { call } from "./api";
 import { humanizeError } from "./format";
@@ -18,7 +18,6 @@ export type Look = {
   mods: ModRef[];
   skin?: number;
   colors: (Tint & { texture: string })[];
-  hidden: string[];
   abilities: AbilityLook[];
 };
 export type Saved = { id: number; look: Look };
@@ -39,7 +38,7 @@ export type ModState = {
 };
 export type Inspect = { mods: ModState[]; skin_file: string | null };
 /** How the viewer draws a look without changing anything in the game. */
-export type LookPreview = { addon: string | null; tints: Record<string, Tint>; hidden: string[]; title: string };
+export type LookPreview = { addon: string | null; tints: Record<string, Tint>; title: string };
 
 /** One player of a team and what their hero wears. */
 export type Mate = { player: string; look: Look };
@@ -56,9 +55,9 @@ export const looksApi = {
   read: (code: string) => call<{ parcel: boolean; look: Look }>("look_read", { code }),
   same: (a: Look, b: Look) => call<boolean>("look_same", { a, b }),
   inspect: (look: Look, codes: string[]) => call<Inspect>("look_inspect", { look, codes }),
-  wear: (look: Look, codes: string[], parcel: boolean) => call<{ missed: number; repair: boolean }>("look_wear", { look, codes, parcel }),
+  wear: (look: Look, codes: string[], parcel: boolean) => call<{ missed: number }>("look_wear", { look, codes, parcel }),
   keep: (hero: string) => call<void>("look_keep", { hero }),
-  back: (hero: string) => call<{ repair: boolean }>("look_return", { hero }),
+  back: (hero: string) => call<unknown>("look_return", { hero }),
 };
 
 export const tintsOf = (look: Look): Record<string, Tint> => Object.fromEntries(look.colors.map(({ texture, ...tint }) => [texture, tint]));

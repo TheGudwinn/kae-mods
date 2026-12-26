@@ -346,12 +346,14 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
       return r(((args?.textures as string[]) ?? []).map((texture) => ({ texture, hue: 0, saturation: 1, brightness: 1, writable: true })));
     case "recolor_save":
       return r({ changed: true, shown: ((args?.parts as { texture: string }[]) ?? []).map((p) => p.texture), skipped: [] });
+    case "crosshair_state":
+      return r({ current: null, cloud: true, dmm_leftover: false });
+    case "moments_state":
+      return r({ on: false, kills: true, deaths: false, assists: false, mod_ready: false, mod_old: false, status: { recording: false, hardware: true, sound: true, waiting: 0, no_log: false, error: null } });
+    case "moments_clips":
+      return r([]);
     case "changes_banned":
       return r(String(args?.addon ?? "").includes("pak07"));
-    case "hidden_parts":
-      return r([]);
-    case "hidden_save":
-      return r({ shown: true, repair: false });
     case "ability_colors":
       return r([[[20, 95, 255], [255, 0, 0], [40, 197, 229]], [[0, 84, 255], [234, 217, 178]], [], [[0, 127, 255], [255, 63, 204]]].map((colors, i) => ({ class: `ability_${i + 1}`, colors, hue: i === 1 ? 120 : 0, saturation: 1, brightness: 1 })));
     case "ability_colors_save":
@@ -371,14 +373,6 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
     case "city_save":
       for (const [id, data] of Object.entries((args?.pictures ?? {}) as Record<string, string | null>)) city[id] = data && `data:image/jpeg;base64,${data}`;
       return r({ changed: true, shown: [], skipped: [] });
-    case "entrance_state":
-      return r({ worn: { addon: null, sign: "game" }, banned: false, kept: null, stale: false, others: [{ file: "pak05_dir.vpk", merged: true }], sounds: ["UI.RevealRank", "UI.Ranked.Calibration.Complete"] });
-    case "entrance_stale":
-      return r([]);
-    case "entrance_save":
-    case "entrance_remove":
-    case "sync_entrance":
-      return r({ changed: true });
     case "sync_recolors":
       return r({ changed: false, shown: [], skipped: [] });
     case "scan_compat":

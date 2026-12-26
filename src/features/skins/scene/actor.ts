@@ -25,7 +25,6 @@ export type Actor = {
   pose(animation: PreviewAnimation | null, at?: number): void;
   update(dt: number): void;
   tint(tints: Record<string, Tint>): void;
-  hide(materials: ReadonlySet<string>): void;
   setViewportHeight(cssPx: number): void;
   dispose(): void;
 };
@@ -150,7 +149,7 @@ export async function createActor(buf: ArrayBuffer, renderer: THREE.WebGLRendere
   const recolor = installRecolor(model);
   const outlines = attachOutlines(model);
   const { groups, chosen } = readGroups(model);
-  applyGroups(model, groups, chosen, new Set());
+  applyGroups(model, groups, chosen);
 
   const pictures = new Set<THREE.Source>();
   eachMaterial(model, (m) => {
@@ -233,7 +232,6 @@ export async function createActor(buf: ArrayBuffer, renderer: THREE.WebGLRendere
       live.update(seconds);
     },
     tint: (tints) => recolor.set(tints),
-    hide: (materials) => applyGroups(model, groups, chosen, materials),
     setViewportHeight: (px) => outlines.setViewportHeight(px),
     dispose: () => {
       mixer.stopAllAction();

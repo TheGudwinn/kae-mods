@@ -86,7 +86,6 @@ import { drifted } from "./lib/drift";
 import Minecraft, { type McPage } from "./features/minecraft/Minecraft";
 const Album = lazy(() => import("./features/album/Album"));
 const City = lazy(() => import("./features/city/City"));
-const EntranceKeeper = lazy(() => import("./features/entrance/Keeper"));
 const Skins = lazy(() => import("./features/skins/Skins")); // pulls in the 3D engine, so it loads on first visit
 
 type GameId = "deadlock" | "minecraft";
@@ -1286,9 +1285,9 @@ export default function App() {
     } as const;
   };
 
-  const order: View[] = ["home", "catalog", "library", "profiles", "skins", "stats", "crosshair", "moments", "settings"];
+  const order: View[] = ["home", "catalog", "library", "profiles", "skins", "stats", "settings"];
   // pages that live under another rail item: profiles under the library, performance under diagnostics
-  const railOf = (v: View): View | null => (v === "performance" || v === "fixes" ? "settings" : v === "community" ? "profiles" : v === "album" || v === "city" ? "skins" : v === "downloads" ? null : v);
+  const railOf = (v: View): View | null => (v === "performance" || v === "fixes" || v === "crosshair" || v === "moments" ? "settings" : v === "community" ? "profiles" : v === "album" || v === "city" ? "skins" : v === "downloads" ? null : v);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
@@ -1321,8 +1320,8 @@ export default function App() {
       ))}
     </div>
   );
-  // settings, the checks and the performance page share one rail item; builds and profiles share another
-  const diagTabs = tabBar(["settings", "fixes", "performance"], (id) => (id === "settings" ? t("nav.settings") : id === "fixes" ? <>{t("nav.fixes")}{patchBadge > 0 && <span className="tab-badge">{patchBadge}</span>}</> : t("nav.performance")), t("nav.settings"));
+  // settings, the checks, performance, the crosshair and the clips share one rail item; builds and profiles share another
+  const diagTabs = tabBar(["settings", "fixes", "performance", "crosshair", "moments"], (id) => (id === "settings" ? t("nav.settings") : id === "fixes" ? <>{t("nav.fixes")}{patchBadge > 0 && <span className="tab-badge">{patchBadge}</span>}</> : t(`nav.${id}`)), t("nav.settings"));
   const buildTabs = tabBar(["profiles", "community"], (id) => t(`nav.${id}`), t("nav.profilesAll"));
   const navName = (id: View) => (id === "profiles" ? t("nav.profilesAll") : t(`nav.${id}`));
   const hint = (id: View) => `${navName(id)}  ·  Alt+${order.indexOf(id) + 1}`;
@@ -1378,8 +1377,6 @@ export default function App() {
             ["profiles", "layers", 0],
             ["skins", "skins", 0],
             ["stats", "trend", 0],
-            ["crosshair", "crosshair", 0],
-            ["moments", "video", 0],
           ] as const
         ).map(([id, icon, badge]) => (
           <button key={id} className="rail-item" data-tip={hint(id)} aria-current={railOf(view) === id ? "page" : undefined} aria-label={navName(id)} aria-keyshortcuts={`Alt+${order.indexOf(id) + 1}`} onClick={() => setView(id)}>
@@ -1615,9 +1612,15 @@ export default function App() {
         ) : view === "stats" ? (
           <Stats />
         ) : view === "crosshair" ? (
-          <CrosshairPage gameFound={!!game} gameRunning={running} />
+          <>
+            {diagTabs}
+            <CrosshairPage gameFound={!!game} gameRunning={running} />
+          </>
         ) : view === "moments" ? (
-          <MomentsPage gameFound={!!game} gameRunning={running} onModInstalled={() => (markChanged(), void refresh())} />
+          <>
+            {diagTabs}
+            <MomentsPage gameFound={!!game} gameRunning={running} onModInstalled={() => (markChanged(), void refresh())} />
+          </>
         ) : view === "performance" ? (
           <>
             {diagTabs}
@@ -1723,7 +1726,6 @@ export default function App() {
           />
         )}
         </ErrorBoundary>
-        <Suspense fallback={null}><EntranceKeeper /></Suspense>
       </main>
       </div>
 

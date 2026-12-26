@@ -1,8 +1,7 @@
-//! Looks of heroes. A look is a recipe: which mod dresses the hero, how its colours change, which parts are left out
+//! Looks of heroes. A look is a recipe: which mod dresses the hero, how its colours change
 //! and whose sounds the abilities have. It never holds files of mods, only links to them, so it can be sent to a friend
-//! as a short code. Putting a look on writes the same recipes the editor writes (`recolor`, `hidden`, `sounds`).
+//! as a short code. Putting a look on writes the same recipes the editor writes (`recolor`, `sounds`).
 use super::effects;
-use super::hidden::{self, Hidden};
 use super::recolor::{same_source, source_in, winner, Owners, Recolor, Tint};
 use super::sounds::{self, Pick};
 use crate::install::pak_order::slot_of;
@@ -99,9 +98,6 @@ pub struct Look {
     pub skin: Option<usize>,
     #[serde(default)]
     pub colors: Vec<Color>,
-    /// Materials whose pieces are not drawn.
-    #[serde(default)]
-    pub hidden: BTreeSet<String>,
     #[serde(default)]
     pub abilities: Vec<AbilityLook>,
 }
@@ -163,7 +159,7 @@ impl Look {
             }
         }
         self.based_on = self.based_on.filter(|o| !o.name.is_empty());
-        if self.mods.len() > MAX_MODS || self.colors.len() > MAX_PARTS || self.hidden.len() > MAX_PARTS || self.abilities.len() > MAX_ABILITIES {
+        if self.mods.len() > MAX_MODS || self.colors.len() > MAX_PARTS || self.abilities.len() > MAX_ABILITIES {
             return bad("size");
         }
         for m in &mut self.mods {
@@ -195,15 +191,12 @@ impl Look {
             return bad("colors");
         }
         self.colors = self.colors.into_iter().filter_map(|c| Some(Color { tint: c.tint.clean()?, ..c })).collect();
-        if self.hidden.iter().any(|m| !game_path(m, ".vmat")) {
-            return bad("hidden");
-        }
         Ok(self)
     }
 
     /// Something of the mods' work is changed, not only put on.
     pub fn changes_hero(&self) -> bool {
-        !self.colors.is_empty() || !self.hidden.is_empty()
+        !self.colors.is_empty()
     }
 
     pub fn changes_effects(&self) -> bool {
@@ -219,7 +212,6 @@ impl Look {
     /// The same mods with nothing changed in them.
     pub fn without_changes(mut self) -> Look {
         self.colors.clear();
-        self.hidden.clear();
         self.abilities.iter_mut().for_each(|a| {
             a.tint = None;
             a.over = None;
@@ -234,14 +226,14 @@ impl Look {
 
     /// Whether both dress the hero the same way, whatever they are called.
     pub fn same_as(&self, other: &Look) -> bool {
-        fn body(l: &Look) -> (&str, Option<&ModRef>, BTreeMap<&str, String>, &BTreeSet<String>, BTreeMap<&str, String>) {
+        fn body(l: &Look) -> (&str, Option<&ModRef>, BTreeMap<&str, String>, BTreeMap<&str, String>) {
             let m = |i: usize| l.mods.get(i).map_or("", |m| m.print.as_str());
             let sound = |s: &Sound| if let Sound::Mod(i) = s { m(*i).to_string() } else { format!("{s:?}") };
             let abilities = l.abilities.iter().map(|a| (a.class.as_str(), format!("{:?}|{}|{}", a.tint, a.over.map_or("", m), a.sound.as_ref().map(sound).unwrap_or_default()))).collect();
-            (&l.hero, l.skin.and_then(|i| l.mods.get(i)), l.colors.iter().map(|c| (c.texture.as_str(), format!("{:?}", c.tint))).collect(), &l.hidden, abilities)
+            (&l.hero, l.skin.and_then(|i| l.mods.get(i)), l.colors.iter().map(|c| (c.texture.as_str(), format!("{:?}", c.tint))).collect(), abilities)
         }
         let (a, b) = (body(self), body(other));
-        a.0 == b.0 && a.1.map(|m| &m.print) == b.1.map(|m| &m.print) && a.2 == b.2 && a.3 == b.3 && a.4 == b.4
+        a.0 == b.0 && a.1.map(|m| &m.print) == b.1.map(|m| &m.print) && a.2 == b.2 && a.3 == b.3
     }
 }
 
@@ -512,14 +504,38 @@ pub fn forbidden(look: &Look, have: &[Have], banned: &std::collections::HashSet<
     look.changed_mods().into_iter().filter(|&i| file_of(i).is_some_and(|h| banned.contains(crate::game::recolor::plain(&h.file)))).collect()
 }
 
+/// The materials a model draws with. Pieces of no size are listed in some models but never seen.
+pub fn materials(model: &[u8]) -> Result<BTreeSet<String>, String> {
+    use kae_source2::kv3::{parse, Kv};
+    fn walk(v: &Kv, out: &mut BTreeSet<String>) {
+        match v {
+            Kv::List(list) => list.iter().for_each(|v| walk(v, out)),
+            Kv::Map(fields) => {
+                let material = ["m_material", "m_pMaterial"].iter().find_map(|k| fields.get(*k)?.string());
+                if let (Some(m), Some(count)) = (material, fields.get("m_nIndexCount").and_then(Kv::whole)) {
+                    if count != 0 {
+                        let m = m.to_ascii_lowercase().replace('\\', "/");
+                        out.insert(m.strip_suffix("_c").unwrap_or(&m).to_string());
+                    }
+                }
+                fields.values().for_each(|v| walk(v, out));
+            }
+            _ => {}
+        }
+    }
+    let mut out = BTreeSet::new();
+    for (_, start, size) in super::resource::block_table(model).ok_or("resource header")?.into_iter().filter(|b| b.0 == *b"MDAT") {
+        let mesh = model.get(start..start + size).ok_or("resource header")?;
+        walk(&parse(mesh).map_err(|e| e.to_string())?, &mut out);
+    }
+    Ok(out)
+}
+
 /// What of the game and the mods a look of this hero can touch, read with the mods that are on.
 #[derive(Debug, Default)]
 pub struct HeroFiles {
-    pub model: String,
     /// Colour textures of the model.
     pub textures: BTreeSet<String>,
-    /// Materials and whether their pieces can be left out.
-    pub parts: BTreeMap<String, bool>,
     pub effects: Vec<effects::Ability>,
     pub sounds: Vec<sounds::Ability>,
 }
@@ -529,7 +545,6 @@ pub struct HeroFiles {
 pub struct Recipes {
     pub colors: Vec<Recolor>,
     pub picks: Vec<Pick>,
-    pub hidden: Vec<Hidden>,
 }
 
 /// The mods a look is being made of, each listed once.
@@ -560,8 +575,6 @@ pub fn capture(code: &str, hero: &HeroFiles, have: &[Have], addons: &[ExistingAd
         kept.colors.iter().rev().find(|r| r.texture == *file && same_source(&r.from, &now)).and_then(|r| r.tint.clean())
     };
     let colors = hero.textures.iter().filter_map(|t| Some(Color { texture: t.clone(), tint: color(t, addon)? })).collect();
-    let model = source_in(addon, owners, &hero.model);
-    let hidden = kept.hidden.iter().rev().find(|h| h.model == hero.model && same_source(&h.from, &model)).map(|h| h.materials.iter().filter(|m| hero.parts.contains_key(*m)).cloned().collect()).unwrap_or_default();
     let mut abilities: Vec<AbilityLook> = Vec::new();
     for e in &hero.effects {
         let Some((file, tint)) = e.files.iter().find_map(|f| Some((f, color(f, winner(addons, f))?))) else { continue };
@@ -585,7 +598,7 @@ pub fn capture(code: &str, hero: &HeroFiles, have: &[Have], addons: &[ExistingAd
             None => abilities.push(AbilityLook { class: s.class.clone(), tint: None, over: None, sound: Some(sound) }),
         }
     }
-    Look { format: FORMAT.into(), version: VERSION, name: String::new(), author: String::new(), hero: code.into(), based_on: None, mods: links.list, skin: skin_at, colors, hidden, abilities }
+    Look { format: FORMAT.into(), version: VERSION, name: String::new(), author: String::new(), hero: code.into(), based_on: None, mods: links.list, skin: skin_at, colors, abilities }
 }
 
 /// Puts the look into what the editor keeps, with the mods already switched. The second value: how many changes had
@@ -605,18 +618,6 @@ pub fn lay(look: &Look, plan: &Plan, hero: &HeroFiles, addons: &[ExistingAddon],
         if let Some(c) = look.colors.iter().find(|c| c.texture == *t) {
             out.colors.push(Recolor { texture: t.clone(), from, tint: c.tint });
         }
-    }
-
-    let from = source_in(skin, owners, &hero.model);
-    out.hidden.retain(|h| h.model != hero.model || !same_source(&h.from, &from));
-    let materials: BTreeSet<String> = look.hidden.iter().map(|m| hidden::plain_material(m)).filter(|m| hero.parts.get(m) == Some(&true)).collect();
-    missed += look.hidden.len() - materials.len();
-    if !materials.is_empty() {
-        // a hero nobody can see is not a look
-        if materials.len() == hero.parts.len() {
-            return Err("look_bad:hidden".into());
-        }
-        out.hidden.push(Hidden { model: hero.model.clone(), from, materials });
     }
 
     let of = |class: &str| look.abilities.iter().find(|a| a.class == class);
@@ -673,13 +674,9 @@ fn same_color(a: &Recolor, b: &Recolor) -> bool {
     a.texture == b.texture && same_source(&a.from, &b.from)
 }
 
-fn same_part(a: &Hidden, b: &Hidden) -> bool {
-    a.model == b.model && same_source(&a.from, &b.from)
-}
-
 impl Before {
     pub fn new(look: Look, parcel: bool, old: &Recipes, new: &Recipes, mods: Vec<Switch>) -> Before {
-        let diff = |a: &Recipes, b: &Recipes| Recipes { colors: differ(&a.colors, &b.colors), picks: differ(&a.picks, &b.picks), hidden: differ(&a.hidden, &b.hidden) };
+        let diff = |a: &Recipes, b: &Recipes| Recipes { colors: differ(&a.colors, &b.colors), picks: differ(&a.picks, &b.picks) };
         Before { hero: look.hero.clone(), look, parcel, had: diff(old, new), put: diff(new, old), mods }
     }
 
@@ -689,10 +686,8 @@ impl Before {
         let mut put = older.put.clone();
         let new = |k: bool| !k;
         had.colors.extend(self.had.colors.into_iter().filter(|x| new(older.had.colors.iter().chain(&older.put.colors).any(|o| same_color(o, x)))));
-        had.hidden.extend(self.had.hidden.into_iter().filter(|x| new(older.had.hidden.iter().chain(&older.put.hidden).any(|o| same_part(o, x)))));
         had.picks.extend(self.had.picks.into_iter().filter(|x| new(older.had.picks.iter().chain(&older.put.picks).any(|o| o.sound == x.sound))));
         put.colors.extend(self.put.colors);
-        put.hidden.extend(self.put.hidden);
         put.picks.extend(self.put.picks);
         let mut mods = older.mods;
         let more: Vec<Switch> = self.mods.into_iter().filter(|m| !mods.iter().any(|o| o.own == m.own && (o.own.is_some() || o.print == m.print))).collect();
@@ -704,10 +699,8 @@ impl Before {
     pub fn restore(&self, now: &Recipes) -> Recipes {
         let mut out = now.clone();
         out.colors.retain(|x| !self.put.colors.iter().chain(&self.had.colors).any(|o| same_color(o, x)));
-        out.hidden.retain(|x| !self.put.hidden.iter().chain(&self.had.hidden).any(|o| same_part(o, x)));
         out.picks.retain(|x| !self.put.picks.iter().chain(&self.had.picks).any(|o| o.sound == x.sound));
         out.colors.extend(self.had.colors.iter().cloned());
-        out.hidden.extend(self.had.hidden.iter().cloned());
         out.picks.extend(self.had.picks.iter().cloned());
         out
     }
@@ -727,8 +720,6 @@ mod tests {
     const G: &str = "models/heroes_wip/a/materials/gun_color.vtex_c";
     const FX: &str = "particles/abilities/a/a_one.vpcf_c";
     const S: &str = "sounds/abilities/a/one.vsnd_c";
-    const HAT: &str = "models/heroes_wip/a/materials/hat.vmat";
-    const BODY: &str = "models/heroes_wip/a/materials/body.vmat";
     const RED: Tint = Tint { hue: 120.0, saturation: 1.0, brightness: 1.0, only: None };
     const BLUE: Tint = Tint { hue: -90.0, saturation: 1.5, brightness: 1.0, only: Some(30.0) };
 
@@ -801,9 +792,7 @@ mod tests {
 
     fn hero() -> HeroFiles {
         HeroFiles {
-            model: M.into(),
             textures: [T.to_string(), G.to_string()].into(),
-            parts: [(HAT.to_string(), true), (BODY.to_string(), true)].into(),
             effects: vec![effects::Ability { class: "ability_one".into(), files: vec![FX.into()] }],
             sounds: vec![sounds::Ability { class: "ability_one".into(), files: vec![S.into()], stands_for: BTreeMap::new() }],
         }
@@ -821,7 +810,6 @@ mod tests {
             mods: vec![link("200"), link("s300")],
             skin: Some(0),
             colors: vec![Color { texture: T.into(), tint: RED }, Color { texture: G.into(), tint: BLUE }],
-            hidden: [HAT.to_string()].into(),
             abilities: vec![AbilityLook { class: "ability_one".into(), tint: Some(BLUE), over: None, sound: Some(Sound::Mod(1)) }],
         }
     }
@@ -855,11 +843,10 @@ mod tests {
                 Recolor { texture: "models/heroes_wip/b/b_color.vtex_c".into(), from: Source::Game, tint: RED },
             ],
             picks: vec![],
-            hidden: vec![Hidden { model: M.into(), from: own(M, 1), materials: [HAT.to_string()].into() }],
         };
         let l = home.capture(&kept);
         assert_eq!(l.mods.iter().map(|m| m.id.as_deref().unwrap()).collect::<Vec<_>>(), ["100", "s300"]);
-        assert_eq!((l.skin, l.hidden.len()), (Some(0), 1));
+        assert_eq!(l.skin, Some(0));
         assert_eq!(l.colors, [Color { texture: T.into(), tint: RED }, Color { texture: G.into(), tint: BLUE }]);
         // the sound was not chosen, it is heard because the mod is on
         assert_eq!(l.abilities, [AbilityLook { class: "ability_one".into(), tint: Some(RED), over: None, sound: Some(Sound::Mod(1)) }]);
@@ -941,7 +928,8 @@ mod tests {
         for path in ["../../a.vtex_c", "models/../a.vtex_c", "C:/a.vtex_c", "scripts/heroes.vtex_c", "models/a.vmdl_c", "models//a.vtex_c"] {
             assert_eq!(with(&|l| l["colors"][0]["texture"] = path.into()).unwrap_err(), "look_bad:colors", "{path}");
         }
-        assert!(with(&|l| l["hidden"] = serde_json::json!(["models/a/../b.vmat"])).is_err());
+        // parts left out by an earlier build of the launcher are passed over
+        assert_eq!(with(&|l| l["hidden"] = serde_json::json!(["models/a/hat.vmat"])).unwrap().look, sent(false).look);
         assert!(with(&|l| l["skin"] = 9.into()).is_err());
         assert!(with(&|l| l["abilities"][0]["sound"] = serde_json::json!({ "mod": 9 })).is_err());
         assert!(with(&|l| l["mods"][0]["id"] = "200/../5".into()).is_err());
@@ -998,7 +986,6 @@ mod tests {
         let kept = Recipes {
             colors: vec![Recolor { texture: T.into(), from: Source::Mod { crc: old_crc, id: Some(1) }, tint: RED }, Recolor { texture: G.into(), from: Source::Game, tint: RED }, other.clone()],
             picks: vec![Pick { ability: "ability_one".into(), sound: S.into(), of: sounds::SILENCE.into(), from: From::Silence }],
-            hidden: vec![],
         };
         let mine = home.capture(&kept);
         let was: Vec<_> = home.have().iter().map(|h| (h.own, h.on)).collect();
@@ -1018,7 +1005,6 @@ mod tests {
         // a second look over the first: still one way back
         let mut second = look();
         second.colors.truncate(1);
-        second.hidden.clear();
         let (newer, _, p2) = home.wear(&second, &new);
         assert!(p2.switches.is_empty());
         let mut both = Before::new(second, false, &new, &newer, vec![]).after(before.clone());
@@ -1034,7 +1020,7 @@ mod tests {
         assert_eq!(home.have().iter().map(|h| (h.own, h.on)).collect::<Vec<_>>(), was);
         assert!(home.capture(&restored).same_as(&mine));
         assert_eq!(restored.picks, kept.picks);
-        assert!(restored.hidden.is_empty() && restored.colors.contains(&later) && restored.colors.len() == kept.colors.len());
+        assert!(restored.colors.contains(&later) && restored.colors.len() == kept.colors.len());
     }
 
     #[test]
@@ -1042,14 +1028,9 @@ mod tests {
         let home = Home::new();
         let mut l = look();
         l.colors.push(Color { texture: "models/heroes_wip/a/materials/cape_color.vtex_c".into(), tint: RED });
-        l.hidden.insert("models/heroes_wip/a/materials/cape.vmat".into());
         let (new, missed, _) = home.wear(&l, &Recipes::default());
-        assert_eq!(missed, 2);
+        assert_eq!(missed, 1);
         assert!(!new.colors.iter().any(|c| c.texture.contains("cape")));
-        // all of the hero cannot be left out
-        l.hidden = [HAT.to_string(), BODY.to_string()].into();
-        let p = plan(&l, &home.have(), |_| true).unwrap();
-        assert!(lay(&l, &p, &hero(), &home.addons(), &home.owners(), &Recipes::default(), |_| true, |_| true).is_err());
     }
 
     #[test]
@@ -1072,7 +1053,6 @@ mod tests {
         assert!(forbidden(&look().without_changes(), &home.have(), &banned).is_empty());
         let mut l = look();
         l.colors.clear();
-        l.hidden.clear();
         assert!(forbidden(&l, &home.have(), &banned).is_empty());
     }
 

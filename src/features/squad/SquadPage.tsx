@@ -12,17 +12,16 @@ import { formatBytes } from "../../lib/format";
 import { HEROES } from "../../lib/heroes";
 import type { Skin } from "../../lib/heroSkins";
 import { tintsOf, type Inspect } from "../../lib/looks";
-import { mainHeroes } from "../../lib/mains";
 import { still } from "../../lib/motion";
 import { useHeroPortraits } from "../../lib/portraits";
 import { useSiteAccount } from "../account/account";
 import { heroByCode, toDownload, wornBy } from "../party/apply";
 import { STAGINGS, type StagingId } from "../skins/scene/stagings";
 import { saveCapture } from "../skins/viewerConfig";
-import TeamScene, { type SceneHero, type TeamSceneHandle } from "../wardrobe/TeamScene";
+import TeamScene, { type SceneHero, type TeamSceneHandle } from "../party/TeamScene";
 import { choices, fresh, inviteCode, theirs, type Member, type Shared } from "./model";
 import { clearJob, current, dress, inspect, LOOKS, mine, picks, refreshMine, settled, squadError, squads, undress, useJob, useSquad, wearable, type Invited } from "./squad";
-import "../wardrobe/wardrobe.css";
+import "../party/scene.css";
 import "../party/party.css";
 import "./squad.css";
 
@@ -193,7 +192,7 @@ export default function SquadPage({ byHero, mods, groups, onChanged }: Props) {
         skin: file ? { file, code: code || hero.codes[0] } : null,
         title: m.name,
         note: here ? hero.name : t("party.noSkin"),
-        look: { tints: here ? tintsOf(look) : {}, hidden: here ? look.hidden : [] },
+        look: { tints: here ? tintsOf(look) : {} },
       },
     ];
   });
@@ -232,15 +231,15 @@ export default function SquadPage({ byHero, mods, groups, onChanged }: Props) {
         <>
           <section className="block wd-stage">
             <div className="wd-bar">
-              <div className="seg" role="radiogroup" aria-label={t("wardrobe.staging")}>
+              <div className="seg" role="radiogroup" aria-label={t("scene.staging")}>
                 {STAGINGS.map((s) => (
                   <button key={s.id} type="button" className="seg-btn" role="radio" aria-checked={staging === s.id} onClick={() => setStaging(s.id)}>
-                    {t(`wardrobe.stagings.${s.id}`)}
+                    {t(`scene.stagings.${s.id}`)}
                   </button>
                 ))}
               </div>
               <div className="wd-tools">
-                <button type="button" className="btn-icon" aria-label={t("wardrobe.resetCamera")} title={t("wardrobe.resetCamera")} onClick={() => scene.current?.reset()}>
+                <button type="button" className="btn-icon" aria-label={t("scene.resetCamera")} title={t("scene.resetCamera")} onClick={() => scene.current?.reset()}>
                   <Icon name="refresh" size={16} />
                 </button>
                 <button
@@ -440,7 +439,7 @@ function Window({ ask, name, taken, busy, error, onClose, onDone }: WindowProps)
   const { t } = useTranslation();
   const kind = typeof ask === "string" ? ask : "kick";
   const heroes = useMemo(() => HEROES.filter((h) => !taken.includes(h.codes[0])).map((h) => ({ value: h.codes[0], label: h.name })), [taken]);
-  const [hero, setHero] = useState(() => (heroes.find((h) => mainHeroes.get().includes(h.label)) ?? heroes[0])?.value ?? "");
+  const [hero, setHero] = useState(heroes[0]?.value ?? "");
   const [text, setText] = useState(kind === "rename" ? name : "");
   const [invited, setInvited] = useState<{ code: string; to: Invited } | null>(null);
   const [problem, setProblem] = useState("");

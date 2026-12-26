@@ -1,10 +1,9 @@
 //! Looks of heroes (see `game::looks`): the saved ones, putting one on and taking it off again. A saved look is kept in
 //! `looks.json`, the way back from a worn one in `looks-worn.json`.
 use super::library::{dirs, foreign_addons, game, installed_mods, seat_mod, slot_err};
-use super::recolor::{banned, hidden_path, load, of_mod, owners, picks_path, read_list, recipes_path, repaired, sync};
+use super::recolor::{banned, load, of_mod, owners, picks_path, read_list, recipes_path, sync};
 use super::{err, AppState};
 use crate::game::effects::{self, Files};
-use crate::game::hidden;
 use crate::game::looks::{self, Before, Found, Have, HeroFiles, Look, ModRef, Recipes, Sent, Switch};
 use crate::game::recolor::{plain, Owners};
 use crate::game::sounds;
@@ -192,20 +191,19 @@ fn base_of(g: &GameInstall) -> Result<VpkArchive, String> {
 fn hero_files(g: &GameInstall, hero: &str, codes: &[String], addon: Option<&str>, base: &VpkArchive, all: &[ExistingAddon]) -> Result<HeroFiles, String> {
     let (game, own, model) = super::hero::open_hero(&g.citadel_dir, &g.addons_dir, hero, codes, addon)?;
     let archive = own.as_ref().unwrap_or(&*game);
-    let parts = hidden::parts(&archive.read_file(&model).map_err(err)?)?;
-    let textures = parts.keys().filter_map(|m| kae_source2::color_texture(archive, m)).map(|t| if t.ends_with("_c") { t } else { t + "_c" }).collect();
+    let materials = looks::materials(&archive.read_file(&model).map_err(err)?)?;
+    let textures = materials.iter().filter_map(|m| kae_source2::color_texture(archive, m)).map(|t| if t.ends_with("_c") { t } else { t + "_c" }).collect();
     let files = Files::new(base, all);
-    Ok(HeroFiles { effects: effects::abilities(&files, hero)?, sounds: sounds::abilities(&files, hero)?, model, textures, parts })
+    Ok(HeroFiles { effects: effects::abilities(&files, hero)?, sounds: sounds::abilities(&files, hero)?, textures })
 }
 
 fn kept(state: &AppState) -> Result<Recipes, String> {
-    Ok(Recipes { colors: load(state)?, picks: read_list(&picks_path(state))?, hidden: read_list(&hidden_path(state))? })
+    Ok(Recipes { colors: load(state)?, picks: read_list(&picks_path(state))? })
 }
 
 fn write_recipes(state: &AppState, r: &Recipes) -> Result<(), String> {
     write(&recipes_path(state), &r.colors)?;
-    write(&picks_path(state), &r.picks)?;
-    write(&hidden_path(state), &r.hidden)
+    write(&picks_path(state), &r.picks)
 }
 
 /// Writes the recipes and rebuilds the package; when that fails, they are as before.
@@ -218,11 +216,6 @@ async fn keep_recipes(state: &AppState, old: &Recipes, new: &Recipes) -> Result<
         write_recipes(state, old)?;
     }
     done.map(|d| d.skipped.len())
-}
-
-fn needs_repair(g: &GameInstall, old: &Recipes, new: &Recipes) -> bool {
-    let repaired = repaired(&g.citadel_dir);
-    old.hidden.iter().chain(&new.hidden).any(|h| repaired.contains(&h.model) && !(old.hidden.contains(h) && new.hidden.contains(h)))
 }
 
 /// The look the hero has now, not saved and without a name.
@@ -392,8 +385,6 @@ async fn switch_one(state: &AppState, g: &GameInstall, s: &Switch, foreign: &BTr
 pub struct Put {
     /// Changes that had nothing to go on (another version of a mod, a mod with sounds that is not here).
     pub missed: usize,
-    /// The repaired model of the hero has to be made again (`repair_models`).
-    pub repair: bool,
 }
 
 /// Puts the look on: switches its mods, writes the recipes and rebuilds the package. What was is kept for `look_return`.
@@ -457,7 +448,6 @@ pub async fn look_wear(state: State<'_, AppState>, look: Look, codes: Vec<String
         }
     };
 
-    let repair = needs_repair(&g, &old, &new);
     let hero = look.hero.clone();
     let back = done.into_iter().map(|s| Switch { on: !s.on, ..s }).collect();
     let mut before = Before::new(look, parcel, &old, &new, back);
@@ -467,7 +457,7 @@ pub async fn look_wear(state: State<'_, AppState>, look: Look, codes: Vec<String
     }
     worn.push(before);
     write(&worn_path(&state), &worn)?;
-    Ok(Put { missed, repair })
+    Ok(Put { missed })
 }
 
 /// The worn look stays: there is no way back to keep any more.
@@ -504,5 +494,5 @@ pub async fn look_return(state: State<'_, AppState>, hero: String) -> Result<Put
         return Err(e);
     }
     write(&worn_path(&state), &worn)?;
-    Ok(Put { missed: 0, repair: needs_repair(&g, &old, &new) })
+    Ok(Put { missed: 0 })
 }

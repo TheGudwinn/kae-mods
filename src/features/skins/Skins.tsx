@@ -10,11 +10,9 @@ import type { CachedMod } from "../../lib/modcache";
 import { HEROES } from "../../lib/heroes";
 import Icon from "../../components/Icons";
 import EmptyState from "../../components/EmptyState";
-import EntranceButton from "../entrance/Entrance";
 import HeroViewer from "./HeroViewer";
 import Looks from "../looks/Looks";
 import type { LookPreview } from "../../lib/looks";
-import Wardrobe from "../wardrobe/Wardrobe";
 import TeamRoom from "../squad/TeamRoom";
 
 type Props = {
@@ -115,7 +113,7 @@ export default function Skins({ mods, groups, known, contents, gameFound, onTogg
 
   const byHero = useMemo(() => skinsByHero(mods ?? [], groups, known, contents, t), [mods, groups, known, contents, t]);
   const random = randomSkins.use();
-  const [room, setRoom] = useState<"heroes" | "wardrobe" | "party">(team ? "party" : "heroes");
+  const [room, setRoom] = useState<"heroes" | "party">(team ? "party" : "heroes");
 
   const roster = HEROES;
 
@@ -149,9 +147,9 @@ export default function Skins({ mods, groups, known, contents, gameFound, onTogg
     <div className="view-head view-title-row">
       <h1 className="view-title">{t("skins.title")}</h1>
       <div className="seg wd-switch" role="radiogroup">
-        {(["heroes", "wardrobe", "party"] as const).map((r) => (
+        {(["heroes", "party"] as const).map((r) => (
           <button key={r} type="button" className="seg-btn" role="radio" aria-checked={room === r} onClick={() => setRoom(r)}>
-            {t(r === "heroes" ? "wardrobe.heroes" : `${r}.title`)}
+            {t(r === "heroes" ? "nav.skins" : "party.title")}
           </button>
         ))}
       </div>
@@ -170,21 +168,6 @@ export default function Skins({ mods, groups, known, contents, gameFound, onTogg
       <div className="view skins">
         {head}
         <TeamRoom byHero={byHero} mods={mods} groups={groups} onChanged={onChanged} />
-      </div>
-    );
-  if (room === "wardrobe")
-    return (
-      <div className="view skins">
-        {head}
-        <Wardrobe
-          byHero={byHero}
-          onToggle={toggle}
-          onOpen={(name) => {
-            setRoom("heroes");
-            setQuery("");
-            pick(name);
-          }}
-        />
       </div>
     );
 
@@ -248,7 +231,6 @@ export default function Skins({ mods, groups, known, contents, gameFound, onTogg
         <aside className="skins-preview block">
           <h3 className="block-title">{t("skins.preview")}</h3>
           <p className="note">{viewed ? viewed.title : viewSkin ? viewSkin.title : t("skins.default")}</p>
-          {hero && <EntranceButton key={hero.name} hero={hero} addonTitles={addonTitles} />}
           {hero && <HeroViewer hero={hero.codes[0]} codes={viewSkin ? [viewSkin.code, ...hero.codes] : hero.codes} addon={viewAddon} addonTitles={addonTitles} look={viewed} rev={rev} />}
         </aside>
         <section className="skins-center">
