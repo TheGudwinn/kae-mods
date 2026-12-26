@@ -1,4 +1,5 @@
 // Development-only sample data so the UI can be previewed in a regular browser.
+import { looksMock } from "./looks.mock";
 import type { AddonContent, Content, InstalledMod, Mod, ModDetails, QueueRow, SettingsView } from "./api";
 
 const img = "https://images.gamebanana.com/img/ss/mods/";
@@ -492,6 +493,6 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
     case "install_mod":
       return r({ mod_id: 9, name: "Sample", slot: 3, overlaps: [] });
     default:
-      return r(undefined);
+      return r(cmd.startsWith("look") ? looksMock(cmd, args) : undefined);
   }
 }

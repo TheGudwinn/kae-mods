@@ -1593,7 +1593,7 @@ export default function App() {
           />
           </>
         ) : view === "skins" ? (
-          <Suspense fallback={null}><Skins mods={installed} groups={groups} known={known} contents={contents} gameFound={!!game} onToggle={toggle} onToggleForeign={toggleForeign} onGoCatalog={() => setView("catalog")} onFind={(text) => { setSearch((x) => ({ text, n: x.n + 1 })); setView("catalog"); }} /></Suspense>
+          <Suspense fallback={null}><Skins mods={installed} groups={groups} known={known} contents={contents} gameFound={!!game} onToggle={toggle} onToggleForeign={toggleForeign} onGoCatalog={() => setView("catalog")} onFind={(text) => { setSearch((x) => ({ text, n: x.n + 1 })); setView("catalog"); }} onChanged={() => (markChanged(), void refresh())} /></Suspense>
         ) : view === "stats" ? (
           <Stats />
         ) : view === "crosshair" ? (

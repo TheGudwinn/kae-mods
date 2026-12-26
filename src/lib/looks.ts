@@ -1,0 +1,56 @@
+/** Looks of heroes: a look is a recipe (mod, colours, hidden parts, sounds), never files. See `game/looks.rs`. */
+import { call } from "./api";
+
+export type Tint = { hue: number; saturation: number; brightness: number; only?: number };
+export type ModRef = { id?: string; file?: string; name: string; version?: string; print?: string };
+export type Sound = "silence" | "game" | { mod: number };
+export type AbilityLook = { class: string; tint?: Tint; over?: number; sound?: Sound };
+export type Origin = { name: string; author?: string; id?: string };
+export type Look = {
+  format: "kae-look";
+  version: number;
+  name: string;
+  author?: string;
+  hero: string;
+  based_on?: Origin;
+  mods: ModRef[];
+  skin?: number;
+  colors: (Tint & { texture: string })[];
+  hidden: string[];
+  abilities: AbilityLook[];
+};
+export type Saved = { id: number; look: Look };
+export type Shelf = { looks: Saved[]; worn: { parcel: boolean; look: Look } | null };
+export type ModState = {
+  role: "skin" | "sounds" | "effects";
+  status: "here" | "other" | "useless" | "missing";
+  id: string | null;
+  name: string;
+  version: string | null;
+  have_version: string | null;
+  file_id: string | null;
+  size: number | null;
+  nsfw: boolean;
+  forbidden: boolean;
+};
+export type Inspect = { mods: ModState[]; skin_file: string | null };
+/** How the viewer draws a look without changing anything in the game. */
+export type LookPreview = { addon: string | null; tints: Record<string, Tint>; hidden: string[]; title: string };
+
+export const looksApi = {
+  state: (hero: string) => call<Shelf>("looks_state", { hero }),
+  now: (hero: string, codes: string[]) => call<Look>("look_now", { hero, codes }),
+  put: (look: Look, replace: number | null) => call<Saved>("look_put", { look, replace }),
+  rename: (id: number, name: string) => call<void>("look_rename", { id, name }),
+  remove: (id: number) => call<void>("look_delete", { id }),
+  code: (look: Look, parcel: boolean) => call<string>("look_code", { look, parcel }),
+  read: (code: string) => call<{ parcel: boolean; look: Look }>("look_read", { code }),
+  inspect: (look: Look, codes: string[]) => call<Inspect>("look_inspect", { look, codes }),
+  wear: (look: Look, codes: string[], parcel: boolean) => call<{ missed: number; repair: boolean }>("look_wear", { look, codes, parcel }),
+  keep: (hero: string) => call<void>("look_keep", { hero }),
+  back: (hero: string) => call<{ repair: boolean }>("look_return", { hero }),
+};
+
+export const tintsOf = (look: Look): Record<string, Tint> => Object.fromEntries(look.colors.map(({ texture, ...tint }) => [texture, tint]));
+
+export const modPage = (id: string) => (id.startsWith("s") ? `https://gamebanana.com/sounds/${id.slice(1)}` : `https://gamebanana.com/mods/${id}`);

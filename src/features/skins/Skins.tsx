@@ -11,6 +11,8 @@ import { HEROES } from "../../lib/heroes";
 import Icon from "../../components/Icons";
 import EmptyState from "../../components/EmptyState";
 import HeroViewer from "./HeroViewer";
+import Looks from "../looks/Looks";
+import type { LookPreview } from "../../lib/looks";
 
 type Props = {
   mods: InstalledMod[] | null;
@@ -23,6 +25,8 @@ type Props = {
   onGoCatalog: () => void;
   /** Opens the catalog searching for this text (a hero name). */
   onFind: (text: string) => void;
+  /** Mods were switched from here (a look was put on or taken off). */
+  onChanged: () => void;
 };
 
 /** A hero picture fetched through the app (shrunk and kept on disk), shown once it has arrived. */
@@ -51,7 +55,7 @@ function ArtImage({ url, className }: { url: string; className: string }) {
 type Poster = { name: string; tags: string[]; role: string; lore: string; color: string | null; background: string | null; cutout: string | null };
 const heroKey = (name: string) => name.toLowerCase().replace(/^the /, "").replace(/[^\p{L}\p{N}]/gu, "");
 
-export default function Skins({ mods, groups, known, contents, gameFound, onToggle, onToggleForeign, onGoCatalog, onFind }: Props) {
+export default function Skins({ mods, groups, known, contents, gameFound, onToggle, onToggleForeign, onGoCatalog, onFind, onChanged }: Props) {
   const { t, i18n } = useTranslation();
   const [posters, setPosters] = useState<Record<string, Poster>>({});
   useEffect(() => {
@@ -98,6 +102,10 @@ export default function Skins({ mods, groups, known, contents, gameFound, onTogg
   // undefined: what the hero wears now; null: the base game's model; a string: that mod's file
   const [preview, setPreview] = useState<string | null | undefined>(undefined);
 
+  const [tab, setTab] = useState<"skins" | "looks">("skins");
+  const [look, setLook] = useState<LookPreview | null>(null);
+  const [rev, setRev] = useState(0);
+
   const byHero = useMemo(() => skinsByHero(mods ?? [], groups, known, contents, t), [mods, groups, known, contents, t]);
   const random = randomSkins.use();
 
@@ -109,7 +117,9 @@ export default function Skins({ mods, groups, known, contents, gameFound, onTogg
   // when files overlap the game is assumed to take the lowest slot (not verified in the game)
   const wearing = skins.find((s) => s.enabled) ?? null;
   const shown = preview === undefined ? (wearing?.file ?? null) : preview;
-  const shownSkin = skins.find((s) => s.file === shown) ?? null;
+  const viewed = tab === "looks" ? look : null;
+  const viewAddon = tab === "looks" ? (viewed ? viewed.addon : (wearing?.file ?? null)) : shown;
+  const viewSkin = skins.find((s) => s.file === viewAddon) ?? null;
 
   if (!gameFound) return <EmptyState art="skins" title={t("skins.noGame")} text={t("skins.noGameText")} />;
 
@@ -188,8 +198,8 @@ export default function Skins({ mods, groups, known, contents, gameFound, onTogg
         <div className="skins-stage">
         <aside className="skins-preview block">
           <h3 className="block-title">{t("skins.preview")}</h3>
-          <p className="note">{shownSkin ? shownSkin.title : t("skins.default")}</p>
-          {hero && <HeroViewer hero={hero.codes[0]} codes={shownSkin ? [shownSkin.code, ...hero.codes] : hero.codes} addon={shownSkin?.file ?? null} addonTitles={addonTitles} />}
+          <p className="note">{viewed ? viewed.title : viewSkin ? viewSkin.title : t("skins.default")}</p>
+          {hero && <HeroViewer hero={hero.codes[0]} codes={viewSkin ? [viewSkin.code, ...hero.codes] : hero.codes} addon={viewAddon} addonTitles={addonTitles} look={viewed} rev={rev} />}
         </aside>
         <section className="skins-center">
           {hero && (
@@ -211,7 +221,28 @@ export default function Skins({ mods, groups, known, contents, gameFound, onTogg
                   </label>
                 )}
                 {random.on && <p className="note">{t("skins.randomText")}</p>}
+                <div className="seg" role="radiogroup" aria-label={t("looks.tabs")}>
+                  {(["skins", "looks"] as const).map((k) => (
+                    <button key={k} type="button" role="radio" aria-checked={tab === k} className="seg-btn" onClick={() => setTab(k)}>
+                      {t(k === "skins" ? "looks.tabSkins" : "looks.tabLooks")}
+                    </button>
+                  ))}
+                </div>
               </div>
+              {tab === "looks" ? (
+                <Looks
+                  hero={hero}
+                  mods={mods}
+                  groups={groups}
+                  onHero={pick}
+                  onPreview={setLook}
+                  onChanged={() => {
+                    setRev((n) => n + 1);
+                    onChanged();
+                  }}
+                />
+              ) : (
+                <>
               <div className="block skins-find">
                 <div>
                   <b>{t("skins.findTitle")}</b>
@@ -255,6 +286,8 @@ export default function Skins({ mods, groups, known, contents, gameFound, onTogg
                     {t("skins.browse")}
                   </button>
                 </p>
+              )}
+                </>
               )}
             </>
           )}
