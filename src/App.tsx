@@ -82,6 +82,7 @@ import { crossfade } from "./lib/motion";
 import { over, useBisect } from "./lib/bisect";
 import { drifted } from "./lib/drift";
 import Minecraft, { type McPage } from "./features/minecraft/Minecraft";
+const EntranceKeeper = lazy(() => import("./features/entrance/Keeper"));
 const Skins = lazy(() => import("./features/skins/Skins")); // pulls in the 3D engine, so it loads on first visit
 
 type GameId = "deadlock" | "minecraft";
@@ -1704,6 +1705,7 @@ export default function App() {
           />
         )}
         </ErrorBoundary>
+        <Suspense fallback={null}><EntranceKeeper /></Suspense>
       </main>
       </div>
 

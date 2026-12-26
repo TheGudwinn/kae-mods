@@ -75,7 +75,7 @@ async fn banned(state: &AppState, files: &HashSet<String>) -> Result<HashSet<Str
     Ok(pages.into_iter().filter(|(_, id)| known.get(id) == Some(&true)).map(|(f, _)| f).collect())
 }
 
-async fn is_banned(state: &AppState, addon: Option<&str>) -> Result<bool, String> {
+pub(super) async fn is_banned(state: &AppState, addon: Option<&str>) -> Result<bool, String> {
     let files: HashSet<String> = addon.map(|a| recolor::plain(a).to_string()).into_iter().collect();
     Ok(!banned(state, &files).await?.is_empty())
 }
@@ -86,7 +86,7 @@ pub async fn changes_banned(state: State<'_, AppState>, addon: Option<String>) -
     is_banned(&state, addon.as_deref()).await
 }
 
-fn read_list<T: serde::de::DeserializeOwned>(path: &std::path::Path) -> Result<Vec<T>, String> {
+pub(super) fn read_list<T: serde::de::DeserializeOwned>(path: &std::path::Path) -> Result<Vec<T>, String> {
     match std::fs::read(path) {
         Ok(b) => serde_json::from_slice(&b).map_err(err),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
