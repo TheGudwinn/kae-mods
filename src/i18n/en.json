@@ -721,6 +721,13 @@
     "close": "Close"
   },
   "home": {
+    "otherFolder": "Another folder",
+    "bringTitle": "Bring your own",
+    "bringText": "Mods and builds from Deadlock Mod Manager. Nothing changes there.",
+    "bring": "Bring over",
+    "friendTitle": "A friend invited me",
+    "friendHint": "Squad link or build code",
+    "friendOpen": "Open",
     "nowBuild": "In the game now",
     "sinceSave": "since saved:",
     "otherBuild": "Change build",
@@ -1359,6 +1366,7 @@
     "tooLong": "The text is too long for a link: an empty form opens, paste the text there."
   },
   "mc": {
+    "open": "Открыть",
     "instances": "Instances",
     "browse": "Browse",
     "new": "New instance",
@@ -1815,6 +1823,7 @@
     "missing": "Not found on GameBanana: {{count}}."
   },
   "stats": {
+    "findSkin": "Find a skin",
     "nobody": "Nobody found. Check the name or paste a profile link",
     "title": "Stats",
     "subtitle": "The data comes from deadlock-api.com.",

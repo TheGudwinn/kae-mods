@@ -54,7 +54,7 @@ import SetupNav, { type Section, type SetupPage } from "./features/settings/Setu
 import DownloadsPop from "./features/downloads/DownloadsPop";
 import { setAppearance, useAppearance, useEffectiveWallpaper, useWallpaper, wallVideo } from "./lib/appearance";
 import Home from "./features/home/Home";
-import Welcome from "./features/welcome/Welcome";
+import { squadLink } from "./features/community/link";
 import gameMark from "./assets/deadlock/mark.webp";
 import Catalog from "./features/store/Catalog";
 import ModDrawer from "./features/store/ModDrawer";
@@ -155,14 +155,13 @@ export default function App() {
   );
   // the first start opens the panel with its labels; the player's own choice is never touched
   useEffect(() => {
-    // "shown once" also when the app is closed with the welcome screen still open
+    // the first start opens the wide sidebar, so that the pages are named
     try {
-      if (welcome) localStorage.setItem("kae.welcome", "1");
+      if (!localStorage.getItem("kae.welcome") && !localStorage.getItem("kea.appearance")) setAppearance({ rail: "open" });
+      localStorage.setItem("kae.welcome", "1");
     } catch {
-      /* storage can be unavailable; it just shows again next time */
+      /* storage can be unavailable */
     }
-    if (welcome && !localStorage.getItem("kea.appearance")) setAppearance({ rail: "open" });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only at start
   }, []);
   useNsfwAttribute();
   const railRef = useRef<HTMLElement>(null);
@@ -188,22 +187,6 @@ export default function App() {
   const [update, setUpdate] = useState<UpdateInfo | null>(null);
   const [maximized, setMaximized] = useState(false);
   // the first start shows what the manager is; it never comes back once closed
-  const [welcome, setWelcome] = useState(() => {
-    try {
-      return !localStorage.getItem("kae.welcome");
-    } catch {
-      return false;
-    }
-  });
-  const closeWelcome = (to?: View) => {
-    setWelcome(false);
-    if (to) setView(to);
-    try {
-      localStorage.setItem("kae.welcome", "1");
-    } catch {
-      /* it just shows again next time */
-    }
-  };
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [section, setSection] = useState<Section>("general");
   const [queue, setQueue] = useState<QueueRow[]>([]);
@@ -1557,6 +1540,12 @@ export default function App() {
           <Minecraft page={mcPage} onGo={(p) => crossfade(() => setMcPage(p))} />
         ) : view === "home" ? (
           <Home
+            onImportOwn={() => setDmmOpen(true)}
+            onInvite={(text) => {
+              const squad = squadLink(text);
+              if (squad) return (openSquad(squad), setView("friends"));
+              void importProfileCode(text);
+            }}
             build={activeProfile ? {
               name: activeProfile.name,
               changed,
@@ -1623,7 +1612,7 @@ export default function App() {
         ) : view === "album" ? (
           <Suspense fallback={null}><Album mods={installed} foreign={foreign} groups={groups} known={known} contents={contents} queue={queue} installedIds={installedIds} queuedIds={queuedModIds} onOpen={setOpen} onFind={(text) => { setSearch((x) => ({ text, n: x.n + 1 })); setView("catalog"); }} onBack={() => setView("skins")} onChanged={() => { markChanged(); void refresh(); void loadQueue(); }} onSay={(text, failed) => setActivity(failed?.length ? { kind: "error", text: failed.join("; ") } : { kind: "ok", text })} /></Suspense>
         ) : view === "stats" ? (
-          <Stats />
+          <Stats onFind={(text) => { setSearch((x) => ({ text, n: x.n + 1 })); setView("catalog"); }} />
         ) : view === "crosshair" ? (
           setup(<CrosshairPage gameFound={!!game} gameRunning={running} />)
         ) : view === "moments" ? (
@@ -1735,7 +1724,6 @@ export default function App() {
 
       </div>
 
-      <Leave ms={420}>{welcome && <Welcome onDone={closeWelcome} onSkip={() => (hideOnboarding(), closeWelcome())} />}</Leave>
       <TooltipLayer />
       <Leave>
         {dropping && (

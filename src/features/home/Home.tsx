@@ -41,6 +41,10 @@ type Props = {
   showOnboarding: boolean;
   onHideOnboarding: () => void;
   onPlay: () => void;
+  /** Bring mods over from another manager. */
+  onImportOwn: () => void;
+  /** A squad link or a build code a friend sent. */
+  onInvite: (text: string) => void;
   /** The build in use, and how the mods in the game differ from it. */
   build: { name: string; changed: boolean; added: number; removed: number; onSave: () => void; onPick: () => void } | null;
   friends: React.ReactNode;
@@ -51,7 +55,8 @@ type Props = {
 /** GameBanana serves a 530 px thumbnail by default; an 800 px version of the same file exists and is sharp enough for the hero. */
 const larger = (url: string) => url.replace("/530-90_", "/800-90_");
 
-export default function Home({ installed, groups, known, report, busy, loaded, attention, queuedIds, onInstall, onOpen, onToggle, onToggleForeign, onUpdate, onGo, game, filesMissing, launched, showOnboarding, onHideOnboarding, onPlay, onBrowse, build, friends }: Props) {
+export default function Home({ installed, groups, known, report, busy, loaded, attention, queuedIds, onInstall, onOpen, onToggle, onToggleForeign, onUpdate, onGo, game, filesMissing, launched, showOnboarding, onHideOnboarding, onPlay, onBrowse, build, friends, onImportOwn, onInvite }: Props) {
+  const [invite, setInvite] = useState("");
   const { t, i18n } = useTranslation();
   const lang = i18n.language.startsWith("en") ? "en" : "ru";
   const news = useRemote("news", parseNews, lang);
@@ -155,6 +160,7 @@ export default function Home({ installed, groups, known, report, busy, loaded, a
       )}
 
       {first ? (
+        <div className="first-grid">
         <div className="first">
           <div className="rowbar-head">
             <h3 className="rowbar-title">{t("home.firstPick")}</h3>
@@ -184,6 +190,21 @@ export default function Home({ installed, groups, known, report, busy, loaded, a
               </li>
             ))}
           </ul>
+          {game && <p className="note first-found">✓ {t("settings.game.current", { path: game.root })} <button type="button" className="btn btn-sm btn-quiet" onClick={() => onGo("settings")}>{t("home.otherFolder")}</button></p>}
+        </div>
+        <aside className="first-doors">
+          <div className="panel">
+            <h3 className="panel-title">{t("home.bringTitle")}</h3>
+            <p className="note">{t("home.bringText")}</p>
+            <button type="button" className="btn" onClick={onImportOwn}>{t("home.bring")}</button>
+          </div>
+          <form className="panel" onSubmit={(e) => (e.preventDefault(), invite.trim() && onInvite(invite.trim()))}>
+            <h3 className="panel-title">{t("home.friendTitle")}</h3>
+            <input className="field" value={invite} placeholder={t("home.friendHint")} aria-label={t("home.friendHint")} onChange={(e) => setInvite(e.target.value)} />
+            <button type="submit" className="btn" disabled={!invite.trim()}>{t("home.friendOpen")}</button>
+          </form>
+          <PartnerCard url={PARTNER_URL} />
+        </aside>
         </div>
       ) : (
       <div className={`home ${show.hero && show.mine ? "" : "home-solo"} ${build ? "home-with-build" : ""}`}>

@@ -1047,6 +1047,7 @@ export default function Instances(p: Common & { running: Record<string, boolean>
     const by = (a: Instance, b: Instance) => (sort === "name" ? a.name.localeCompare(b.name) : sort === "created" ? b.created - a.created : b.last_played - a.last_played || b.created - a.created);
     return list.sort((a, b) => Number(pins.includes(b.id)) - Number(pins.includes(a.id)) || by(a, b));
   }, [instances, query, sort, pins]);
+  const last = [...instances].sort((a, b) => b.last_played - a.last_played)[0];
   const togglePin = (id: string) => {
     const next = pins.includes(id) ? pins.filter((x) => x !== id) : [...pins, id];
     setPins(next);
@@ -1161,7 +1162,23 @@ export default function Instances(p: Common & { running: Record<string, boolean>
       {instances.length === 0 ? (
         <Onboarding {...p} cfg={p.cfg} onCreate={() => setCreating(true)} onImport={() => void importPack()} />
       ) : (
-        shown.length === 0 ? (
+        <>
+        {last && !query && (
+          <div className="mc-last block">
+            <Cover i={last} uri={covers[last.id]} />
+            <div>
+              <small>{t("mc.lastPlayed")}</small>
+              <h2 title={last.name}>{last.name}</h2>
+              <span className="note">{last.mc_version} · {t(`mc.loaders.${last.loader}`)}</span>
+            </div>
+            <button type="button" className="btn" onClick={() => setOpenId(last.id)}>{t("mc.open")}</button>
+            <button type="button" className="btn btn-primary btn-play" disabled={!!p.busy || running[last.id]} onClick={() => void p.play(last)}>
+              <Icon name="play" />
+              {p.busy === `play:${last.id}` ? t("mc.preparing") : running[last.id] ? t("mc.runningNow") : t("mc.play")}
+            </button>
+          </div>
+        )}
+        {shown.length === 0 ? (
           <p className="note">{t("mc.noMatch")}</p>
         ) : view === "list" ? (
           <ul className="mc-rows">
@@ -1205,7 +1222,8 @@ export default function Instances(p: Common & { running: Record<string, boolean>
               </li>
             ))}
           </ul>
-        )
+        )}
+        </>
       )}
       <Leave top>{codeOpen && <CodeImport {...p} onClose={() => setCodeOpen(false)} />}</Leave>
       <Leave top>{creating && <Create {...p} onClose={() => setCreating(false)} />}</Leave>

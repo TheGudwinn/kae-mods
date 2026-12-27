@@ -13,7 +13,7 @@ type Found = { account_id: number; personaname: string; avatarfull?: string; ava
 type Tab = "overview" | "matches" | "heroes";
 const TABS: Tab[] = ["overview", "matches", "heroes"];
 
-export default function Stats() {
+export default function Stats({ onFind }: { onFind: (hero: string) => void }) {
   const { t, i18n } = useTranslation();
   const ru = i18n.language.startsWith("ru");
   const { me, code, signIn } = useSiteAccount((e) => {
@@ -129,7 +129,7 @@ export default function Stats() {
               ))}
             </div>
           </div>
-          {sum.recent.length === 0 ? <p className="empty">{t("stats.none")}</p> : tab === "overview" ? <Overview sum={sum} ru={ru} /> : tab === "heroes" ? <Heroes sum={sum} ru={ru} /> : <Matches key={mode} list={sum.recent} ru={ru} step={20} />}
+          {sum.recent.length === 0 ? <p className="empty">{t("stats.none")}</p> : tab === "overview" ? <Overview sum={sum} ru={ru} onFind={onFind} /> : tab === "heroes" ? <Heroes sum={sum} ru={ru} /> : <Matches key={mode} list={sum.recent} ru={ru} step={20} />}
         </>
       )}
     </section>

@@ -4303,3 +4303,18 @@ input.range.range:disabled { opacity: 0.4; cursor: default; }
 .perf-rest li { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-radius: 14px; background: var(--ink-1); }
 .perf-rest li > div { flex: 1; min-width: 0; }
 .perf-rest small { display: block; color: var(--muted); }
+
+/* first launch: the home page with three doors */
+.first-grid { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr); gap: var(--gap); align-items: start; }
+.first-grid .first { min-width: 0; }
+.first-grid .catalog-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.first-doors { display: grid; gap: var(--gap); }
+.first-doors .panel { display: grid; gap: 10px; }
+.first-doors .partner-card { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; }
+.first-found { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+@media (max-width: 900px) { .first-grid { grid-template-columns: minmax(0, 1fr); } }
+/* minecraft: the world played last, one press from the game */
+.mc-last { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; margin-bottom: 14px; padding: 18px; }
+.mc-last > div:nth-child(2) { flex: 1; min-width: 180px; }
+.mc-last h2 { margin: 2px 0; font-size: 28px; }
+.mc-last small { color: var(--muted); }

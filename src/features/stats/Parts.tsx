@@ -63,11 +63,12 @@ export function Head({ sum, ru, name, avatar, id, onSite }: { sum: Summary; ru: 
   );
 }
 
-export function Overview({ sum, ru }: { sum: Summary; ru: boolean }) {
+export function Overview({ sum, ru, onFind }: { sum: Summary; ru: boolean; onFind?: (hero: string) => void }) {
   const { t } = useTranslation();
   const wr = pct(sum.wins, sum.games);
   return (
     <>
+      <Matches list={sum.recent.slice(0, 6)} ru={ru} step={6} title={t("stats.recent")} />
       <div className="st-top">
         <section className="block st-wr">
           <h3>{t("stats.winrate")}</h3>
@@ -91,9 +92,8 @@ export function Overview({ sum, ru }: { sum: Summary; ru: boolean }) {
           </div>
         </section>
         <section className="block st-cells">
-          <div><h3>KDA</h3><b>{sum.kda.toFixed(2)}</b></div>
           <div><h3>{t("stats.perMin")}</h3><b>{Math.round(sum.perMin)}</b></div>
-          <div><h3>{t("stats.games")}</h3><b>{sum.games}</b>{sum.abandons > 0 && <small>{t("stats.left", { n: sum.abandons })}</small>}</div>
+          {sum.abandons > 0 && <div><h3>{t("stats.abandon")}</h3><b>{sum.abandons}</b></div>}
           <div><h3>{t("stats.avgMin")}</h3><b>{sum.avgMinutes.toFixed(1)} <small>{t("stats.min")}</small></b></div>
         </section>
       </div>
@@ -101,12 +101,15 @@ export function Overview({ sum, ru }: { sum: Summary; ru: boolean }) {
         <section className="block">
           <h3>{t("stats.top")}</h3>
           <ul className="st-bento">
-            {sum.heroes.slice(0, 5).map((h) => (
+            {sum.heroes.slice(0, 5).map((h, i) => (
               <li key={h.id} style={{ ["--hero" as string]: HEROES[h.id]?.color ?? "var(--ink-3)" }}>
                 {heroPicture(h.id) && <img src={heroPicture(h.id)} alt="" loading="lazy" />}
                 <span>{heroName(h.id, ru)}</span>
                 <b className={tone(pct(h.wins, h.games))}>{pct(h.wins, h.games)}%</b>
                 <small>{t("stats.gamesN", { n: h.games })}</small>
+                {onFind && i < 3 && (
+                  <button type="button" className="btn btn-sm st-find" onClick={() => onFind(heroName(h.id, false))}>{t("stats.findSkin")}</button>
+                )}
               </li>
             ))}
           </ul>
@@ -116,7 +119,6 @@ export function Overview({ sum, ru }: { sum: Summary; ru: boolean }) {
           {sum.badge && <Ladder badge={sum.badge} peak={sum.peak} ru={ru} />}
         </div>
       </div>
-      <Matches list={sum.recent.slice(0, 5)} ru={ru} step={5} title={t("stats.recent")} />
     </>
   );
 }

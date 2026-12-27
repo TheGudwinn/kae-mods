@@ -105,3 +105,9 @@
 }
 .stats > .block, .st-top > .st-wr, .st-cols > .block, .st-stack > .block { padding: 20px 22px 22px; }
 .st-bento img { -webkit-mask: linear-gradient(90deg, transparent, #000 28%); mask: linear-gradient(90deg, transparent, #000 28%); }
+
+.stats .view-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.stats .view-head .view-sub { display: none; }
+.stats .stats-search { margin: 0; padding: 0; background: none; border: 0; box-shadow: none; max-width: 460px; }
+.stats .stats-search label { display: none; }
+.st-bento .st-find { position: relative; z-index: 1; justify-self: start; }
