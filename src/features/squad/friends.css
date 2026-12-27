@@ -27,3 +27,15 @@
 .fr-acts { display: flex; flex-wrap: wrap; gap: 8px; }
 
 .rail-faces-box { display: flex; justify-content: center; flex: none; }
+
+/* the friends page: people on the left, the chosen one beside */
+.team { display: grid; grid-template-columns: minmax(210px, 260px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.team-list { display: grid; gap: 4px; margin: 0; padding: 10px; list-style: none; }
+.team-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px; border: 0; border-radius: 14px; background: transparent; color: var(--text); text-align: left; cursor: pointer; }
+.team-row:hover { background: var(--ink-2); }
+.team-row[aria-current="page"] { background: var(--ink-3); }
+.team-row > span:nth-child(2) { display: grid; flex: 1; min-width: 0; }
+.team-row b, .team-row small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.team-row small { color: var(--muted); }
+.team-pane { min-width: 0; }
+@media (max-width: 900px) { .team { grid-template-columns: minmax(0, 1fr); } }

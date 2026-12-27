@@ -2617,6 +2617,9 @@
     }
   },
   "friends": {
+    "squadSub": "looks, parcels, weekly theme",
+    "inviteSub": "find and invite",
+    "codesSub": "no account, by a code",
     "title": "Steam friends",
     "guest": "After you sign in with Steam, friends who use Kae Mods show up here.",
     "consent": "The launcher reads your friend list from the Steam files and sends kaemods.cc only the account numbers. The site does not keep the list. Friends who turned the search on will see you, and you them. You can turn it off at any time.",
