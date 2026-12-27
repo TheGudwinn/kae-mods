@@ -123,6 +123,7 @@
     "modsOn": "mods on: {{count}}"
   },
   "catalog": {
+    "filters": "Filters",
     "getting": "Downloading {{pct}}%",
     "placing": "Installing…",
     "paused": "Paused",

@@ -129,6 +129,7 @@ export default function Catalog({ installedIds, queued, own, onToggle, busy, onO
   const [hideInstalled, setHideInstalled] = useState(false);
   const [onlyFavs, setOnlyFavs] = useState(false);
   const picks = compare.use();
+  const [tune, setTune] = useState(false);
   const translating = autoTranslate.use();
   const favs = favMods.use();
   const favIds = new Set(favs.map((m) => m.id));
@@ -286,9 +287,18 @@ export default function Catalog({ installedIds, queued, own, onToggle, busy, onO
           />
           </span>
           )}
-          <button type="button" className="btn btn-sm" aria-pressed={picks.marking} onClick={() => compare.marking(!picks.marking)}>
+          <button type="button" className="btn btn-sm filters-btn" aria-expanded={tune} onClick={() => setTune(!tune)}>
+            <Icon name="sliders" size={16} />
+            {t("catalog.filters")}
+            {(onlyFavs || hideInstalled) && <span className="seg-count">{Number(onlyFavs) + Number(hideInstalled)}</span>}
+          </button>
+          <button type="button" className="btn btn-sm filters-btn cmp-btn" aria-pressed={picks.marking} onClick={() => compare.marking(!picks.marking)}>
+            <Icon name="layers" size={16} />
             {t("compare.start")}
           </button>
+        </div>
+        {tune && (
+          <div className="filters-row">
           <button type="button" className="btn btn-sm" aria-pressed={translating} title={t("translate.hint")} onClick={() => autoTranslate.set(!translating)}>
             {t("translate.auto")}
           </button>
@@ -303,7 +313,8 @@ export default function Catalog({ installedIds, queued, own, onToggle, busy, onO
           <button className="btn-icon lib-reset" disabled={!dirty} aria-label={t("catalog.reset")} title={t("catalog.reset")} onClick={reset}>
             <Icon name="undo" size={16} />
           </button>
-        </div>
+          </div>
+        )}
         {sounds && <SoundVolume />}
         {searching && section && (
           <button className="chip chip-off" onClick={() => (setCategory(null), setSub(null), setPage(1))} title={t("catalog.sectionOff")}>

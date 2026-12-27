@@ -121,6 +121,7 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
   const [picked, setPicked] = useState<Set<string>>(new Set()); // tiles selected for a bulk action
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<Status>("all");
+  const [tune, setTune] = useState(false);
   const [kind, setKind] = useState("");
   const [hero, setHero] = useState("");
   const [sort, setSort] = useState<Sort>("load");
@@ -562,14 +563,23 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
                 </button>
               ))}
             </div>
-            <Select className="select-filter" label={t("library.filterHero")} value={hero} onChange={setHero} options={[{ value: "", label: t("library.allHeroes"), short: t("library.filterHero") }, ...heroes.map((h) => ({ value: h, label: h, icon: portrait(h) }))]} />
-            <Select className="select-filter" label={t("library.filterKind")} value={kind} onChange={setKind} options={[{ value: "", label: t("library.allKinds"), short: t("library.shortKind") }, ...kinds.map((k) => ({ value: k, label: t(`kind.${k}`) }))]} />
-            <Select className="select-filter select-sort" label={t("library.sort")} value={sort} onChange={(v) => setSort(v as Sort)} options={(["load", "name", "size", "state"] as const).map((v) => ({ value: v, label: t(`library.sort_${v}`), short: t(`library.sortShort_${v}`) }))} />
-            {/* always in place: a button that comes and goes would push the row onto a second line */}
-            <button className="btn-icon lib-reset" disabled={!filtered} aria-label={t("library.resetFilters")} title={t("library.resetFilters")} onClick={reset}>
-              <Icon name="undo" size={16} />
+            <button type="button" className="btn btn-sm filters-btn" aria-expanded={tune} onClick={() => setTune(!tune)}>
+              <Icon name="sliders" size={16} />
+              {t("library.filters")}
+              {(!!hero || !!kind) && <span className="seg-count">{Number(!!hero) + Number(!!kind)}</span>}
             </button>
           </div>
+        </div>
+      )}
+      {total > 0 && tune && (
+        <div className="filters-row">
+          <Select className="select-filter" label={t("library.filterHero")} value={hero} onChange={setHero} options={[{ value: "", label: t("library.allHeroes"), short: t("library.filterHero") }, ...heroes.map((h) => ({ value: h, label: h, icon: portrait(h) }))]} />
+          <Select className="select-filter" label={t("library.filterKind")} value={kind} onChange={setKind} options={[{ value: "", label: t("library.allKinds"), short: t("library.shortKind") }, ...kinds.map((k) => ({ value: k, label: t(`kind.${k}`) }))]} />
+          <Select className="select-filter select-sort" label={t("library.sort")} value={sort} onChange={(v) => setSort(v as Sort)} options={(["load", "name", "size", "state"] as const).map((v) => ({ value: v, label: t(`library.sort_${v}`), short: t(`library.sortShort_${v}`) }))} />
+          {/* always in place: a button that comes and goes would push the row onto a second line */}
+          <button className="btn-icon lib-reset" disabled={!filtered} aria-label={t("library.resetFilters")} title={t("library.resetFilters")} onClick={reset}>
+            <Icon name="undo" size={16} />
+          </button>
         </div>
       )}
 

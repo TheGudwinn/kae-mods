@@ -236,7 +236,8 @@ export default function SquadPage({ byHero, mods, groups, onChanged, onAlbum, un
         {squad && (
           <>
             <span className="pt-gap" />
-            <button type="button" className="btn btn-sm btn-danger" disabled={locked} onClick={() => setAsk(own ? "delete" : "leave")}>
+            <button type="button" className="btn btn-sm sq-drop" disabled={locked} onClick={() => setAsk(own ? "delete" : "leave")}>
+              <Icon name={own ? "trash" : "close"} size={14} />
               {t(own ? "squad.delete" : "squad.leave")}
             </button>
           </>

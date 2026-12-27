@@ -123,6 +123,7 @@
     "modsOn": "вкл. модов: {{count}}"
   },
   "catalog": {
+    "filters": "Фильтры",
     "getting": "Ставится {{pct}}%",
     "placing": "Устанавливается…",
     "paused": "Пауза",

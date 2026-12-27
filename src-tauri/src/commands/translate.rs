@@ -6,10 +6,10 @@ use super::*;
 /// Longer descriptions are cut: the address takes a few thousand characters.
 const MAX_CHARS: usize = 5000;
 
+/// The first address answers `[["text","en"]]`.
 fn join(answer: &serde_json::Value) -> Option<String> {
-    let parts = answer.get(0)?.as_array()?;
-    let text: String = parts.iter().filter_map(|p| p.get(0)?.as_str()).collect();
-    (!text.is_empty()).then_some(text)
+    let text = answer.get(0)?.get(0)?.as_str()?;
+    (!text.is_empty()).then(|| text.to_string())
 }
 
 #[tauri::command]
@@ -20,7 +20,7 @@ pub async fn translate(state: State<'_, AppState>, text: String, lang: String) -
     let answer = state
         .net
         .client()
-        .post(format!("https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl={to}&dt=t"))
+        .post(format!("https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=auto&tl={to}"))
         .header("content-type", "application/x-www-form-urlencoded;charset=UTF-8")
         .body(form.query().unwrap_or_default().to_string())
         .timeout(std::time::Duration::from_secs(10))
@@ -40,7 +40,7 @@ mod tests {
 
     #[test]
     fn pieces_of_the_answer_are_joined() {
-        let v: serde_json::Value = serde_json::from_str(r#"[[["Привет. ","Hi. "],["Мир","World"]],null,"en"]"#).unwrap();
+        let v = serde_json::json!([["Привет. Мир", "en"]]);
         assert_eq!(join(&v).as_deref(), Some("Привет. Мир"));
         assert_eq!(join(&serde_json::json!({"error": 1})), None);
     }

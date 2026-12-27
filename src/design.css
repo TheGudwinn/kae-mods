@@ -4373,3 +4373,13 @@ input.range.range:disabled { opacity: 0.4; cursor: default; }
 .home.home-with-build > .popular { grid-area: 3 / 1; }
 .home.home-with-build > .side { grid-row: 1 / span 3; }
 .home.home-with-build { grid-template-rows: auto auto 1fr; }
+
+/* one "Filters" button; what it holds opens as a row below */
+.btn.btn-sm.filters-btn:not(.btn-play):not(.btn-primary) { display: inline-flex; flex: none; align-items: center; gap: 8px; height: 40px; padding: 0 16px; }
+.btn.btn-sm.filters-btn[aria-expanded="true"]:not(.btn-play):not(.btn-primary) { background: var(--ink-3); }
+.btn.btn-sm.cmp-btn[aria-pressed="true"]:not(.btn-play):not(.btn-primary) { background: var(--text); border-color: var(--text); color: var(--ink-0); }
+.filters-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 8px 0 0; animation: cat-in 220ms var(--ease-out); }
+.filters-row .select { width: 196px; }
+.filters-row .lib-reset { margin-left: auto; }
+.cat-filters-end { flex: 1; }
+@media (prefers-reduced-motion: reduce) { .filters-row { animation: none; } }
