@@ -534,6 +534,9 @@
     "restored": "Build “{{name}}” has its previous contents again."
   },
   "settings": {
+    "all": "All settings",
+    "groupApp": "Launcher",
+    "groupGame": "Game",
     "title": "Settings",
     "subtitle": "Network, mirrors and game folder. Changes apply right after saving, no restart needed.",
     "save": "Save",

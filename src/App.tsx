@@ -50,6 +50,7 @@ import Icon from "./components/Icons";
 import Select from "./components/Select";
 import Confirm, { type ConfirmState } from "./components/Confirm";
 import History, { type HistoryItem } from "./components/History";
+import SetupNav, { type Section, type SetupPage } from "./features/settings/SetupNav";
 import DownloadsPop from "./features/downloads/DownloadsPop";
 import { setAppearance, useAppearance, useEffectiveWallpaper, useWallpaper, wallVideo } from "./lib/appearance";
 import Home from "./features/home/Home";
@@ -204,6 +205,7 @@ export default function App() {
     }
   };
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [section, setSection] = useState<Section>("general");
   const [queue, setQueue] = useState<QueueRow[]>([]);
   // bumped when an update ends, so the history on the downloads page is read again
   const [historyKey, setHistoryKey] = useState(0);
@@ -1330,7 +1332,12 @@ export default function App() {
     </div>
   );
   // settings, the checks, performance, the crosshair and the clips share one rail item; builds and profiles share another
-  const diagTabs = tabBar(["settings", "fixes", "performance", "crosshair", "moments"], (id) => (id === "settings" ? t("nav.settings") : id === "fixes" ? <>{t("nav.fixes")}{patchBadge > 0 && <span className="tab-badge">{patchBadge}</span>}</> : t(`nav.${id}`)), t("nav.settings"));
+  const setup = (page: React.ReactNode) => (
+    <div className="setup">
+      <SetupNav view={view as "settings" | SetupPage} section={section} badge={patchBadge} onSection={(x) => (setSection(x), view === "settings" || setView("settings"))} onPage={setView} />
+      <div className="setup-page">{page}</div>
+    </div>
+  );
   const buildTabs = tabBar(["profiles", "community"], (id) => t(`nav.${id}`), t("nav.profilesAll"));
   const navName = (id: View) => (id === "profiles" ? t("nav.profilesAll") : t(`nav.${id}`));
   const hint = (id: View) => `${navName(id)}  ·  Alt+${order.indexOf(id) + 1}`;
@@ -1599,9 +1606,8 @@ export default function App() {
             historyKey={historyKey}
           />
         ) : view === "settings" ? (
-          <>
-          {diagTabs}
-          <Settings
+          setup(<Settings
+            tab={section}
             game={game}
             onCheckUpdate={checkUpdate}
             onDirty={onSettingsDirty}
@@ -1609,8 +1615,7 @@ export default function App() {
               void detectGame();
               void refresh();
             }}
-          />
-          </>
+          />)
         ) : view === "skins" || view === "friends" ? (
           <Suspense fallback={null}><Skins key={view} team={view === "friends"} mods={installed} groups={groups} known={known} contents={contents} gameFound={!!game} onToggle={toggle} onToggleForeign={toggleForeign} onAlbum={() => setView("album")} onCity={() => setView("city")} onGoCatalog={() => setView("catalog")} onFind={(text) => { setSearch((x) => ({ text, n: x.n + 1 })); setView("catalog"); }} onChanged={() => (markChanged(), void refresh())} /></Suspense>
         ) : view === "city" ? (
@@ -1620,23 +1625,13 @@ export default function App() {
         ) : view === "stats" ? (
           <Stats />
         ) : view === "crosshair" ? (
-          <>
-            {diagTabs}
-            <CrosshairPage gameFound={!!game} gameRunning={running} />
-          </>
+          setup(<CrosshairPage gameFound={!!game} gameRunning={running} />)
         ) : view === "moments" ? (
-          <>
-            {diagTabs}
-            <MomentsPage gameFound={!!game} gameRunning={running} onModInstalled={() => (markChanged(), void refresh())} />
-          </>
+          setup(<MomentsPage gameFound={!!game} gameRunning={running} onModInstalled={() => (markChanged(), void refresh())} />)
         ) : view === "performance" ? (
-          <>
-            {diagTabs}
-            <Performance />
-          </>
+          setup(<Performance />)
         ) : view === "fixes" ? (
-          <>
-            {diagTabs}
+          setup(
           <Fixes
             game={game}
             compat={compat}
@@ -1658,7 +1653,7 @@ export default function App() {
               void refresh();
             }}
           />
-          </>
+          )
         ) : view === "community" ? (
           <>
           {buildTabs}

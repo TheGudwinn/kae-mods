@@ -12,6 +12,7 @@ import McSettings from "./McSettings";
 import Appearance from "./Appearance";
 import SiteAccount from "../account/SiteAccount";
 import Select from "../../components/Select";
+import type { Section } from "./SetupNav";
 import partnerLogo from "../../assets/partner/sleepnews.png";
 
 type Props = {
@@ -21,9 +22,10 @@ type Props = {
   onCheckUpdate: () => Promise<UpdateInfo | null>;
   /** Something is typed but not saved: leaving the page would lose it. */
   onDirty: (dirty: boolean) => void;
+  /** The part of the settings the list on the left points at. */
+  tab: Section;
 };
 
-const SECTIONS = ["general", "game", "network", "updates", "apps"] as const;
 
 type Form = {
   mode: ProxyMode;
@@ -53,7 +55,7 @@ const fromView = (v: SettingsView): Form => ({
   endpoints: v.update_endpoints.join("\n"),
 });
 
-export default function Settings({ game, onSaved, onCheckUpdate, onDirty }: Props) {
+export default function Settings({ game, onSaved, onCheckUpdate, onDirty, tab }: Props) {
   const { t, i18n: i } = useTranslation();
   const [view, setView] = useState<SettingsView | null>(null);
   const [form, setForm] = useState<Form | null>(null);
@@ -65,7 +67,6 @@ export default function Settings({ game, onSaved, onCheckUpdate, onDirty }: Prop
   const [version, setVersion] = useState<string | null>(null);
   const [updateNote, setUpdateNote] = useState<string | null>(null);
   const [updChecking, setUpdChecking] = useState(false);
-  const [tab, setTab] = useState<(typeof SECTIONS)[number]>("general");
 
   useEffect(() => {
     call<string>("app_version").then(setVersion, () => {});
@@ -182,14 +183,7 @@ export default function Settings({ game, onSaved, onCheckUpdate, onDirty }: Prop
   return (
     <section className="view">
       <header className="view-head">
-        <h1 className="view-title">{t("settings.title")}</h1>
-        <div className="tabs sub-tabs" role="tablist" aria-label={t("settings.title")}>
-          {SECTIONS.map((id) => (
-            <button key={id} type="button" role="tab" aria-selected={tab === id} className={`tab ${tab === id ? "tab-on" : ""}`} onClick={() => setTab(id)}>
-              {t(`settings.sections.${sectionKey(id)}.title`)}
-            </button>
-          ))}
-        </div>
+        <h1 className="view-title">{t(`settings.sections.${sectionKey(tab)}.title`)}</h1>
       </header>
 
       <div className="settings" hidden={tab !== "general"}>
