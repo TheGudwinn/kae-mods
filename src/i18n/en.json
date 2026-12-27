@@ -123,6 +123,7 @@
     "modsOn": "mods on: {{count}}"
   },
   "catalog": {
+    "order": "Order",
     "filters": "Filters",
     "getting": "Downloading {{pct}}%",
     "placing": "Installing…",
@@ -2267,6 +2268,8 @@
     "waiting_other": "Already in the queue: {{count}}."
   },
   "looks": {
+    "whatSkins": "A skin is one mod for a hero: it changes how the hero looks.",
+    "whatLooks": "A look is a ready set for a hero: skin, sounds and colours. Save it once, put it on in one click, send it to a friend as a code.",
     "tabSkins": "Skins",
     "tabLooks": "Looks",
     "tabs": "What to show",
@@ -2480,6 +2483,8 @@
     }
   },
   "squad": {
+    "loading": "Loading the squad…",
+    "how": {"parcels": "A surprise for a friend from your skins: press “Send”, pick a skin and add a few words. What is inside shows only when unpacked. What is sent to you appears here too.", "week": "One theme a week. 1) Dress a hero to fit it. 2) Press “Hand in a look”. 3) When everyone has, vote for the best.", "album": "Collect the heroes of one world together: 1) pick a world, 2) take a hero, 3) dress it in the skin. When every place is taken you get a shared poster."},
     "tabs": { "team": "Members", "parcels": "Parcels", "week": "Theme of the week", "album": "Shared album" },
     "pick": {
       "skin": "Skin",

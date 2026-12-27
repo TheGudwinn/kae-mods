@@ -111,7 +111,12 @@ export default function Stats({ onFind }: { onFind: (hero: string) => void }) {
           {code ? <p className="note" role="status">{t("stats.waiting", { code })}</p> : <button className="btn btn-primary" onClick={() => void signIn()}>{t("community.signIn")}</button>}
         </EmptyState>
       )}
-      {state === "loading" && <p className="empty">{t("stats.loading")}</p>}
+      {state === "loading" && (
+        <div className="st-wait" role="status">
+          <span className="note">{t("stats.loading")}</span>
+          {Array.from({ length: 6 }, (_, i) => <i key={i} className="skeleton" />)}
+        </div>
+      )}
 
       {sum && whole && id !== null && state !== "loading" && (
         <>

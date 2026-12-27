@@ -251,7 +251,25 @@ export default function SquadPage({ byHero, mods, groups, onChanged, onAlbum, un
         </div>
       )}
 
-      {squad && (
+      {!error && (list === null || (list.length > 0 && !squad)) && (
+        <div className="sq-wait" role="status">
+          <span className="note">{t("squad.loading")}</span>
+          <i className="skeleton sq-wait-stage" />
+          <i className="skeleton" />
+        </div>
+      )}
+
+      {squad && now !== "team" && (
+        <header className="sq-head">
+          <h2>{t(`squad.tabs.${now}`)}</h2>
+          <p className="note">{t(`squad.how.${now}`)}</p>
+          {note && <p className="note" role="status">{note}</p>}
+        </header>
+      )}
+      {part && now === "parcels" && <Parcels key={squad!.id} {...part} />}
+      {part && now === "week" && <Week key={squad!.id} {...part} week={squad!.week!} />}
+      {part && now === "album" && <TeamAlbum key={squad!.id} {...part} album={squad!.album!} installed={installedIds} onAlbum={onAlbum} />}
+      {squad && now === "team" && (
         <>
           <section className="block wd-stage">
             <div className="wd-bar">
@@ -350,9 +368,6 @@ export default function SquadPage({ byHero, mods, groups, onChanged, onAlbum, un
           ))}
         </div>
       )}
-      {part && now === "parcels" && <Parcels key={squad!.id} {...part} />}
-      {part && now === "week" && <Week key={squad!.id} {...part} week={squad!.week!} />}
-      {part && now === "album" && <TeamAlbum key={squad!.id} {...part} album={squad!.album!} installed={installedIds} onAlbum={onAlbum} />}
 
       {squad && now === "team" && (
         <ul className="sq-list">

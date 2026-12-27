@@ -4383,3 +4383,32 @@ input.range.range:disabled { opacity: 0.4; cursor: default; }
 .filters-row .lib-reset { margin-left: auto; }
 .cat-filters-end { flex: 1; }
 @media (prefers-reduced-motion: reduce) { .filters-row { animation: none; } }
+
+/* search stays open; "Filters" and "Compare" stand at the right */
+.bar-row .find-box, .bar-row .find-box:focus-within, .lib-bar.bar-row .find-box:focus-within { flex: 1 1 220px; min-width: 160px; cursor: text; }
+.bar-row .find-box > input { opacity: 1; }
+.lib-bar.bar-row .lib-filters { flex: 0 1 auto; }
+.lib-bar.bar-row .filters-btn { margin-left: auto; }
+/* the catalog bar follows the columns below: the field begins where the mods begin */
+.toolbar.bar-row.cat-bar { display: grid; grid-template-columns: 264px minmax(0, 1fr) auto auto; gap: 10px 18px; align-items: center; }
+.cat-bar > .seg { justify-self: start; }
+.cat-bar > .filters-btn { margin-left: -8px; }
+@media (max-width: 1150px) { .toolbar.bar-row.cat-bar { grid-template-columns: 216px minmax(0, 1fr) auto auto; column-gap: 14px; } .cat-bar > .filters-btn { margin-left: -4px; } }
+/* what "Filters" opens: one plate, the same in the library and the catalog */
+.filters-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin: 8px 0 0; padding: 14px 16px; border-radius: 20px; background: var(--ink-1); animation: none; }
+.filter-field { display: grid; gap: 5px; }
+.filter-field small { padding-left: 4px; font-size: 11.5px; color: var(--muted); }
+.filters-row .select { width: 196px; }
+.filter-pill { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border: 1px solid var(--edge-hi); border-radius: 999px; background: transparent; color: var(--muted); font: 500 13.5px var(--font-body); cursor: pointer; transition: background-color 180ms ease-out, color 180ms ease-out, border-color 180ms ease-out; }
+.filter-pill svg { opacity: 0.25; }
+.filter-pill:hover { color: var(--text); }
+.filter-pill[aria-pressed="true"] { border-color: var(--text); background: var(--text); color: var(--ink-0); }
+.filter-pill[aria-pressed="true"] svg { opacity: 1; }
+/* the row keeps the room of its buttons, so nothing moves under the pointer */
+.rack-quick, .rack-row:hover .rack-quick, .rack-row:focus-within .rack-quick { display: inline-flex; justify-content: flex-end; min-width: 196px; }
+.rack-quick { visibility: hidden; }
+.rack-row:hover .rack-quick, .rack-row:focus-within .rack-quick { visibility: visible; }
+.rack-actions .rack-quick .rack-toggle[aria-pressed="true"] { background: var(--text); color: var(--ink-0); }
+@media (max-width: 1280px) { .rack-quick, .rack-row:hover .rack-quick, .rack-row:focus-within .rack-quick { min-width: 172px; } }
+.open-page.btn.btn-sm:not(.btn-play):not(.btn-primary) { display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; border: 1px solid var(--edge-hi); }
+.hero-side .skins-empty { margin: 0 2px; padding: 12px 14px; border-radius: 14px; line-height: 1.45; }

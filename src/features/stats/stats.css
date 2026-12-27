@@ -115,3 +115,7 @@
 .stats .view-head { flex-direction: column; align-items: stretch; }
 .stats .stats-search { width: 100%; max-width: 720px; }
 .st-site { margin-left: 10px; }
+
+.st-wait { display: grid; gap: 12px; }
+.st-wait .skeleton { display: block; height: 62px; border-radius: 18px; }
+.st-wait .skeleton:first-of-type { height: 150px; }

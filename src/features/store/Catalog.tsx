@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { call, type Category, type Mod, type ModDetails, type Page, type Sort } from "../../lib/api";
 import { catClass, catName, compact, humanizeError } from "../../lib/format";
 import { SearchField } from "../../components/SearchField";
+import { Fold } from "../../components/Leave";
 import Select from "../../components/Select";
 import CatTree from "./CatTree";
 import { SoundPic, SoundVolume } from "./SoundPic";
@@ -264,7 +265,7 @@ export default function Catalog({ installedIds, queued, own, onToggle, busy, onO
           <h1 className="view-title">{t("catalog.title")}</h1>
           {onlyFavs ? <span className="stat">{t("catalog.found", { count: items.length })}</span> : data && !(searching && section) && <span className="stat">{t("catalog.found", { count: data.total })}</span>}
         </div>
-        <div className="toolbar bar-row">
+        <div className="toolbar bar-row cat-bar">
           <div className="seg" role="radiogroup" aria-label={t("catalog.title")}>
             {[false, true].map((s) => (
               <button key={String(s)} type="button" role="radio" aria-checked={sounds === s} className={`seg-btn ${sounds === s ? "seg-on" : ""}`} onClick={() => switchKind(s)}>
@@ -273,20 +274,6 @@ export default function Catalog({ installedIds, queued, own, onToggle, busy, onO
             ))}
           </div>
           <SearchField value={text} label={t("catalog.search")} onChange={setText} />
-          {!searching && (
-          <span className={`sort-wrap ${onlyFavs ? "is-off" : ""}`} inert={onlyFavs}>
-          <Select
-            label={t("catalog.sort.most_liked")}
-            className="select-sort"
-            value={sort}
-            onChange={(v) => {
-              setSort(v as Sort);
-              setPage(1);
-            }}
-            options={SORTS.map((s) => ({ value: s, label: t(`catalog.sort.${s}`) }))}
-          />
-          </span>
-          )}
           <button type="button" className="btn btn-sm filters-btn" aria-expanded={tune} onClick={() => setTune(!tune)}>
             <Icon name="sliders" size={16} />
             {t("catalog.filters")}
@@ -297,24 +284,33 @@ export default function Catalog({ installedIds, queued, own, onToggle, busy, onO
             {t("compare.start")}
           </button>
         </div>
-        {tune && (
+        <Fold open={tune}>
           <div className="filters-row">
-          <button type="button" className="btn btn-sm" aria-pressed={translating} title={t("translate.hint")} onClick={() => autoTranslate.set(!translating)}>
-            {t("translate.auto")}
-          </button>
-          <label className="check">
-            <input type="checkbox" checked={onlyFavs} onChange={(e) => setOnlyFavs(e.target.checked)} />
-            <span>{t("catalog.onlyFavs")}</span>
-          </label>
-          <label className="check">
-            <input type="checkbox" checked={hideInstalled} onChange={(e) => setHideInstalled(e.target.checked)} />
-            <span>{t("catalog.hideInstalled")}</span>
-          </label>
-          <button className="btn-icon lib-reset" disabled={!dirty} aria-label={t("catalog.reset")} title={t("catalog.reset")} onClick={reset}>
-            <Icon name="undo" size={16} />
-          </button>
+            <div className="filter-field">
+              <small>{t("catalog.order")}</small>
+              <Select
+                label={t("catalog.order")}
+                className="select-sort"
+                disabled={searching || onlyFavs}
+                value={sort}
+                onChange={(v) => {
+                  setSort(v as Sort);
+                  setPage(1);
+                }}
+                options={SORTS.map((s) => ({ value: s, label: t(`catalog.sort.${s}`) }))}
+              />
+            </div>
+            {([[onlyFavs, setOnlyFavs, "catalog.onlyFavs"], [hideInstalled, setHideInstalled, "catalog.hideInstalled"], [translating, autoTranslate.set, "translate.auto"]] as const).map(([on, set, key]) => (
+              <button key={key} type="button" className="filter-pill" aria-pressed={on} title={key === "translate.auto" ? t("translate.hint") : undefined} onClick={() => set(!on)}>
+                <Icon name="check" size={14} />
+                {t(key)}
+              </button>
+            ))}
+            <button type="button" className="btn-icon lib-reset" disabled={!dirty} aria-label={t("catalog.reset")} title={t("catalog.reset")} onClick={reset}>
+              <Icon name="undo" size={16} />
+            </button>
           </div>
-        )}
+        </Fold>
         {sounds && <SoundVolume />}
         {searching && section && (
           <button className="chip chip-off" onClick={() => (setCategory(null), setSub(null), setPage(1))} title={t("catalog.sectionOff")}>

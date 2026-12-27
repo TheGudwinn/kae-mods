@@ -35,7 +35,6 @@ export default function TeamAlbum({ squad, album, onSquad, locked, busy, error, 
   if (!album.world)
     return (
       <section className="sq-part">
-        <p className="note sq-lead">{t("squad.album.text")}</p>
         <ul className="alb-worlds">
           {albums.worlds.map((w) => (
             <li key={w.id}>

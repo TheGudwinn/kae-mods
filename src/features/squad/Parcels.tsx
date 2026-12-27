@@ -68,7 +68,6 @@ export default function Parcels({ squad, onSquad, byHero, locked, busy, error, r
 
   return (
     <section className="sq-part">
-      <p className="note sq-lead">{t("squad.parcels.text")}</p>
       <div className="pt-actions">
         {friends.map((m) => (
           <button key={m.id} type="button" className="btn" disabled={locked} onClick={() => setTo(m.id)}>

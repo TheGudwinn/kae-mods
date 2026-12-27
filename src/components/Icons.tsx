@@ -99,6 +99,8 @@ const paths: Record<string, ReactNode> = {
   ),
   bell: <path d="M6 16.5V11a6 6 0 1 1 12 0v5.5l1.5 1.5h-15L6 16.5ZM10 20.5a2 2 0 0 0 4 0" />,
   external: <path d="M9 5h10v10M19 5 8.5 15.5M5 9v10h10" />,
+  pin: <path d="M9 4h6l-1 5 3 3v2H7v-2l3-3-1-5ZM12 14v6" />,
+  lock: <path d="M7 11h10v9H7zM9 11V8a3 3 0 0 1 6 0v3" />,
   trash: <path d="M5 7h14M10 7V5h4v2M7 7l.8 12h8.4L17 7M10.5 11v5M13.5 11v5" />,
   frame: <path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15" />,
   spin: <path d="M20 12a8 8 0 1 1-2.6-5.9M20 4.5v4h-4" />,

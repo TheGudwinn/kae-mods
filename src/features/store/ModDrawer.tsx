@@ -176,8 +176,9 @@ export default function ModDrawer({ mod, installed, queued, busy, has, onOpen, o
               </div>
             )}
             {desc && <p className="desc">{desc}</p>}
-            <button className="link" onClick={() => void openExternal(mod.page_url)}>
+            <button type="button" className="btn btn-sm open-page" onClick={() => void openExternal(mod.page_url)}>
               {t("drawer.openPage")}
+              <Icon name="external" size={13} />
             </button>
 
             {!!d?.needs?.length && (

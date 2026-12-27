@@ -233,6 +233,7 @@ export default function Skins({ mods, groups, known, contents, gameFound, onTogg
                     </button>
                   ))}
                 </div>
+                <p className="note">{t(tab === "looks" ? "looks.whatLooks" : "looks.whatSkins")}</p>
               </div>
               {tab === "looks" ? (
                 <Looks

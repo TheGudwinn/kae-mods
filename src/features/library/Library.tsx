@@ -9,6 +9,7 @@ import { camStateOf, repairTitle, type CamState, type Compat } from "../../lib/c
 import MoreMenu from "../../components/MoreMenu";
 import StateMark from "../../components/StateMark";
 import { SearchField } from "../../components/SearchField";
+import { Fold } from "../../components/Leave";
 import Select from "../../components/Select";
 import { useFlip, useSteadyBusy } from "../../lib/motion";
 import Icon from "../../components/Icons";
@@ -16,7 +17,6 @@ import Attention, { type AttentionInfo } from "../../components/Attention";
 import EmptyState from "../../components/EmptyState";
 import Leave from "../../components/Leave";
 import { modOf, pageOf } from "../../lib/openmod";
-import PositionDialog from "./PositionDialog";
 import ConflictDialog, { type ConflictWith } from "./ConflictDialog";
 import { useRowDrag } from "./useRowDrag";
 import { openExternal } from "../../lib/open";
@@ -140,7 +140,6 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
     const list = mods ?? [];
     return placed ? [...list].sort((a, b) => placed.indexOf(a.id) - placed.indexOf(b.id)) : list;
   }, [mods, placed]);
-  const [placing, setPlacing] = useState<number | null>(null);
   const portrait = useHeroPortraits();
   // the check is cheap to repeat and reads the mod files themselves, so it follows what is installed
   const filesKey = useMemo(() => [...own.flatMap((m) => m.files.map((f) => `${f.name}:${f.enabled}`)), ...groups.flatMap((g) => g.files.map((f) => `${f.name}:${f.enabled}`))].sort().join("|"), [own, groups]);
@@ -434,44 +433,29 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
               {t("library.update")}
             </button>
           )}
-          {m && (
+          {(m || g) && (
             <span className="rack-quick">
-              {m.remote_id && (m.source ?? "gamebanana") === "gamebanana" && (
+              {m?.remote_id && (m.source ?? "gamebanana") === "gamebanana" && (
                 <button type="button" className="btn btn-sm" disabled={busy || gameRunning} title={t("library.versions")} onClick={() => onVersions(m.id, m.name)}>
                   {t("library.version")}
                 </button>
               )}
-              <button type="button" className="btn-icon" disabled={busy} aria-label={`${t("library.remove")}: ${m.name}`} title={t("library.remove")} onClick={() => onRemove(m.id)}>
-                <Icon name="trash" size={16} />
-              </button>
+              {pin && (
+                <button type="button" className="btn-icon rack-toggle" aria-pressed={pinned} aria-label={`${pinItem[0].label}: ${it.title}`} title={pinItem[0].label} disabled={busy} onClick={pinItem[0].onClick}>
+                  <Icon name="pin" size={16} />
+                </button>
+              )}
+              {keepItem.map((k) => (
+                <button key={k.label} type="button" className="btn-icon rack-toggle" aria-pressed={it.cam?.state === "kept"} aria-label={`${k.label}: ${it.title}`} title={k.label} disabled={busy || k.disabled} onClick={k.onClick}>
+                  <Icon name="lock" size={16} />
+                </button>
+              ))}
+              {m && (
+                <button type="button" className="btn-icon" disabled={busy} aria-label={`${t("library.remove")}: ${m.name}`} title={t("library.remove")} onClick={() => onRemove(m.id)}>
+                  <Icon name="trash" size={16} />
+                </button>
+              )}
             </span>
-          )}
-          {m && (
-            <MoreMenu
-              label={`${t("library.more")}: ${m.name}`}
-              className="btn-icon"
-              disabled={busy}
-              items={[
-                ...(own.length > 1
-                  ? [
-                      { label: t("library.moveUp"), disabled: gameRunning || m.parked || it.order === 0, onClick: () => move(m.id, it.order - 1) },
-                      { label: t("library.moveDown"), disabled: gameRunning || m.parked || it.order === own.length - 1, onClick: () => move(m.id, it.order + 1) },
-                      { label: t("library.place"), disabled: gameRunning || m.parked, onClick: () => setPlacing(m.id) },
-                    ]
-                  : []),
-                ...(m.remote_id && (m.source ?? "gamebanana") === "gamebanana" ? [{ label: t("library.versions"), disabled: gameRunning, onClick: () => onVersions(m.id, m.name) }] : []),
-                ...pinItem,
-                ...keepItem,
-                { label: t("library.remove"), danger: true, onClick: () => onRemove(m.id) },
-              ]}
-            >
-              <Icon name="more" size={16} />
-            </MoreMenu>
-          )}
-          {g && pinItem.length + keepItem.length > 0 && (
-            <MoreMenu label={`${t("library.more")}: ${it.title}`} className="btn-icon" disabled={busy} items={[...pinItem, ...keepItem]}>
-              <Icon name="more" size={16} />
-            </MoreMenu>
           )}
           <StateMark state={it.state} label={it.title} hint={it.state === "on" ? t("home.disable") : t("home.enable")} disabled={busy || !!it.error} onClick={toggle} />
         </div>
@@ -571,16 +555,26 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
           </div>
         </div>
       )}
-      {total > 0 && tune && (
-        <div className="filters-row">
-          <Select className="select-filter" label={t("library.filterHero")} value={hero} onChange={setHero} options={[{ value: "", label: t("library.allHeroes"), short: t("library.filterHero") }, ...heroes.map((h) => ({ value: h, label: h, icon: portrait(h) }))]} />
-          <Select className="select-filter" label={t("library.filterKind")} value={kind} onChange={setKind} options={[{ value: "", label: t("library.allKinds"), short: t("library.shortKind") }, ...kinds.map((k) => ({ value: k, label: t(`kind.${k}`) }))]} />
-          <Select className="select-filter select-sort" label={t("library.sort")} value={sort} onChange={(v) => setSort(v as Sort)} options={(["load", "name", "size", "state"] as const).map((v) => ({ value: v, label: t(`library.sort_${v}`), short: t(`library.sortShort_${v}`) }))} />
-          {/* always in place: a button that comes and goes would push the row onto a second line */}
-          <button className="btn-icon lib-reset" disabled={!filtered} aria-label={t("library.resetFilters")} title={t("library.resetFilters")} onClick={reset}>
+      {total > 0 && (
+        <Fold open={tune}>
+          <div className="filters-row">
+            <div className="filter-field">
+              <small>{t("library.filterHero")}</small>
+              <Select className="select-filter" label={t("library.filterHero")} value={hero} onChange={setHero} options={[{ value: "", label: t("library.allHeroes") }, ...heroes.map((h) => ({ value: h, label: h, icon: portrait(h) }))]} />
+            </div>
+            <div className="filter-field">
+              <small>{t("library.filterKind")}</small>
+              <Select className="select-filter" label={t("library.filterKind")} value={kind} onChange={setKind} options={[{ value: "", label: t("library.allKinds") }, ...kinds.map((k) => ({ value: k, label: t(`kind.${k}`) }))]} />
+            </div>
+            <div className="filter-field">
+              <small>{t("library.sort")}</small>
+              <Select className="select-filter select-sort" label={t("library.sort")} value={sort} onChange={(v) => setSort(v as Sort)} options={(["load", "name", "size", "state"] as const).map((v) => ({ value: v, label: t(`library.sort_${v}`) }))} />
+            </div>
+            <button className="btn-icon lib-reset" disabled={!filtered} aria-label={t("library.resetFilters")} title={t("library.resetFilters")} onClick={reset}>
             <Icon name="undo" size={16} />
           </button>
-        </div>
+          </div>
+        </Fold>
       )}
 
       {total > 0 && visible.length === 0 && (
@@ -657,11 +651,6 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
             }}
             onClose={() => setClashOf(null)}
           />
-        )}
-      </Leave>
-      <Leave top>
-        {placing !== null && own.some((m) => m.id === placing) && (
-          <PositionDialog name={own.find((m) => m.id === placing)!.name} now={own.findIndex((m) => m.id === placing) + 1} count={own.length} onClose={() => setPlacing(null)} onMove={(n) => move(placing, n - 1)} />
         )}
       </Leave>
     </section>
