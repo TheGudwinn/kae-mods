@@ -39,3 +39,18 @@
 .team-row small { color: var(--muted); }
 .team-pane { min-width: 0; }
 @media (max-width: 900px) { .team { grid-template-columns: minmax(0, 1fr); } }
+
+.team-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; align-self: start; }
+.sq-under { display: grid; gap: 10px; }
+.sq-under .sq-tabs { flex-wrap: wrap; border-radius: 20px; }
+.sq-under .sq-list { grid-template-columns: minmax(0, 1fr); margin: 0; }
+.sq-under :is(.block) { padding: 14px; }
+
+/* the friends button of the top bar */
+.fr-top { position: relative; display: inline-flex; flex: none; align-items: center; gap: 8px; height: 44px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--ink-2); color: var(--text); font: 600 13px/1 var(--font-body); white-space: nowrap; cursor: pointer; }
+.fr-top:hover { background: var(--ink-3); }
+.fr-top-faces { display: inline-flex; }
+.fr-top-faces .fr-face { width: 28px; height: 28px; border: 2px solid var(--ink-2); font-size: 11px; }
+.fr-top-faces .fr-face + .fr-face { margin-left: -9px; }
+.fr-top .top-badge { position: static; }
+@media (max-width: 1150px) { .fr-top-name { display: none; } }

@@ -111,3 +111,7 @@
 .stats .stats-search { margin: 0; padding: 0; background: none; border: 0; box-shadow: none; max-width: 460px; }
 .stats .stats-search label { display: none; }
 .st-bento .st-find { position: relative; z-index: 1; justify-self: start; }
+
+.stats .view-head { flex-direction: column; align-items: stretch; }
+.stats .stats-search { width: 100%; max-width: 720px; }
+.st-site { margin-left: 10px; }

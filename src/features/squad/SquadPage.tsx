@@ -1,6 +1,7 @@
 /** A lasting group of friends: everybody's heroes on one scene, always in the looks they wear now. */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { createPortal } from "react-dom";
 import Dialog from "../../components/Dialog";
 import Icon from "../../components/Icons";
 import Leave from "../../components/Leave";
@@ -33,10 +34,10 @@ const bare = (file: string) => file.replace(/\.disabled$/, "");
 const keyOf = (m: Member, s: Shared) => `${m.id}:${s.look.hero}:${s.at}`;
 type Ask = "create" | "join" | "add" | "rename" | "leave" | "delete" | { kick: Member };
 
-type Props = { byHero: Map<string, Skin[]>; mods: InstalledMod[] | null; groups: ForeignGroup[]; onChanged: () => void; onAlbum: () => void };
+type Props = { byHero: Map<string, Skin[]>; mods: InstalledMod[] | null; groups: ForeignGroup[]; onChanged: () => void; onAlbum: () => void; under: HTMLElement | null };
 type Tab = "team" | "parcels" | "week" | "album";
 
-export default function SquadPage({ byHero, mods, groups, onChanged, onAlbum }: Props) {
+export default function SquadPage({ byHero, mods, groups, onChanged, onAlbum, under }: Props) {
   const { t, i18n } = useTranslation();
   const portrait = useHeroPortraits();
   const id = current.use();
@@ -232,6 +233,14 @@ export default function SquadPage({ byHero, mods, groups, onChanged, onAlbum }: 
         <button type="button" className="btn btn-sm" disabled={locked} onClick={() => setAsk("join")}>
           {t("squad.join")}
         </button>
+        {squad && (
+          <>
+            <span className="pt-gap" />
+            <button type="button" className="btn btn-sm btn-danger" disabled={locked} onClick={() => setAsk(own ? "delete" : "leave")}>
+              {t(own ? "squad.delete" : "squad.leave")}
+            </button>
+          </>
+        )}
       </div>
 
       {list?.length === 0 && (
@@ -289,7 +298,7 @@ export default function SquadPage({ byHero, mods, groups, onChanged, onAlbum }: 
             <button type="button" className="btn" disabled={locked || (mineNow?.looks.length ?? 0) >= LOOKS} onClick={() => setAsk("add")}>
               {t("squad.share")}
             </button>
-            <MoreMenu
+            {own && <MoreMenu
               label={t("squad.more")}
               disabled={locked}
               className="btn-icon"
@@ -300,12 +309,11 @@ export default function SquadPage({ byHero, mods, groups, onChanged, onAlbum }: 
                       { label: t("squad.newLink"), onClick: () => void run(async () => (setSquad(await squads.invite(squad.id)), setNote(t("squad.linkChanged")))) },
                     ]
                   : []),
-                { label: t("squad.leave"), danger: true, onClick: () => setAsk("leave") },
-                ...(own ? [{ label: t("squad.delete"), danger: true, onClick: () => setAsk("delete") }] : []),
+                ...(own ? [{ label: t("squad.leave"), danger: true, onClick: () => setAsk("leave") }] : []),
               ]}
             >
               <Icon name="more" size={16} />
-            </MoreMenu>
+            </MoreMenu>}
             <span className="pt-gap" />
             {worn.length > 0 && (
               <button type="button" className="btn" disabled={locked} onClick={() => void undress(t, onChanged)}>
@@ -329,6 +337,8 @@ export default function SquadPage({ byHero, mods, groups, onChanged, onAlbum }: 
         </ul>
       )}
 
+      {under && squad && createPortal(
+        <section className="sq-under">
       {tabs.length > 1 && (
         <div className="seg sq-tabs" role="radiogroup" aria-label={t("squad.mode.squad")}>
           {tabs.map((x) => (
@@ -418,6 +428,10 @@ export default function SquadPage({ byHero, mods, groups, onChanged, onAlbum }: 
             </div>
           ))}
         </section>
+      )}
+
+        </section>,
+        under,
       )}
 
       <Leave top>

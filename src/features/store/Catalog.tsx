@@ -11,6 +11,7 @@ import HeroIcon from "../../components/HeroIcon";
 import Icon from "../../components/Icons";
 import StateMark from "../../components/StateMark";
 import { compare, LIMIT } from "./compareList";
+import { autoTranslate } from "../../lib/translate";
 import { favMods, toggleFavMod } from "../../lib/favs";
 import { cover, nsfwMode } from "../../lib/nsfw";
 import EmptyState from "../../components/EmptyState";
@@ -128,6 +129,7 @@ export default function Catalog({ installedIds, queued, own, onToggle, busy, onO
   const [hideInstalled, setHideInstalled] = useState(false);
   const [onlyFavs, setOnlyFavs] = useState(false);
   const picks = compare.use();
+  const translating = autoTranslate.use();
   const favs = favMods.use();
   const favIds = new Set(favs.map((m) => m.id));
   const nsfw = nsfwMode.use();
@@ -270,7 +272,8 @@ export default function Catalog({ installedIds, queued, own, onToggle, busy, onO
             ))}
           </div>
           <SearchField value={text} label={t("catalog.search")} onChange={setText} />
-          {!searching && !onlyFavs && (
+          {!searching && (
+          <span className={`sort-wrap ${onlyFavs ? "is-off" : ""}`} inert={onlyFavs}>
           <Select
             label={t("catalog.sort.most_liked")}
             className="select-sort"
@@ -281,9 +284,13 @@ export default function Catalog({ installedIds, queued, own, onToggle, busy, onO
             }}
             options={SORTS.map((s) => ({ value: s, label: t(`catalog.sort.${s}`) }))}
           />
+          </span>
           )}
           <button type="button" className="btn btn-sm" aria-pressed={picks.marking} onClick={() => compare.marking(!picks.marking)}>
             {t("compare.start")}
+          </button>
+          <button type="button" className="btn btn-sm" aria-pressed={translating} title={t("translate.hint")} onClick={() => autoTranslate.set(!translating)}>
+            {t("translate.auto")}
           </button>
           <label className="check">
             <input type="checkbox" checked={onlyFavs} onChange={(e) => setOnlyFavs(e.target.checked)} />
@@ -360,7 +367,7 @@ export default function Catalog({ installedIds, queued, own, onToggle, busy, onO
 
       {(onlyFavs || data) && items.length > 0 && (
         <>
-          <ul className={`tiles catalog-tiles ${!onlyFavs && loading && page === 1 ? "grid-busy" : ""}`}>
+          <ul key={`${onlyFavs}${hideInstalled}`} className={`tiles catalog-tiles ${!onlyFavs && loading && page === 1 ? "grid-busy" : ""}`}>
             {items.map((m) => {
               const have = installedIds.has(m.id);
               const mine = own.get(m.id);

@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react";
 import { call } from "../../lib/api";
 
 export interface Found { id: number; name: string; avatar: string | null; builds: number }
-export interface Friends { found: Found[]; others: { id: number; name: string }[] }
+export interface Friends { found: Found[]; others: { id: number; name: string; avatar?: string | null }[] }
 export interface Build { id: string; title: string; heroes: string[]; modCount: number; likes: number; installs: number; cover: string | null }
 export interface Invitation { squad: string; name: string; count: number; from: { id: number; name: string; avatar: string | null } }
 

@@ -76,7 +76,7 @@ export default function Select({ value, options, onChange, label, disabled, clas
         const above = r.top - 12;
         const flip = below < 200 && above > below;
         setPos({
-          left: Math.min(r.left, window.innerWidth - Math.max(r.width, 200) - 8),
+          left: Math.min(r.left, window.innerWidth - Math.max(r.width, 240) - 8),
           width: r.width,
           max: Math.min(320, flip ? above : below),
           ...(flip ? { bottom: window.innerHeight - r.top + 6 } : { top: r.bottom + 6 }),

@@ -53,7 +53,7 @@ export default function SteamFriends({ onChanged }: { onChanged: () => void }) {
   };
 
   const invite = (id: number) => {
-    const link = `https://kaemods.cc/${i18n.language.startsWith("ru") ? "ru" : "en"}/download/`;
+    const link = t("friends.inviteMessage", { link: `https://kaemods.cc/${i18n.language.startsWith("ru") ? "ru" : "en"}/download/` });
     void navigator.clipboard.writeText(link).then(() => setCopied(id), () => setCopyFailed(true));
     void call("friend_chat", { id }).catch(() => {});
   };
@@ -119,7 +119,7 @@ export default function SteamFriends({ onChanged }: { onChanged: () => void }) {
               <ul className="fr-list">
                 {others.slice(0, all || match ? 50 : SHOWN).map((f) => (
                   <li key={f.id}>
-                    <Face name={f.name} />
+                    <Face name={f.name} avatar={f.avatar} />
                     <b>{f.name}</b>
                     <button type="button" className="btn btn-sm" onClick={() => invite(f.id)} title={t("friends.inviteTip")}>{copied === f.id ? t("friends.copied") : t("friends.invite")}</button>
                   </li>
@@ -132,6 +132,7 @@ export default function SteamFriends({ onChanged }: { onChanged: () => void }) {
           )}
         </>
       )}
+      {copied !== null && <p className="fr-note" role="status">{t("friends.pasteIt")}</p>}
       {error && <p className="fr-note fr-bad" role="alert">{error}</p>}
     </section>
   );

@@ -33,7 +33,7 @@ export function Head({ sum, ru, name, avatar, id, onSite }: { sum: Summary; ru: 
         <h2>{name}</h2>
         <p>
           ID {id}
-          <button className="link" onClick={onSite}>
+          <button type="button" className="btn btn-sm st-site" onClick={onSite}>
             {t("stats.onSite")} <Icon name="external" size={12} />
           </button>
         </p>

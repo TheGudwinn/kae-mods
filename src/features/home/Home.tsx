@@ -295,53 +295,6 @@ export default function Home({ installed, groups, known, report, busy, loaded, a
           </div>
         )}
 
-        <aside className="side">
-          <Attention info={attention} calm={steps} />
-          {friends}
-          <PartnerCard url={PARTNER_URL} />
-          <div className="panel panel-news">
-            <div className="news-head">
-              <h3 className="panel-title">{t("news.title")}</h3>
-              <button className="btn btn-sm" onClick={() => void openExternal(`https://kaemods.cc/${lang}/news/`)}>
-                {t("news.all")} <Icon name="external" size={12} />
-              </button>
-            </div>
-            {news && news.length === 0 && <p className="note">{t("news.empty")}</p>}
-            <ul className="news-cards" aria-busy={news === null}>
-              {news === null && Array.from({ length: 4 }, (_, i) => <li key={i} className="skeleton" aria-hidden="true" />)}
-              {news?.slice(0, 4).map((n) => (
-                <li key={n.id}>
-                  <button disabled={!n.url} onClick={() => n.url && void openExternal(n.url)}>
-                    <span className="news-pic">{n.image && <img src={n.image} alt="" loading="lazy" />}</span>
-                    <small>{[n.tag, n.date && new Date(`${n.date}T12:00:00`).toLocaleDateString(lang === "ru" ? "ru-RU" : "en-US", { day: "numeric", month: "long" })].filter(Boolean).join(" · ")}</small>
-                    <b>{n.title}</b>
-                    {n.text && <span className="note">{n.text}</span>}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-          {partnerFeed.length > 0 && (
-            <div className="panel panel-news panel-partner-news">
-              <div className="news-head">
-                <h3 className="panel-title">{t("partner.feed")}</h3>
-                <button className="btn btn-sm" onClick={() => void openExternal(PARTNER_URL)}>
-                  {t("partner.open")} <Icon name="external" size={12} />
-                </button>
-              </div>
-              <ul className="news-cards">
-                {partnerFeed.map((n) => (
-                  <li key={n.id}>
-                    <button disabled={!n.url} onClick={() => n.url && void openExternal(n.url)}>
-                      <span className="news-pic">{n.image && <img src={n.image} alt="" loading="lazy" referrerPolicy="no-referrer" />}</span>
-                      <small>{[n.tag, n.date && new Date(`${n.date}T12:00:00`).toLocaleDateString("ru-RU", { day: "numeric", month: "long" })].filter(Boolean).join(" · ")}</small>
-                      <b>{n.title}</b>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
           {show.mine && (
           <div className="panel panel-mine">
             <h3 className="panel-title">{t("home.mine")}</h3>
@@ -403,6 +356,53 @@ export default function Home({ installed, groups, known, report, busy, loaded, a
           </div>
           )}
 
+        <aside className="side">
+          <Attention info={attention} calm={steps} />
+          {friends}
+          <PartnerCard url={PARTNER_URL} />
+          {partnerFeed.length > 0 && (
+            <div className="panel panel-news panel-partner-news">
+              <div className="news-head">
+                <h3 className="panel-title">{t("partner.feed")}</h3>
+                <button className="btn btn-sm" onClick={() => void openExternal(PARTNER_URL)}>
+                  {t("partner.open")} <Icon name="external" size={12} />
+                </button>
+              </div>
+              <ul className="news-cards">
+                {partnerFeed.map((n) => (
+                  <li key={n.id}>
+                    <button disabled={!n.url} onClick={() => n.url && void openExternal(n.url)}>
+                      <span className="news-pic">{n.image ? <img src={n.image} alt="" loading="lazy" referrerPolicy="no-referrer" onError={(e) => e.currentTarget.remove()} /> : null}<i aria-hidden="true">{n.tag ?? "Kae Mods"}</i></span>
+                      <small>{[n.tag, n.date && new Date(`${n.date}T12:00:00`).toLocaleDateString("ru-RU", { day: "numeric", month: "long" })].filter(Boolean).join(" · ")}</small>
+                      <b>{n.title}</b>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <div className="panel panel-news">
+            <div className="news-head">
+              <h3 className="panel-title">{t("news.title")}</h3>
+              <button className="btn btn-sm" onClick={() => void openExternal(`https://kaemods.cc/${lang}/news/`)}>
+                {t("news.all")} <Icon name="external" size={12} />
+              </button>
+            </div>
+            {news && news.length === 0 && <p className="note">{t("news.empty")}</p>}
+            <ul className="news-cards" aria-busy={news === null}>
+              {news === null && Array.from({ length: 4 }, (_, i) => <li key={i} className="skeleton" aria-hidden="true" />)}
+              {news?.slice(0, 4).map((n) => (
+                <li key={n.id}>
+                  <button disabled={!n.url} onClick={() => n.url && void openExternal(n.url)}>
+                    <span className="news-pic">{n.image ? <img src={n.image} alt="" loading="lazy" onError={(e) => e.currentTarget.remove()} /> : null}<i aria-hidden="true">{n.tag ?? "Kae Mods"}</i></span>
+                    <small>{[n.tag, n.date && new Date(`${n.date}T12:00:00`).toLocaleDateString(lang === "ru" ? "ru-RU" : "en-US", { day: "numeric", month: "long" })].filter(Boolean).join(" · ")}</small>
+                    <b>{n.title}</b>
+                    {n.text && <span className="note">{n.text}</span>}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
         </aside>
       </div>
       )}

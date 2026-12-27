@@ -4319,18 +4319,57 @@ input.range.range:disabled { opacity: 0.4; cursor: default; }
 .mc-last h2 { margin: 2px 0; font-size: 28px; }
 .mc-last small { color: var(--muted); }
 
-/* one search for everything of the player, at the left of the top bar */
-.gsearch { position: relative; flex: 0 1 380px; min-width: 150px; }
-.gsearch label { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px; border-radius: 999px; background: var(--ink-2); color: var(--muted); }
-.gsearch input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; }
-.gsearch label:focus-within { box-shadow: 0 0 0 2px var(--edge-hi); }
-.gsearch kbd { font-size: 11px; color: var(--dim); }
-.gsearch .chip { flex: none; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
-.gsearch-pop { position: absolute; top: 50px; left: 0; z-index: 60; width: max(100%, 340px); max-height: 70vh; overflow: auto; margin: 0; padding: 8px; list-style: none; border: 1px solid var(--edge-hi); border-radius: 18px; background: var(--ink-1); box-shadow: 0 20px 50px rgb(0 0 0 / 0.55); }
-.gsearch-pop h4 { margin: 8px 10px 4px; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); }
-.gsearch-pop button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 8px 10px; border: 0; border-radius: 12px; background: transparent; color: var(--text); text-align: left; cursor: pointer; }
-.gsearch-pop button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gsearch-pop button small { color: var(--muted); flex: none; }
-.gsearch-pop button[aria-selected="true"] { background: var(--ink-3); }
-.gsearch-pop .gsearch-cat { margin-top: 6px; }
-@media (max-width: 1100px) { .gsearch kbd { display: none; } .gsearch { flex-basis: 220px; } }
+
+/* heroes: the list reads like the catalog sections, the model takes the middle, the skins stand on the right */
+.skins-grid { grid-template-columns: 240px minmax(360px, 1fr) minmax(300px, 380px); gap: 18px; align-items: start; }
+.skins-grid .skins-preview { grid-column: 2; grid-row: 1; position: sticky; top: 8px; }
+.skins-grid .skins-center { grid-column: 3; grid-row: 1; min-width: 0; }
+.skins-grid .skins-stage .skin-viewer { height: min(720px, calc(100vh - 260px)); min-height: 380px; }
+.hero-side .skins-group { margin: 10px 8px 6px; }
+.hero-side .skins-empty { margin: 0 8px; padding: 0; font-size: 12.5px; color: var(--muted); }
+.hero-side .cat-line > .cat-row { padding-right: 42px; }
+.hero-side .hero-star { opacity: 0; }
+.hero-side .cat-line:hover .hero-star, .hero-side .hero-star:focus-visible, .hero-side .is-fav .hero-star { opacity: 1; }
+.page-wall .hero-side.block { background: rgb(18 18 20 / 0.62); backdrop-filter: blur(18px); }
+@media (max-width: 1280px) { .skins-grid { grid-template-columns: 210px minmax(0, 1fr); } .skins-grid .skins-preview { grid-column: 2; grid-row: 1; position: static; } .skins-grid .skins-center { grid-column: 2; grid-row: 2; } .skins-grid .skins-stage .skin-viewer { height: min(480px, calc(100vh - 300px)); } }
+
+/* the drop plate stands a little apart from the bar above it */
+.lib-drop { margin-top: 8px; }
+.rack-actions .rack-quick .btn.btn-sm:not(.btn-play):not(.btn-primary), .rack-actions .rack-quick .btn.btn-sm:not(.btn-play):not(.btn-primary):hover:not(:disabled) { background: var(--text); border-color: var(--text); color: var(--ink-0); }
+/* every dropdown list is one width; the library filters are one width too */
+.select-menu { width: 240px; }
+.lib-bar.bar-row .select-filter, .lib-bar.bar-row .select-filter:last-child, .lib-bar.bar-row .select-sort { width: 184px; max-width: none; }
+@media (max-width: 1150px) { .lib-bar.bar-row .select-filter, .lib-bar.bar-row .select-filter:last-child, .lib-bar.bar-row .select-sort { width: 0; } }
+/* a change of the catalog filters comes in softly instead of jumping */
+.tiles.catalog-tiles, .cat-main > .empty-state { animation: cat-in 320ms var(--ease-out); }
+@keyframes cat-in { from { opacity: 0; transform: translateY(8px); } }
+.sort-wrap { display: inline-flex; transition: opacity 220ms ease; }
+.sort-wrap.is-off { opacity: 0.35; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .tiles.catalog-tiles, .cat-main > .empty-state { animation: none; } }
+
+.build-diff { display: grid; gap: 10px; padding: 14px 16px; border-radius: 16px; background: var(--ink-2); }
+.build-diff h3 { margin: 0; font-size: 14px; }
+.build-diff h4 { display: flex; gap: 8px; margin: 0 0 6px; font-size: 12.5px; font-weight: 600; }
+.build-diff h4 span { color: var(--muted); }
+.build-diff .diffOn h4 { color: var(--ok); }
+.build-diff .diffOff h4 { color: var(--warn); }
+.build-diff ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.build-diff li { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 5px 12px; border-radius: 999px; background: var(--ink-3); font-size: 13px; color: var(--text); }
+
+.activity.activity-ok, .activity.activity-err { border-color: var(--edge-hi); }
+.activity-row > .activity-sign { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--text); color: var(--ink-0); }
+.activity-err .activity-row > .activity-sign { background: var(--danger); color: #fff; }
+
+/* a post with a video has no picture: a dark plate with the name of the channel */
+.news-pic { position: relative; background: #17181a; }
+.news-pic img { position: relative; z-index: 1; }
+.news-pic i { position: absolute; inset: 0; display: grid; place-items: center; font: 700 15px var(--font-body); font-style: normal; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); }
+
+.tr-bar { display: flex; align-items: center; gap: 10px; }
+.toolbar .btn[aria-pressed="true"], .tr-bar .btn[aria-pressed="true"] { border-color: var(--text); }
+
+/* own mods stand in the left column, under the build in use */
+.home.home-with-build > .panel-mine { grid-area: 2 / 1; }
+.home.home-with-build > .popular { grid-area: 3 / 1; }
+.home.home-with-build > .side { grid-row: 1 / span 3; }
+.home.home-with-build { grid-template-rows: auto auto 1fr; }

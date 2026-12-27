@@ -1,5 +1,5 @@
 import Leave from "../../components/Leave";
-import { useHeroPortraits } from "../../lib/portraits";
+import { heroColor, useHeroPortraits } from "../../lib/portraits";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { call, type AddonContent, type InstalledMod } from "../../lib/api";
@@ -21,8 +21,6 @@ type Props = {
   known: Record<string, CachedMod | null>;
   contents: AddonContent[];
   gameFound: boolean;
-  /** A hero asked for from the search. */
-  start?: string | null;
   onToggle: (modId: number, enabled: boolean) => void;
   onToggleForeign: (g: ForeignGroup, enabled: boolean) => void;
   onGoCatalog: () => void;
@@ -62,7 +60,7 @@ function ArtImage({ url, className }: { url: string; className: string }) {
 type Poster = { name: string; tags: string[]; role: string; lore: string; color: string | null; background: string | null; cutout: string | null };
 const heroKey = (name: string) => name.toLowerCase().replace(/^the /, "").replace(/[^\p{L}\p{N}]/gu, "");
 
-export default function Skins({ start, mods, groups, known, contents, gameFound, onToggle, onToggleForeign, onGoCatalog, onFind, onAlbum, onCity, team, onChanged }: Props) {
+export default function Skins({ mods, groups, known, contents, gameFound, onToggle, onToggleForeign, onGoCatalog, onFind, onAlbum, onCity, team, onChanged }: Props) {
   const { t, i18n } = useTranslation();
   const [posters, setPosters] = useState<Record<string, Poster>>({});
   useEffect(() => {
@@ -105,7 +103,7 @@ export default function Skins({ start, mods, groups, known, contents, gameFound,
       }
       return next;
     });
-  const [picked, setPicked] = useState<string | null>(start ?? null);
+  const [picked, setPicked] = useState<string | null>(null);
   // undefined: what the hero wears now; null: the base game's model; a string: that mod's file
   const [preview, setPreview] = useState<string | null | undefined>(undefined);
 
@@ -144,6 +142,27 @@ export default function Skins({ start, mods, groups, known, contents, gameFound,
     setPreview(undefined);
   };
 
+  // one row of the list: the same plate as a section of the catalog
+  const row = (h: (typeof HEROES)[number]) => {
+    const all = byHero.get(h.name) ?? [];
+    const fav = favs.includes(h.name);
+    const on = hero?.name === h.name;
+    return (
+      <div key={h.name} className={`cat-line ${fav ? "is-fav" : ""}`}>
+        <button type="button" className="cat-row" aria-pressed={on} onClick={() => pick(h.name)}>
+          {portrait(h.name) ? <img className="cat-ico" src={portrait(h.name)} alt="" loading="lazy" style={{ backgroundColor: heroColor(h.name) }} /> : <i aria-hidden="true" />}
+          <span>{h.name}</span>
+          {all.length > 0 && <small>{all.length}</small>}
+        </button>
+        <button type="button" className="cat-open hero-star" aria-pressed={fav} aria-label={`${fav ? t("skins.unfav") : t("skins.fav")}: ${h.name}`} title={fav ? t("skins.unfav") : t("skins.fav")} onClick={() => toggleFav(h.name)}>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill={fav ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
+            <path d="m12 3.2 2.6 5.5 6 .8-4.4 4.2 1.1 6-5.3-2.9-5.3 2.9 1.1-6L3.4 9.5l6-.8z" />
+          </svg>
+        </button>
+      </div>
+    );
+  };
+
   const head = (
     <div className="view-head view-title-row">
       <h1 className="view-title">{t("skins.title")}</h1>
@@ -171,57 +190,15 @@ export default function Skins({ start, mods, groups, known, contents, gameFound,
     <div className="view skins">
       {head}
       <div className="skins-grid">
-        <aside className="skins-heroes block">
-          <input className="field" placeholder={t("skins.search")} value={query} onChange={(e) => setQuery(e.target.value)} />
-          <div className="skins-scroll">
+        <aside className="block cat-side hero-side">
+          <input className="field" type="search" placeholder={t("skins.search")} aria-label={t("skins.search")} value={query} onChange={(e) => setQuery(e.target.value)} />
+          <nav aria-label={t("skins.allHeroes")}>
             <h4 className="skins-group">{t("skins.favorites")}</h4>
-            <ul>
-              {list.filter((h) => favs.includes(h.name)).map((h) => {
-              const all = byHero.get(h.name) ?? [];
-              const on = all.filter((s) => s.enabled).sort((a, b) => a.slot - b.slot)[0];
-              const fav = favs.includes(h.name);
-              return (
-                <li key={h.name} className="skins-li">
-                  <button className="skins-hero" aria-current={hero?.name === h.name ? "true" : undefined} onClick={() => pick(h.name)}>
-                    {portrait(h.name) ? <img className="skins-hero-ico" src={portrait(h.name)} alt="" loading="lazy" /> : <span className="skins-hero-ico skins-hero-ph" aria-hidden="true">{h.name.slice(0, 1)}</span>}
-                    <span className="skins-hero-name">{h.name}</span>
-                    <span className="skins-hero-sub">{on ? on.title : t("skins.default")}</span>
-                    {all.length > 0 && <span className="rail-badge">{all.length}</span>}
-                  </button>
-                  <button type="button" className={`skins-star ${fav ? "is-fav" : ""}`} aria-pressed={fav} aria-label={fav ? t("skins.unfav") : t("skins.fav")} title={fav ? t("skins.unfav") : t("skins.fav")} onClick={() => toggleFav(h.name)}>
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill={fav ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
-                      <path d="m12 3.2 2.6 5.5 6 .8-4.4 4.2 1.1 6-5.3-2.9-5.3 2.9 1.1-6L3.4 9.5l6-.8z" />
-                    </svg>
-                  </button>
-                </li>
-              );
-              })}
-              {!list.some((h) => favs.includes(h.name)) && <li className="skins-empty">{t("skins.favHint")}</li>}
-            </ul>
+            {list.filter((h) => favs.includes(h.name)).map(row)}
+            {!list.some((h) => favs.includes(h.name)) && <p className="skins-empty">{t("skins.favHint")}</p>}
             <h4 className="skins-group">{t("skins.allHeroes")}</h4>
-            <ul>
-              {list.filter((h) => !favs.includes(h.name)).map((h) => {
-              const all = byHero.get(h.name) ?? [];
-              const on = all.filter((s) => s.enabled).sort((a, b) => a.slot - b.slot)[0];
-              const fav = favs.includes(h.name);
-              return (
-                <li key={h.name} className="skins-li">
-                  <button className="skins-hero" aria-current={hero?.name === h.name ? "true" : undefined} onClick={() => pick(h.name)}>
-                    {portrait(h.name) ? <img className="skins-hero-ico" src={portrait(h.name)} alt="" loading="lazy" /> : <span className="skins-hero-ico skins-hero-ph" aria-hidden="true">{h.name.slice(0, 1)}</span>}
-                    <span className="skins-hero-name">{h.name}</span>
-                    <span className="skins-hero-sub">{on ? on.title : t("skins.default")}</span>
-                    {all.length > 0 && <span className="rail-badge">{all.length}</span>}
-                  </button>
-                  <button type="button" className={`skins-star ${fav ? "is-fav" : ""}`} aria-pressed={fav} aria-label={fav ? t("skins.unfav") : t("skins.fav")} title={fav ? t("skins.unfav") : t("skins.fav")} onClick={() => toggleFav(h.name)}>
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill={fav ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
-                      <path d="m12 3.2 2.6 5.5 6 .8-4.4 4.2 1.1 6-5.3-2.9-5.3 2.9 1.1-6L3.4 9.5l6-.8z" />
-                    </svg>
-                  </button>
-                </li>
-              );
-              })}
-            </ul>
-          </div>
+            {list.filter((h) => !favs.includes(h.name)).map(row)}
+          </nav>
         </aside>
         <div className="skins-stage">
         <aside className="skins-preview block">

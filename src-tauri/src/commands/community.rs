@@ -210,6 +210,7 @@ pub async fn set_friends_on(state: State<'_, AppState>, on: bool) -> Result<(), 
 pub struct Other {
     id: u32,
     name: String,
+    avatar: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -228,7 +229,7 @@ pub async fn friends_find(state: State<'_, AppState>) -> Result<Friends, String>
     let mut answer = send(&state, "POST", "/api/friends/match/", Some(json!({ "ids": ids }))).await?;
     let found = answer["friends"].take();
     let known: Vec<u64> = found.as_array().into_iter().flatten().filter_map(|f| f["id"].as_u64()).collect();
-    let mut others: Vec<Other> = list.into_iter().filter(|f| !known.contains(&u64::from(f.id))).map(|f| Other { id: f.id, name: f.name }).collect();
+    let mut others: Vec<Other> = list.into_iter().filter(|f| !known.contains(&u64::from(f.id))).map(|f| Other { id: f.id, name: f.name, avatar: f.avatar }).collect();
     others.sort_by_key(|f| f.name.to_lowercase());
     Ok(Friends { found, others })
 }

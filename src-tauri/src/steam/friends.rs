@@ -6,6 +6,8 @@ pub struct Friend {
     /// The 32-bit account number, the same the site signs players in with.
     pub id: u32,
     pub name: String,
+    /// The picture Steam shows for them, as an address on its public servers.
+    pub avatar: Option<String>,
 }
 
 /// The friends in the text of `localconfig.vdf`. Groups (they have a tag) and the player are left out.
@@ -16,7 +18,12 @@ pub fn parse(text: &str, me: u32) -> Option<Vec<Friend>> {
         let id: u32 = key.parse().ok().filter(|n| *n != 0 && *n != me)?;
         let name = v.get("name")?.as_str()?.trim();
         let group = v.get("tag").and_then(|t| t.as_str()).is_some_and(|t| !t.is_empty());
-        (!name.is_empty() && !group).then(|| Friend { id, name: name.to_string() })
+        let avatar = v
+            .get("avatar")
+            .and_then(|a| a.as_str())
+            .filter(|h| h.len() == 40 && h.bytes().all(|b| b.is_ascii_hexdigit()) && h.bytes().any(|b| b != b'0'))
+            .map(|h| format!("https://avatars.steamstatic.com/{h}_medium.jpg"));
+        (!name.is_empty() && !group).then(|| Friend { id, name: name.to_string(), avatar })
     });
     Some(friends.collect())
 }

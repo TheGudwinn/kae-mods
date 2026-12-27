@@ -42,6 +42,11 @@ export default function Activity({ state, onDismiss }: { state: ActivityState | 
   return (
     <div className={cls} role={now.kind === "error" ? "alert" : "status"} onMouseEnter={() => setHeld(true)} onMouseLeave={() => setHeld(false)} onFocus={() => setHeld(true)} onBlur={() => setHeld(false)}>
       <div className="activity-row">
+        {now.kind !== "progress" && (
+          <span className="activity-sign" aria-hidden="true">
+            <Icon name={now.kind === "ok" ? "check" : "close"} size={14} />
+          </span>
+        )}
         <div>
           <div className="activity-text">{now.text}</div>
           {now.kind === "ok" && now.sub && <div className="activity-sub">{now.sub}</div>}

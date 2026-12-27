@@ -49,14 +49,13 @@ type Props = {
   onExport: (p: Profile) => void;
   onImport: () => void;
   onCopyCode: (p: Profile) => void;
-  onCopyPortable: (p: Profile) => void;
   onImportCode: (code: string) => Promise<boolean>;
   onGoLibrary: () => void;
   onOpen: (m: Mod) => void;
   onAlbum: () => void;
 };
 
-export default function Profiles({ profiles, installed, startNew, onStarted, busy, changed, launch, onCreate, onApply, onUpdate, onInstallMissing, onLaunch, onApplyLoose, onRemoveLoose, onPublish, onRename, onDelete, onExport, onImport, onCopyCode, onCopyPortable, onImportCode, onGoLibrary, onOpen, onAlbum }: Props) {
+export default function Profiles({ profiles, installed, startNew, onStarted, busy, changed, launch, onCreate, onApply, onUpdate, onInstallMissing, onLaunch, onApplyLoose, onRemoveLoose, onPublish, onRename, onDelete, onExport, onImport, onCopyCode, onImportCode, onGoLibrary, onOpen, onAlbum }: Props) {
   const { t } = useTranslation();
   const [dialog, setDialog] = useState<"new" | "import" | null>(null);
   const published = publishedBuilds();
@@ -188,7 +187,6 @@ export default function Profiles({ profiles, installed, startNew, onStarted, bus
                   items={[
                     { label: published[sel.id] ? t("profiles.republish") : t("profiles.publish"), disabled: sel.mods.length === 0, onClick: () => onPublish(sel, published[sel.id]) },
                     { label: t("profiles.copyCode"), onClick: () => onCopyCode(sel) },
-                    { label: t("profiles.copyPortable"), disabled: sel.mods.length === 0, onClick: () => onCopyPortable(sel) },
                     { label: t("profiles.export"), onClick: () => onExport(sel) },
                   ]}
                 >
@@ -213,10 +211,15 @@ export default function Profiles({ profiles, installed, startNew, onStarted, bus
             </header>
 
             {(off.length > 0 || added.length > 0) && (
-              <ul className="build-diff">
-                {added.map((n) => <li key={n} className="is-ok">+ {n}</li>)}
-                {off.map((n) => <li key={n} className="is-changed">− {n}</li>)}
-              </ul>
+              <section className="build-diff">
+                <h3>{t("profiles.diffTitle")}</h3>
+                {([["diffOn", added], ["diffOff", off]] as const).map(([key, names]) => names.length > 0 && (
+                  <div key={key} className={key}>
+                    <h4>{t(`profiles.${key}`)} <span>{names.length}</span></h4>
+                    <ul>{names.map((n) => <li key={n} title={n}>{n}</li>)}</ul>
+                  </div>
+                ))}
+              </section>
             )}
             {missingIn > 0 && (
               <button className="btn" disabled={busy} onClick={() => onInstallMissing(sel)}>

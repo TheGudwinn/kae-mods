@@ -99,7 +99,7 @@ export default function Community({ builds, request, onRequestDone, onInstalled 
   );
 
 
-  const { me, code, signIn, signOut, forget } = useSiteAccount(fail);
+  const { me, code, signIn, forget } = useSiteAccount(fail);
   forgetRef.current = forget;
   useEffect(() => {
     if (!me) setMine(false);
@@ -226,10 +226,6 @@ export default function Community({ builds, request, onRequestDone, onInstalled 
           <div className="cm-account">
             {me ? (
               <>
-                <span className="note">{me.name}</span>
-                <button className="btn btn-sm btn-quiet" onClick={() => void signOut()}>
-                  {t("community.signOut")}
-                </button>
                 {!form && (
                   <button className="btn btn-primary" onClick={() => (setOpen(null), setNote(null), setForm({ build: buildOptions[0]?.value ?? "", title: buildOptions[0]?.label ?? "", description: "" }))}>
                     {t("community.publish")}

@@ -254,6 +254,7 @@ pub fn run() {
             commands::try_skin,
             commands::end_try_skin,
             commands::fetch_content,
+            commands::translate,
             commands::save_capture,
             commands::hero_clips,
             commands::hero_abilities,

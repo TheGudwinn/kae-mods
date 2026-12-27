@@ -11,13 +11,15 @@ import SteamFriends from "./SteamFriends";
 import { teamMode, useMail } from "./squad";
 import "./friends.css";
 
-export default function TeamRoom(props: Parameters<typeof SquadPage>[0]) {
+export default function TeamRoom(props: Omit<Parameters<typeof SquadPage>[0], "under">) {
   const { t } = useTranslation();
   const now = teamMode.use();
   const { me } = useSiteAccount(() => {});
   const { me: of, friends, invites } = useFriends();
   const parcels = useMail();
   const [picked, setPicked] = useState<number | null>(null);
+  // the squad page puts its people here, under the list
+  const [under, setUnder] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
     if (me) loadFriends(me.id);
   }, [me]);
@@ -42,12 +44,15 @@ export default function TeamRoom(props: Parameters<typeof SquadPage>[0]) {
 
   return (
     <div className="team">
+      <div className="team-side">
       <ul className="team-list block">
         {row("squad", !friend && now === "squad", mode("squad"), <Icon name="team" size={18} />, t("squad.mode.squad"), parcels > 0 ? t("home.parcels", { count: parcels }) : t("friends.squadSub"), parcels)}
         {found.map((f) => row(f.id, friend?.id === f.id, () => setPicked(f.id), f.avatar ? <img src={f.avatar} alt="" /> : f.name.slice(0, 1).toUpperCase(), f.name, f.builds ? t("friends.builds", { count: f.builds }) : t("friends.inKae")))}
         {row("friends", !friend && now === "friends", mode("friends"), <Icon name="plus" size={18} />, t("squad.mode.friends"), t("friends.inviteSub"), mine ? invites.length : 0)}
         {row("codes", !friend && now === "codes", mode("codes"), <Icon name="share" size={18} />, t("squad.mode.codes"), t("friends.codesSub"))}
       </ul>
+      <div ref={setUnder} />
+      </div>
       <div className="team-pane">
         {friend ? (
           <section className="fr-block block">
@@ -57,7 +62,7 @@ export default function TeamRoom(props: Parameters<typeof SquadPage>[0]) {
             <FriendCard key={friend.id} friend={friend} say={say} onChanged={props.onChanged} />
           </section>
         ) : now === "squad" ? (
-          <SquadPage {...props} />
+          <SquadPage {...props} under={under} />
         ) : now === "codes" ? (
           <Party {...props} />
         ) : (

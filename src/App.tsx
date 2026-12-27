@@ -51,10 +51,8 @@ import Select from "./components/Select";
 import Confirm, { type ConfirmState } from "./components/Confirm";
 import History, { type HistoryItem } from "./components/History";
 import SetupNav, { type Section, type SetupPage } from "./features/settings/SetupNav";
-import GlobalSearch, { type Hit } from "./components/GlobalSearch";
 import Compare from "./features/store/Compare";
-import { useFriends } from "./features/squad/friends";
-import { HEROES } from "./lib/heroes";
+import TopFriends from "./features/squad/TopFriends";
 import DownloadsPop from "./features/downloads/DownloadsPop";
 import { setAppearance, useAppearance, useEffectiveWallpaper, useWallpaper, wallVideo } from "./lib/appearance";
 import Home from "./features/home/Home";
@@ -168,6 +166,42 @@ export default function App() {
     }
   }, []);
   useNsfwAttribute();
+  // the side buttons of the mouse walk back and forward through the pages
+  const walk = useRef<{ back: View[]; ahead: View[]; at: View; jump: boolean }>({ back: [], ahead: [], at: view, jump: false });
+  useEffect(() => {
+    const w = walk.current;
+    if (view === w.at) return;
+    if (!w.jump) (w.back.push(w.at), (w.ahead = []));
+    w.jump = false;
+    w.at = view;
+  }, [view]);
+  useEffect(() => {
+    const side = (e: MouseEvent) => e.button === 3 || e.button === 4;
+    // the web view must not take these as its own "back"
+    const hold = (e: MouseEvent) => side(e) && e.preventDefault();
+    const go = (e: MouseEvent) => {
+      if (!side(e)) return;
+      e.preventDefault();
+      if (document.querySelector('[aria-modal="true"]')) {
+        // "back" closes the window on top, as Esc does
+        if (e.button === 3) document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+        return;
+      }
+      const w = walk.current;
+      const [from, to] = e.button === 3 ? [w.back, w.ahead] : [w.ahead, w.back];
+      const next = from.pop();
+      if (!next) return;
+      to.push(w.at);
+      w.jump = true;
+      setView(next);
+    };
+    window.addEventListener("mousedown", hold);
+    window.addEventListener("mouseup", go);
+    return () => {
+      window.removeEventListener("mousedown", hold);
+      window.removeEventListener("mouseup", go);
+    };
+  }, [setView]);
   const railRef = useRef<HTMLElement>(null);
   const [ind, setInd] = useState<{ y: number; h: number } | null>(null);
   const [indReady, setIndReady] = useState(false);
@@ -193,7 +227,6 @@ export default function App() {
   // the first start shows what the manager is; it never comes back once closed
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [section, setSection] = useState<Section>("general");
-  const [heroAsked, setHeroAsked] = useState<string | null>(null);
   const [queue, setQueue] = useState<QueueRow[]>([]);
   // bumped when an update ends, so the history on the downloads page is read again
   const [historyKey, setHistoryKey] = useState(0);
@@ -624,13 +657,6 @@ export default function App() {
   // mods installed by this app and by other managers: the catalog marks and can hide both
   const parcels = useMail();
   const invites = useInvites();
-  const friendsState = useFriends();
-  const searchHits: Hit[] = [
-    ...(installed ?? []).map((m): Hit => ({ key: `m${m.id}`, group: "library", label: m.name, sub: t(m.enabled ? "library.enabled" : "library.disabled"), go: () => (m.remote_id && m.source === "gamebanana" ? setOpen({ source: m.source, id: m.remote_id, name: m.name, author: null, category: null, thumbnail: null, version: m.version, likes: 0, views: 0, updated_at: 0, page_url: pageOf(m.remote_id) }) : setView("library")) })),
-    ...HEROES.map((h): Hit => ({ key: `h${h.name}`, group: "heroes", label: h.name, go: () => (setHeroAsked(h.name), setView("skins")) })),
-    ...(profiles ?? []).map((p): Hit => ({ key: `b${p.id}`, group: "builds", label: p.name, go: () => setView("profiles") })),
-    ...(friendsState.friends?.found ?? []).map((f): Hit => ({ key: `f${f.id}`, group: "friends", label: f.name, go: () => (teamMode.set("friends"), setView("friends")) })),
-  ];
   const installedIds = useMemo(() => new Set([...(installed ?? []).map((m) => m.remote_id), ...foreign.map((f) => f.remote_id)].filter((x): x is string => !!x)), [installed, foreign]);
 
   async function run<T>(fn: () => Promise<T>): Promise<T | undefined> {
@@ -913,13 +939,6 @@ export default function App() {
       const code = await call<string>("profile_code", { id: p.id });
       await navigator.clipboard.writeText(code);
       say(t("profiles.codeCopied", { name: p.name }));
-    });
-
-  const copyPortableCode = (p: Profile) =>
-    void run(async () => {
-      const r = await call<{ code: string; without: string[] }>("portable_code", { id: p.id });
-      await navigator.clipboard.writeText(r.code);
-      setActivity({ kind: "ok", text: t("profiles.portableCopied", { name: p.name }), sub: r.without.length > 0 ? t("profiles.portableWithout", { list: r.without.join(", ") }) : undefined });
     });
 
   /** Names the new build and what was left out of it. */
@@ -1298,7 +1317,15 @@ export default function App() {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        if (!document.querySelector('[aria-modal="true"], .view.mc')) document.getElementById("gsearch")?.focus();
+        // the library has its own search box, so the top one is hidden there
+        const box = document.querySelector<HTMLInputElement>("input[data-page-search]");
+        if (box) {
+          box.focus();
+          box.select();
+        } else if (!document.querySelector('[aria-modal="true"], .view.mc')) {
+          setView("catalog");
+          window.setTimeout(() => document.querySelector<HTMLInputElement>("input[data-page-search]")?.focus(), 320);
+        }
       } else if (e.altKey && !e.ctrlKey && /^[1-9]$/.test(e.key)) {
         e.preventDefault();
         const next = order[Number(e.key) - 1];
@@ -1432,13 +1459,6 @@ export default function App() {
 
       <div className="stage">
         <header className="topbar" data-tauri-drag-region>
-          {gameId === "deadlock" && (
-            <GlobalSearch
-              inLibrary={view === "library"}
-              hits={searchHits}
-              onCatalog={(text) => (setSearch((x) => ({ text, n: x.n + 1 })), setView("catalog"))}
-            />
-          )}
           <div className="spacer" data-tauri-drag-region />
           <div className="status" data-tauri-drag-region>
             <div className="top-tools">
@@ -1451,6 +1471,7 @@ export default function App() {
               )}
               <History todo={attention} items={history} unread={unread} onOpen={() => setUnread(0)} onClear={() => setHistory([])} />
             </div>
+            {gameId === "deadlock" && <TopFriends onOpen={() => (teamMode.set("friends"), setView("friends"))} />}
             <TopAccount onOpen={() => setView("settings")} onFeedback={() => setFeedbackOpen(true)} onError={(text) => setActivity({ kind: "error", text })} />
             {gameId === "deadlock" && (
               <div className="top-play">
@@ -1617,7 +1638,7 @@ export default function App() {
             }}
           />)
         ) : view === "skins" || view === "friends" ? (
-          <Suspense fallback={null}><Skins key={`${view}${heroAsked ?? ""}`} start={heroAsked} team={view === "friends"} mods={installed} groups={groups} known={known} contents={contents} gameFound={!!game} onToggle={toggle} onToggleForeign={toggleForeign} onAlbum={() => setView("album")} onCity={() => setView("city")} onGoCatalog={() => setView("catalog")} onFind={(text) => { setSearch((x) => ({ text, n: x.n + 1 })); setView("catalog"); }} onChanged={() => (markChanged(), void refresh())} /></Suspense>
+          <Suspense fallback={null}><Skins key={view} team={view === "friends"} mods={installed} groups={groups} known={known} contents={contents} gameFound={!!game} onToggle={toggle} onToggleForeign={toggleForeign} onAlbum={() => setView("album")} onCity={() => setView("city")} onGoCatalog={() => setView("catalog")} onFind={(text) => { setSearch((x) => ({ text, n: x.n + 1 })); setView("catalog"); }} onChanged={() => (markChanged(), void refresh())} /></Suspense>
         ) : view === "city" ? (
           <Suspense fallback={null}><City onBack={() => setView("skins")} /></Suspense>
         ) : view === "album" ? (
@@ -1688,7 +1709,6 @@ export default function App() {
             onExport={exportProfile}
             onImport={importProfile}
             onCopyCode={copyProfileCode}
-            onCopyPortable={copyPortableCode}
             onImportCode={importProfileCode}
             onOpen={setOpen}
             onAlbum={() => setView("album")}

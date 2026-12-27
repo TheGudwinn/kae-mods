@@ -1,4 +1,13 @@
 {
+  "translate": {
+    "auto": "Auto-translate",
+    "hint": "Mod descriptions in your language at once. Google translates: only the description is sent to it.",
+    "do": "Translate",
+    "original": "Show original",
+    "waiting": "Translating…",
+    "done": "Translated by Google",
+    "failed": "Could not translate, this is the original"
+  },
   "compare": {
     "start": "Compare",
     "added": "In comparison",
@@ -15,17 +24,6 @@
     "updated": "Updated",
     "likes": "Likes",
     "downloads": "Downloads"
-  },
-  "search": {
-    "hint": "Mods, heroes, builds, friends",
-    "hintLibrary": "Find your mod",
-    "inLibrary": "in Library",
-    "everywhere": "Search everywhere",
-    "inCatalog": "Search “{{text}}” in the catalog",
-    "group_library": "My mods",
-    "group_heroes": "Heroes",
-    "group_builds": "Builds",
-    "group_friends": "Friends"
   },
   "app": {
     "name": "Kae Mods",
@@ -484,6 +482,9 @@
     "config_unsafe": "This config cannot be written to the game file safely. Nothing was changed."
   },
   "profiles": {
+    "diffTitle": "The game differs from this build right now",
+    "diffOn": "On, but not in the build",
+    "diffOff": "Off, but on in the build",
     "newBlock": "New build",
     "nameLabel": "Name",
     "nameHint": "The build gets the mods from your library as they are now: which are on and which are off.",
@@ -2654,6 +2655,8 @@
     }
   },
   "friends": {
+    "inviteMessage": "Hi! Join me in Kae Mods: a mod launcher for Deadlock where we can dress our heroes, form a squad and share builds. Download: {{link}}",
+    "pasteIt": "The invitation is copied. Paste it into the Steam chat that opened: Ctrl+V and Enter.",
     "squadSub": "looks, parcels, weekly theme",
     "inviteSub": "find and invite",
     "codesSub": "no account, by a code",

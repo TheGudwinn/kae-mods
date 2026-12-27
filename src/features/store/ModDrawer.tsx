@@ -7,6 +7,7 @@ import { call, type Mod, type ModDetails, type ModFile } from "../../lib/api";
 import { openExternal } from "../../lib/open";
 import StateMark from "../../components/StateMark";
 import { compare } from "./compareList";
+import { autoTranslate, useTranslated } from "../../lib/translate";
 import type { GroupState } from "../../lib/foreign";
 import Icon from "../../components/Icons";
 import { SoundPic, SoundVolume } from "./SoundPic";
@@ -36,7 +37,7 @@ type Props = {
 };
 
 export default function ModDrawer({ mod, installed, queued, busy, has, onOpen, onClose, onInstall, manage }: Props) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [d, setD] = useState<ModDetails | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [shot, setShot] = useState(0); // screenshot shown in the header
@@ -89,11 +90,12 @@ export default function ModDrawer({ mod, installed, queued, busy, has, onOpen, o
   const rated = { nsfw: mod.nsfw || d?.summary.nsfw };
   const fav = favMods.use().some((m) => m.id === mod.id);
   const picks = compare.use();
+  const tr = useTranslated(d?.description_html ? htmlToText(d.description_html) : "", i18n.language.startsWith("en") ? "en" : "ru");
+  const desc = tr.text;
   const audio = d?.summary.audio ?? mod.audio;
   const image = shots[Math.min(shot, Math.max(0, shots.length - 1))] ?? null;
   const kind = d?.summary.category ?? mod.category;
   const dresses = !audio && !!kind && (!isKindCategory(kind) || SKIN_KINDS.includes(kind.toLowerCase().replace(/\s+/g, "-")));
-  const desc = d?.description_html ? htmlToText(d.description_html) : "";
 
   return (
     <>
@@ -163,6 +165,14 @@ export default function ModDrawer({ mod, installed, queued, busy, has, onOpen, o
                 <button className="btn" onClick={manage.onLibrary}>
                   {t("drawer.toLibrary")}
                 </button>
+              </div>
+            )}
+            {tr.foreign && (
+              <div className="tr-bar">
+                <button type="button" className="btn btn-sm" aria-pressed={tr.on} onClick={() => autoTranslate.set(!tr.on)}>
+                  {t(tr.on ? "translate.original" : "translate.do")}
+                </button>
+                {tr.on && <span className="note" role="status">{t(`translate.${tr.state}`)}</span>}
               </div>
             )}
             {desc && <p className="desc">{desc}</p>}
