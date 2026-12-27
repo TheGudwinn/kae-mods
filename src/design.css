@@ -4185,3 +4185,8 @@ input.range.range:disabled { opacity: 0.4; cursor: default; }
 .lib-drop b { color: var(--text); font-size: 13.5px; }
 .lib-drop small { font-size: 12.5px; }
 .seg-count { margin-left: 6px; opacity: 0.6; font-size: 11px; }
+
+/* a card of an installed mod is quiet: the switch under it says it all */
+.tile.tile-have { box-shadow: none; background: var(--ink-1); }
+.tile-state { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex: 1; width: 100%; min-height: 42px; padding: 0 8px 0 16px; border-radius: 999px; background: var(--ink-2); font-weight: 600; font-size: 14px; }
+.tile-progress { display: flex; align-items: center; justify-content: center; flex: 1; width: 100%; height: 42px; border-radius: 999px; background: linear-gradient(90deg, var(--ink-3) var(--p), var(--ink-2) var(--p)); font-weight: 600; font-size: 14px; }

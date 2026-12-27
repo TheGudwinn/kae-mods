@@ -627,6 +627,10 @@ export default function App() {
   const activeDownloads = queue.filter((r) => ["queued", "downloading", "paused", "installing"].includes(r.state));
   const queuedModIds = useMemo(() => new Set(activeDownloads.map((r) => r.remote_id)), [activeDownloads]);
 
+  // for the cards of the catalog: how far each download is, and the switch of what is already here
+  const queueNow = new Map(activeDownloads.map((r) => [r.remote_id, { state: r.state as string, pct: r.total ? Math.min(100, Math.round((r.downloaded / r.total) * 100)) : null }]));
+  const ownMods = new Map((installed ?? []).flatMap((m) => (m.remote_id && (m.source ?? "gamebanana") === "gamebanana" ? [[m.remote_id, { id: m.id, enabled: m.enabled }] as const] : [])));
+
   // mods installed by this app and by other managers: the catalog marks and can hide both
   const parcels = useMail();
   const installedIds = useMemo(() => new Set([...(installed ?? []).map((m) => m.remote_id), ...foreign.map((f) => f.remote_id)].filter((x): x is string => !!x)), [installed, foreign]);
@@ -1590,7 +1594,7 @@ export default function App() {
             onPlay={() => void launchGame()}
           />
         ) : view === "catalog" ? (
-          <Catalog installedIds={installedIds} queuedIds={queuedModIds} busy={busy} onOpen={setOpen} onInstall={(m) => void quickInstall(m)} search={search} preset={preset} onGoSettings={() => setView("settings")} />
+          <Catalog installedIds={installedIds} queued={queueNow} own={ownMods} onToggle={toggle} busy={busy} onOpen={setOpen} onInstall={(m) => void quickInstall(m)} search={search} preset={preset} onGoSettings={() => setView("settings")} />
         ) : view === "downloads" ? (
           <Downloads
             rows={queue}

@@ -93,6 +93,11 @@
     "modsOn": "mods on: {{count}}"
   },
   "catalog": {
+    "getting": "Downloading {{pct}}%",
+    "placing": "Installing…",
+    "paused": "Paused",
+    "on": "On",
+    "off": "Off",
     "title": "Catalog",
     "search": "Search by name",
     "allCategories": "All categories",

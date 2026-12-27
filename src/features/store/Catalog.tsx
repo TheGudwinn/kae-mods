@@ -9,14 +9,18 @@ import { SoundPic, SoundVolume } from "./SoundPic";
 import { isSound } from "../../lib/openmod";
 import HeroIcon from "../../components/HeroIcon";
 import Icon from "../../components/Icons";
+import StateMark from "../../components/StateMark";
 import { favMods, toggleFavMod } from "../../lib/favs";
 import { cover, nsfwMode } from "../../lib/nsfw";
 import EmptyState from "../../components/EmptyState";
 
 type Props = {
   installedIds: Set<string>;
-  /** Already waiting in the download queue. */
-  queuedIds: Set<string>;
+  /** What the download queue is doing with a mod right now, by its catalog number. */
+  queued: Map<string, { state: string; pct: number | null }>;
+  /** The mods installed by this app, by catalog number: their card carries the on/off switch. */
+  own: Map<string, { id: number; enabled: boolean }>;
+  onToggle: (id: number, enabled: boolean) => void;
   busy: boolean;
   /** Installs right away when there is only one file to choose from, otherwise opens the mod. */
   onInstall: (m: Mod) => void;
@@ -106,7 +110,7 @@ function TileReel({ id }: { id: string }) {
   );
 }
 
-export default function Catalog({ installedIds, queuedIds, busy, onOpen, onInstall, search, preset, onGoSettings }: Props) {
+export default function Catalog({ installedIds, queued, own, onToggle, busy, onOpen, onInstall, search, preset, onGoSettings }: Props) {
   const { t } = useTranslation();
   const [text, setText] = useState(search?.text ?? "");
   const [query, setQuery] = useState("");
@@ -354,6 +358,8 @@ export default function Catalog({ installedIds, queuedIds, busy, onOpen, onInsta
           <ul className={`tiles catalog-tiles ${!onlyFavs && loading && page === 1 ? "grid-busy" : ""}`}>
             {items.map((m) => {
               const have = installedIds.has(m.id);
+              const mine = own.get(m.id);
+              const now = queued.get(m.id);
               return (
                 <li key={m.id} className={`tile ${have ? "tile-have" : ""}`}>
                   {m.audio && <SoundPic mod={m} url={m.audio} className="tile-cover" />}
@@ -392,14 +398,24 @@ export default function Catalog({ installedIds, queuedIds, busy, onOpen, onInsta
                     )}
                   </div>
                   <div className="tile-actions">
-                    {have ? (
+                    {/* one place goes through the whole way: install, progress, on */}
+                    {now ? (
+                      <span className="tile-progress" role="status" style={{ ["--p" as string]: `${now.pct ?? 0}%` }}>
+                        {now.state === "downloading" && now.pct != null ? t("catalog.getting", { pct: now.pct }) : now.state === "installing" ? t("catalog.placing") : now.state === "paused" ? t("catalog.paused") : t("drawer.queued")}
+                      </span>
+                    ) : mine ? (
+                      <span className="tile-state">
+                        <span>{mine.enabled ? t("catalog.on") : t("catalog.off")}</span>
+                        <StateMark state={mine.enabled ? "on" : "off"} label={m.name} hint={mine.enabled ? t("home.disable") : t("home.enable")} disabled={busy} onClick={() => onToggle(mine.id, !mine.enabled)} />
+                      </span>
+                    ) : have ? (
                       <span className="tile-done">
                         <Icon name="check" size={16} />
                         {t("catalog.installed")}
                       </span>
                     ) : (
-                      <button className={`btn btn-sm ${queuedIds.has(m.id) ? "btn-wait" : ""}`} disabled={busy || queuedIds.has(m.id)} onClick={() => onInstall(m)}>
-                        {queuedIds.has(m.id) ? t("drawer.queued") : t("drawer.install")}
+                      <button className="btn btn-sm" disabled={busy} onClick={() => onInstall(m)}>
+                        {t("drawer.install")}
                       </button>
                     )}
                   </div>
