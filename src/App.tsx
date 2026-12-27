@@ -7,7 +7,7 @@ import { addFavIds } from "./lib/favs";
 import { skinsByHero, type Skin } from "./lib/heroSkins";
 import { useNsfwAttribute } from "./lib/nsfw";
 import { drawSkins, randomSkins } from "./lib/randomskins";
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { listen } from "@tauri-apps/api/event";
 import { groupState, groupTitle, groupForeign, newerOnCatalog, useForeignMods, type ForeignGroup } from "./lib/foreign";
@@ -62,7 +62,7 @@ import TopAccount from "./features/account/TopAccount";
 import LinkInstall from "./features/community/LinkInstall";
 import SquadGate, { squadNews, type News } from "./features/squad/SquadGate";
 import { openSquad, teamMode, useMail } from "./features/squad/squad";
-import TopFriends from "./features/squad/TopFriends";
+import RailFriends, { useInvites } from "./features/squad/RailFriends";
 import Community, { type PublishRequest } from "./features/community/Community";
 import Profiles from "./features/profiles/Profiles";
 import Collections from "./features/profiles/Collections";
@@ -90,7 +90,7 @@ const City = lazy(() => import("./features/city/City"));
 const Skins = lazy(() => import("./features/skins/Skins")); // pulls in the 3D engine, so it loads on first visit
 
 type GameId = "deadlock" | "minecraft";
-type View = "home" | "catalog" | "library" | "profiles" | "community" | "downloads" | "performance" | "fixes" | "skins" | "album" | "city" | "stats" | "crosshair" | "moments" | "settings";
+type View = "home" | "catalog" | "library" | "profiles" | "community" | "downloads" | "performance" | "fixes" | "skins" | "album" | "city" | "stats" | "crosshair" | "moments" | "settings" | "friends";
 
 export default function App() {
   const { t } = useTranslation();
@@ -177,8 +177,6 @@ export default function App() {
   groupsRef.current = groups;
   const [launching, setLaunching] = useState(false);
   const [friendsNews, setFriendsNews] = useState<News | null>(null);
-  /** Bumped by a link to a squad: the heroes page opens on the team. */
-  const [toTeam, setToTeam] = useState(0);
   const [last, setLast] = useState<LastAction | null>(null);
   const [profiles, setProfiles] = useState<Profile[] | null>(null);
   const [open, setOpen] = useState<Mod | null>(null);
@@ -633,6 +631,7 @@ export default function App() {
 
   // mods installed by this app and by other managers: the catalog marks and can hide both
   const parcels = useMail();
+  const invites = useInvites();
   const installedIds = useMemo(() => new Set([...(installed ?? []).map((m) => m.remote_id), ...foreign.map((f) => f.remote_id)].filter((x): x is string => !!x)), [installed, foreign]);
 
   async function run<T>(fn: () => Promise<T>): Promise<T | undefined> {
@@ -1224,7 +1223,7 @@ export default function App() {
     if (page) ro.observe(page);
     if (rail) {
       ro.observe(rail);
-      rail.querySelectorAll(".rail-item, .rail-games, .rail-logo").forEach((n) => ro.observe(n));
+      rail.querySelectorAll(".rail-item, .rail-games, .rail-logo, .rail-faces-box").forEach((n) => ro.observe(n));
     }
     return () => {
       window.removeEventListener("resize", place);
@@ -1293,7 +1292,7 @@ export default function App() {
     } as const;
   };
 
-  const order: View[] = ["home", "catalog", "library", "profiles", "skins", "stats", "settings"];
+  const order: View[] = ["home", "catalog", "library", "profiles", "skins", "stats", "friends", "settings"];
   // pages that live under another rail item: profiles under the library, performance under diagnostics
   const railOf = (v: View): View | null => (v === "performance" || v === "fixes" || v === "crosshair" || v === "moments" ? "settings" : v === "community" ? "profiles" : v === "album" || v === "city" ? "skins" : v === "downloads" ? null : v);
   useEffect(() => {
@@ -1377,22 +1376,26 @@ export default function App() {
             </button>
           ))
         ) : (
+          // three groups: what you play with, you, your friends
           (
-          [
-            ["home", "home", 0],
-            ["catalog", "catalog", 0],
-            ["library", "library", modReport?.updates.length ?? 0],
-            ["profiles", "layers", 0],
-            ["skins", "skins", parcels],
-            ["stats", "trend", 0],
-          ] as const
-        ).map(([id, icon, badge]) => (
-          <button key={id} className="rail-item" data-tip={hint(id)} aria-current={railOf(view) === id ? "page" : undefined} aria-label={navName(id)} aria-keyshortcuts={`Alt+${order.indexOf(id) + 1}`} onClick={() => (id === "skins" && setToTeam(0), setView(id))}>
-            <Icon name={icon} />
-            <span className="rail-label">{navName(id)}</span>
-            {badge > 0 && <span className="rail-badge">{badge}</span>}
-          </button>
-        ))
+            [
+              ["mods", [["home", "home", 0], ["catalog", "catalog", 0], ["library", "library", modReport?.updates.length ?? 0], ["profiles", "layers", 0]]],
+              ["player", [["skins", "skins", 0], ["stats", "trend", 0]]],
+              ["friends", [["friends", "team", parcels + invites]]],
+            ] as const
+          ).map(([group, items]) => (
+            <Fragment key={group}>
+              <span className="rail-group" aria-hidden="true">{t(`nav.group_${group}`)}</span>
+              {items.map(([id, icon, badge]) => (
+                <button key={id} className="rail-item" data-tip={hint(id)} aria-current={railOf(view) === id ? "page" : undefined} aria-label={navName(id)} aria-keyshortcuts={`Alt+${order.indexOf(id) + 1}`} onClick={() => (gameId !== "deadlock" && chooseGame("deadlock"), setView(id))}>
+                  <Icon name={icon} />
+                  <span className="rail-label">{navName(id)}</span>
+                  {badge > 0 && <span className="rail-badge">{badge}</span>}
+                </button>
+              ))}
+              {group === "friends" && <RailFriends onOpen={() => (teamMode.set("friends"), setView("friends"))} />}
+            </Fragment>
+          ))
         )}
         <div className="rail-spacer" data-tauri-drag-region />
         <button className="rail-item" data-tip={hint("settings")} aria-current={railOf(view) === "settings" ? "page" : undefined} aria-label={t("nav.settings")} onClick={() => setView(patchBadge > 0 ? "fixes" : "settings")}>
@@ -1445,10 +1448,8 @@ export default function App() {
                 style={{ ["--p" as string]: current ? (currentPct ?? 0) : 0 }}
               >
                 <Icon name="downloads" size={18} />
+                {current && currentPct != null && <span className="top-pct" aria-hidden="true">{currentPct}%</span>}
                 {activeDownloads.length > 0 && <span className="top-badge" aria-hidden="true">{activeDownloads.length}</span>}
-              </button>
-              <button className="btn-icon" aria-label={t("nav.feedback")} title={t("nav.feedback")} onClick={() => setFeedbackOpen(true)}>
-                <Icon name="chat" size={18} />
               </button>
               {appUpdate && !curtain && (
                 <button className="btn-icon" aria-label={t("update.available", { version: update?.version })} title={t("update.available", { version: update?.version })} onClick={() => setCurtainAsked(true)}>
@@ -1458,17 +1459,7 @@ export default function App() {
               )}
               <History items={history} unread={unread} onOpen={() => setUnread(0)} onClear={() => setHistory([])} />
             </div>
-            <div className="top-social">
-              <TopFriends
-                onOpen={() => {
-                  if (gameId !== "deadlock") chooseGame("deadlock");
-                  teamMode.set("friends");
-                  setToTeam((n) => n + 1);
-                  setView("skins");
-                }}
-              />
-              <TopAccount onOpen={() => setView("settings")} onError={(text) => setActivity({ kind: "error", text })} />
-            </div>
+            <TopAccount onOpen={() => setView("settings")} onFeedback={() => setFeedbackOpen(true)} onError={(text) => setActivity({ kind: "error", text })} />
             {gameId === "deadlock" && (
               <div className="top-play">
                 {profiles && profiles.length > 0 && (
@@ -1513,7 +1504,7 @@ export default function App() {
                 )}
                 {!filesMissing && game && (
                   <MoreMenu label={t("game.moreStarts")} className="btn-icon play-more" disabled={launching || running} items={[{ label: t("game.playVanilla"), onClick: () => void launchVanilla() }]}>
-                    <Icon name="more" size={16} />
+                    <Icon name="down" size={16} />
                   </MoreMenu>
                 )}
               </div>
@@ -1621,8 +1612,8 @@ export default function App() {
             }}
           />
           </>
-        ) : view === "skins" ? (
-          <Suspense fallback={null}><Skins key={toTeam} team={toTeam > 0} mods={installed} groups={groups} known={known} contents={contents} gameFound={!!game} onToggle={toggle} onToggleForeign={toggleForeign} onAlbum={() => setView("album")} onCity={() => setView("city")} onGoCatalog={() => setView("catalog")} onFind={(text) => { setSearch((x) => ({ text, n: x.n + 1 })); setView("catalog"); }} onChanged={() => (markChanged(), void refresh())} /></Suspense>
+        ) : view === "skins" || view === "friends" ? (
+          <Suspense fallback={null}><Skins key={view} team={view === "friends"} mods={installed} groups={groups} known={known} contents={contents} gameFound={!!game} onToggle={toggle} onToggleForeign={toggleForeign} onAlbum={() => setView("album")} onCity={() => setView("city")} onGoCatalog={() => setView("catalog")} onFind={(text) => { setSearch((x) => ({ text, n: x.n + 1 })); setView("catalog"); }} onChanged={() => (markChanged(), void refresh())} /></Suspense>
         ) : view === "city" ? (
           <Suspense fallback={null}><City onBack={() => setView("skins")} /></Suspense>
         ) : view === "album" ? (
@@ -1819,8 +1810,8 @@ export default function App() {
       <LinkInstall
         onSquad={(id) => {
           openSquad(id);
-          setToTeam((n) => n + 1);
-          setView("skins");
+          if (gameId !== "deadlock") chooseGame("deadlock");
+          setView("friends");
         }}
         onInstalled={() => void refresh()} onFile={installFile} />
     </div>

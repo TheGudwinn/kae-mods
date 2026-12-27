@@ -47,6 +47,10 @@
     "title": "Games"
   },
   "nav": {
+    "friends": "Friends",
+    "group_mods": "Mods",
+    "group_player": "Player",
+    "group_friends": "Friends",
     "catalog": "Catalog",
     "library": "Library",
     "community": "Player builds",
@@ -1566,6 +1570,7 @@
       "created": "Created"
     },
     "view": {
+      "friends": "Friends",
       "label": "View",
       "grid": "Tiles",
       "list": "List"
@@ -1679,6 +1684,7 @@
     "hint": "Discord must be running.",
     "show": "Show my activity in Discord",
     "view": {
+      "friends": "Friends",
       "home": "Home",
       "catalog": "Browsing the catalog",
       "library": "In the library",
@@ -1696,6 +1702,8 @@
     "playing": "Playing {{name}}"
   },
   "account": {
+    "signOut": "Sign out",
+    "menu": "Account menu",
     "openSettings": "Account and settings",
     "waitShort": "Confirm",
     "signedAs": "Signed in with Steam",

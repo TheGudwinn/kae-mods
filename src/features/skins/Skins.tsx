@@ -14,7 +14,6 @@ import HeroViewer from "./HeroViewer";
 import Looks from "../looks/Looks";
 import type { LookPreview } from "../../lib/looks";
 import TeamRoom from "../squad/TeamRoom";
-import { mail } from "../squad/squad";
 
 type Props = {
   mods: InstalledMod[] | null;
@@ -114,8 +113,6 @@ export default function Skins({ mods, groups, known, contents, gameFound, onTogg
 
   const byHero = useMemo(() => skinsByHero(mods ?? [], groups, known, contents, t), [mods, groups, known, contents, t]);
   const random = randomSkins.use();
-  const parcels = mail.use();
-  const [room, setRoom] = useState<"heroes" | "party">(team ? "party" : "heroes");
 
   const roster = HEROES;
 
@@ -148,14 +145,6 @@ export default function Skins({ mods, groups, known, contents, gameFound, onTogg
   const head = (
     <div className="view-head view-title-row">
       <h1 className="view-title">{t("skins.title")}</h1>
-      <div className="seg wd-switch" role="radiogroup">
-        {(["heroes", "party"] as const).map((r) => (
-          <button key={r} type="button" className="seg-btn" role="radio" aria-checked={room === r} onClick={() => setRoom(r)}>
-            {t(r === "heroes" ? "nav.skins" : "party.title")}
-            {r === "party" && parcels > 0 && <span className="tab-badge">{parcels}</span>}
-          </button>
-        ))}
-      </div>
       <div className="head-actions">
         <button type="button" className="btn" onClick={onCity}>
           {t("city.title")}
@@ -166,10 +155,12 @@ export default function Skins({ mods, groups, known, contents, gameFound, onTogg
       </div>
     </div>
   );
-  if (room === "party")
+  if (team)
     return (
       <div className="view skins">
-        {head}
+        <div className="view-head view-title-row">
+          <h1 className="view-title">{t("nav.friends")}</h1>
+        </div>
         <TeamRoom byHero={byHero} mods={mods} groups={groups} onChanged={onChanged} onAlbum={onAlbum} />
       </div>
     );

@@ -65,6 +65,7 @@ const paths: Record<string, ReactNode> = {
       <circle cx="12" cy="17" r="1.1" />
     </>
   ),
+  team: <path d="M9 4.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7ZM3 19.5c.6-3.4 3-5 6-5s5.4 1.6 6 5M15.5 5.2a3.2 3.2 0 0 1 0 6.1M17.5 14.9c2 .7 3.2 2.2 3.5 4.6" />,
   skins: (
     <>
       <circle cx="12" cy="7.5" r="3" />

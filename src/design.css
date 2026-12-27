@@ -4200,3 +4200,26 @@ input.range.range:disabled { opacity: 0.4; cursor: default; }
 .clash-side b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .clash-side small { color: var(--muted); }
 .clash-side[data-top="true"] small { color: var(--ok); }
+
+/* the sidebar in three named groups; the rows are lower so that everything fits */
+.shell > .rail .rail-item { height: 44px; }
+.shell > .rail { gap: 3px; }
+.rail-group { margin: 10px 14px 2px; padding: 0 18px; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); }
+@media (min-width: 761px) {
+  .shell > .rail.rail-closed .rail-item { height: 48px; }
+  .rail-closed .rail-group { margin: 6px 22px 3px; padding: 0; height: 1px; background: var(--edge-hi); font-size: 0; }
+}
+@media (max-width: 760px) { .rail-group { display: none; } }
+/* the games share one plate at the bottom */
+.shell > .rail.rail-open .rail-games { flex-direction: row; gap: 4px; margin: 8px 14px 4px; padding: 4px; border-radius: 22px; background: var(--ink-2); }
+.shell > .rail.rail-open .game-btn { flex: 1; flex-direction: column; justify-content: center; gap: 3px; height: 60px; padding: 0; border-radius: 18px; background: transparent; font-size: 11px; }
+.shell > .rail.rail-open .game-btn[aria-current="true"] { background: var(--ink-0); }
+.shell > .rail.rail-open .game-btn img, .shell > .rail.rail-open .game-btn .mc-mark { width: 30px; height: 30px; }
+.shell > .rail.rail-open .game-btn .dot { left: auto; right: 22px; bottom: auto; top: 26px; }
+.shell > .rail.rail-closed .rail-games { gap: 6px; }
+.shell > .rail.rail-closed .game-btn { width: 40px; height: 40px; }
+/* top bar: percent next to the downloads, the avatar opens a menu */
+.top-tools .top-dl:has(.top-pct) { width: auto; gap: 6px; padding: 0 12px; border-radius: 999px; }
+.top-pct { font-size: 12px; font-weight: 600; }
+.status .top-acct.top-me { width: 44px; height: 44px; padding: 0; justify-content: center; }
+.status .top-fb { width: 44px; height: 44px; border: 0; background: var(--ink-2); }

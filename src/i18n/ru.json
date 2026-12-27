@@ -47,6 +47,10 @@
     "title": "Игры"
   },
   "nav": {
+    "friends": "Друзья",
+    "group_mods": "Моды",
+    "group_player": "Игрок",
+    "group_friends": "Друзья",
     "catalog": "Каталог",
     "library": "Библиотека",
     "community": "Сборки игроков",
@@ -1596,6 +1600,7 @@
       "created": "По созданию"
     },
     "view": {
+      "friends": "Друзья",
       "label": "Вид",
       "grid": "Плитки",
       "list": "Список"
@@ -1709,6 +1714,7 @@
     "hint": "Discord должен быть запущен.",
     "show": "Показывать мою активность в Discord",
     "view": {
+      "friends": "Друзья",
       "home": "На главной",
       "catalog": "Смотрит каталог",
       "library": "В библиотеке",
@@ -1726,6 +1732,8 @@
     "playing": "Играет: {{name}}"
   },
   "account": {
+    "signOut": "Выйти",
+    "menu": "Меню аккаунта",
     "openSettings": "Аккаунт и настройки",
     "waitShort": "Подтвердите",
     "signedAs": "Вход выполнен через Steam",
