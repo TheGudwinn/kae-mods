@@ -189,6 +189,9 @@
     "flagWins": "Overrides another mod"
   },
   "library": {
+    "version": "Version",
+    "bringBack": "Bring back",
+    "removedFrom": "It was in the builds {{list}}",
     "pin": "Do not update",
     "unpin": "Offer updates again",
     "pinned": "Not updated",

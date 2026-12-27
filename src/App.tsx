@@ -1164,19 +1164,14 @@ export default function App() {
       setTimeout(() => setLaunching(false), 4000); // Steam needs a moment; stops double clicks
     }
   };
+  /** One mod goes at once: the message names the builds that had it and brings it back. */
   const remove = (id: number) => {
     const m = installed?.find((x) => x.id === id);
-    setConfirm({
-      title: t("confirm.removeTitle", { name: m?.name ?? "" }),
-      text: t("confirm.removeText"),
-      confirm: t("library.removeYes"),
-      danger: true,
-      onConfirm: () =>
-        void run(async () => {
-          const action = await undoable(["uninstall"], () => call("uninstall_mod", { id }));
-          markChanged();
-          setActivity({ kind: "ok", text: t("library.removed", { name: m?.name ?? "" }), action });
-        }),
+    const had = (profiles ?? []).filter((p) => p.mods.some((x) => x.remote_id === m?.remote_id && x.source === (m?.source ?? "gamebanana"))).map((p) => `«${p.name}»`);
+    void run(async () => {
+      const undo = await undoable(["uninstall"], () => call("uninstall_mod", { id }));
+      markChanged();
+      setActivity({ kind: "ok", text: t("library.removed", { name: m?.name ?? "" }), sub: m?.remote_id && had.length > 0 ? t("library.removedFrom", { list: had.join(", ") }) : undefined, action: { ...undo, label: t("library.bringBack") } });
     });
   };
   const reorder = (ids: number[]) =>

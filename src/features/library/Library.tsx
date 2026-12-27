@@ -339,7 +339,7 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
           : [];
     const file = it.error ? (m?.files[0]?.name ?? g?.files.find((f) => f.error)?.name) : undefined;
     return (
-      <li key={it.key} data-flip={it.key} data-own={m ? "" : undefined} className={`rack-row ${dragging === it.key ? "rack-drag" : ""} ${it.state === "off" ? "rack-off" : ""} ${picked.has(it.key) ? "rack-picked" : ""}`}>
+      <li key={it.key} data-flip={it.key} data-own={m ? "" : undefined} className={`rack-row ${dragging === it.key ? "rack-drag" : ""} ${it.state === "off" ? "rack-off" : ""} ${it.error || it.cam?.state === "needs" ? "rack-broken" : ""} ${picked.has(it.key) ? "rack-picked" : ""}`}>
         <label className={`rack-pick ${picked.size > 0 ? "rack-pick-shown" : ""}`} title={t("library.select")}>
           <input type="checkbox" checked={picked.has(it.key)} aria-label={`${t("library.select")}: ${it.title}`} onChange={() => pick(it.key)} />
         </label>
@@ -424,6 +424,18 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
             <button className="btn btn-sm" disabled={busy || gameRunning} onClick={() => onUpdateForeign(g.id!, it.title)}>
               {t("library.update")}
             </button>
+          )}
+          {m && (
+            <span className="rack-quick">
+              {m.remote_id && (m.source ?? "gamebanana") === "gamebanana" && (
+                <button type="button" className="btn btn-sm" disabled={busy || gameRunning} title={t("library.versions")} onClick={() => onVersions(m.id, m.name)}>
+                  {t("library.version")}
+                </button>
+              )}
+              <button type="button" className="btn-icon" disabled={busy} aria-label={`${t("library.remove")}: ${m.name}`} title={t("library.remove")} onClick={() => onRemove(m.id)}>
+                <Icon name="trash" size={16} />
+              </button>
+            </span>
           )}
           {m && (
             <MoreMenu

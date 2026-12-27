@@ -2637,9 +2637,9 @@ form.settings .block {
 /* kinds of content */
 .tag-models { --tc: #7fb2ff; }
 .tag-textures { --tc: #d3bd94; }
-.tag-sounds { --tc: #ffc94d; }
+.tag-sounds { --tc: #c6dd6a; }
 .tag-interface { --tc: #b79bff; }
-.tag-effects { --tc: #ff8a8a; }
+.tag-effects { --tc: #ff9d6e; }
 .tag-maps { --tc: #6ad7e8; }
 .tag-scripts { --tc: #ff9bd0; }
 .tag-other { --tc: #9aa0ab; }
@@ -2647,8 +2647,8 @@ form.settings .block {
 .tag-c-skins { --tc: #7fb2ff; }
 .tag-c-hud { --tc: #b79bff; }
 .tag-c-quality-of-life-fixes { --tc: #e29be8; }
-.tag-c-animations { --tc: #ff8a8a; }
-.tag-c-gameplay-modifications { --tc: #ffc94d; }
+.tag-c-animations { --tc: #ff9d6e; }
+.tag-c-gameplay-modifications { --tc: #c6dd6a; }
 .tag-c-maps { --tc: #6ad7e8; }
 .tag-c-model-replacement { --tc: #ff9bd0; }
 .tag-c-other-misc { --tc: #9aa0ab; }
@@ -4166,3 +4166,14 @@ input.range.range:disabled { opacity: 0.4; cursor: default; }
 .btn.btn-danger:hover:not(:disabled), .btn.btn-danger-solid:hover:not(:disabled) { border-color: var(--danger); background: var(--danger); color: #0b0b0c; }
 /* the message sits below in the middle: at the right it covered the switches of the lists */
 .activity { left: 0; right: 0; margin-inline: auto; }
+
+/* a quiet button is still a button: a thin frame and light words */
+.btn.btn-quiet:not(.btn-play) { border: 1px solid var(--edge-hi); background: transparent; color: var(--text); }
+.btn.btn-quiet:not(.btn-play):hover:not(:disabled) { background: rgb(255 255 255 / 0.07); }
+/* red only for a mod that does not work */
+.rack-row.rack-broken, .page-wall .rack-row.rack-broken { background: linear-gradient(90deg, rgb(239 123 115 / 0.18), var(--ink-1) 42%); }
+.rack-row.rack-broken:hover, .page-wall .rack-row.rack-broken:hover { background: linear-gradient(90deg, rgb(239 123 115 / 0.26), var(--ink-2) 46%); }
+/* the two frequent actions of a row show up under the pointer or the keyboard; "..." keeps them from the switch */
+.rack-quick { display: none; align-items: center; gap: 6px; }
+.rack-row:hover .rack-quick, .rack-row:focus-within .rack-quick { display: inline-flex; }
+.rack-actions .rack-quick .btn.btn-sm:not(.btn-play):not(.btn-primary) { background: var(--ink-3); color: var(--text); font-weight: 600; }
