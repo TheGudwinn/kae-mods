@@ -242,6 +242,9 @@ export default function Fixes({ game, compat, onChanged, gameRunning, onPlay, bi
     }
   };
 
+  const compatBroken = compat.report?.findings.some(isFixable) ?? false;
+  const problems = (findings?.filter((f) => f.severity !== "info").length ?? 0) + (compatBroken ? 1 : 0);
+
   return (
     <section className="view">
       <header className="view-head">
@@ -255,17 +258,22 @@ export default function Fixes({ game, compat, onChanged, gameRunning, onPlay, bi
         </div>
       </header>
 
+      {/* the answer first: can I play, and what is broken */}
+      {findings && (
+        <div className={`verdict ${problems ? "verdict-bad" : "verdict-ok"}`} role="status">
+          <span aria-hidden="true">{problems || "✓"}</span>
+          <div>
+            <b>{problems ? t("fixes.verdictBad", { count: problems }) : t("fixes.allGood")}</b>
+            <small>{problems ? t("fixes.verdictBadText") : t("fixes.allGoodText")}</small>
+          </div>
+        </div>
+      )}
+
       <PatchPanel game={game} {...patch} />
 
       {error && <p className="form-error">{error}</p>}
       {note && <p className="note">{note}</p>}
       {!findings && !error && <p className="note">{t("fixes.checking")}</p>}
-      {findings && findings.length === 0 && (
-        <div className="notice ok-notice" role="status">
-          <b>{t("fixes.allGood")}</b>
-          <span>{t("fixes.allGoodText")}</span>
-        </div>
-      )}
 
       <ul className="finds">
         {findings?.map((f) => (
@@ -297,8 +305,22 @@ export default function Fixes({ game, compat, onChanged, gameRunning, onPlay, bi
         ))}
       </ul>
       <p className="note">{t("fixes.undoNote")}</p>
-      <Bisect mods={patch.mods} groups={groups} known={known} busy={patch.busy} gameFound={!!game} gameRunning={gameRunning} bisect={bisect} onPlay={onPlay} />
-      <CompatPanel compat={compat} nameOf={nameOf} />
+      {bisect.search ? (
+        <Bisect mods={patch.mods} groups={groups} known={known} busy={patch.busy} gameFound={!!game} gameRunning={gameRunning} bisect={bisect} onPlay={onPlay} />
+      ) : (
+        <details className="fold-block block">
+          <summary>{t("fixes.stillWrong")}</summary>
+          <Bisect mods={patch.mods} groups={groups} known={known} busy={patch.busy} gameFound={!!game} gameRunning={gameRunning} bisect={bisect} onPlay={onPlay} />
+        </details>
+      )}
+      {compatBroken ? (
+        <CompatPanel compat={compat} nameOf={nameOf} />
+      ) : (
+        <details className="fold-block block">
+          <summary>{t("fixes.compatFine")}</summary>
+          <CompatPanel compat={compat} nameOf={nameOf} />
+        </details>
+      )}
     </section>
   );
 }

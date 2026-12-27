@@ -135,6 +135,9 @@ type PerfPreset = { id: string; name: string; settings: number; skipped: number 
 type PerfStatus = { applied: string | null; name: string | null; settings: number; foreign: boolean };
 type PerfState = { ready: PerfPreset[]; presets: PerfPreset[]; status: PerfStatus };
 
+/** What is wrong, and the ready set that answers it. */
+const TROUBLES = [["frames", "kae-frames"], ["fights", "kae-fights"], ["memory", "kae-memory"], ["weak", "kae-weak"], ["pretty", "kae-picture"]] as const;
+
 function Configs() {
   const { t } = useTranslation();
   const [st, setSt] = useState<PerfState | null>(null);
@@ -159,6 +162,8 @@ function Configs() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const [pick, setPick] = useState<string>(TROUBLES[0][1]);
 
   const run = async (id: string | null) => {
     setBusy(true);
@@ -329,7 +334,31 @@ function Configs() {
 
       <h2 className="block-title perf-head">{t("performance.readyTitle")}</h2>
       <p className="note">{t("performance.readyNote")}</p>
-      <ul className="perf-grid">{st.ready.map((p) => card(p, true))}</ul>
+      {/* the player names the trouble, one set answers it; the others stay as a short list */}
+      <div className="perf-ask">
+        <b>{t("performance.ask")}</b>
+        <div className="seg" role="radiogroup" aria-label={t("performance.ask")}>
+          {TROUBLES.map(([key, id]) => (
+            <button key={key} type="button" role="radio" aria-checked={pick === id} className={`seg-btn ${pick === id ? "seg-on" : ""}`} onClick={() => setPick(id)}>
+              {t(`performance.trouble_${key}`)}
+            </button>
+          ))}
+        </div>
+      </div>
+      <ul className="perf-grid perf-one">{st.ready.filter((p) => p.id === pick).map((p) => card(p, true))}</ul>
+      <ul className="perf-rest">
+        {st.ready.filter((p) => p.id !== pick).map((p) => (
+          <li key={p.id}>
+            <div>
+              <b>{title(p)}</b>
+              <small>{t(`performance.ready.${p.id}.text`)}</small>
+            </div>
+            <button type="button" className="btn btn-sm" disabled={busy || st.status.applied === p.id || st.status.foreign} onClick={() => void run(p.id)}>
+              {st.status.applied === p.id ? t("performance.applied") : t("performance.apply")}
+            </button>
+          </li>
+        ))}
+      </ul>
       {st.presets.length > 0 && (
         <>
           <h2 className="block-title perf-head">{t("performance.mineTitle")}</h2>

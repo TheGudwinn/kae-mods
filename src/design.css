@@ -4286,3 +4286,20 @@ input.range.range:disabled { opacity: 0.4; cursor: default; }
   .setup-nav:not([data-open]) .setup-list { display: none; }
   .setup-list { margin-top: 8px; }
 }
+
+/* diagnostics: one answer on top, the long tables are folded away */
+.verdict { display: flex; align-items: center; gap: 16px; padding: 18px 20px; margin-bottom: 14px; border-radius: 22px; background: var(--ink-1); }
+.verdict > span { display: grid; place-items: center; flex: none; width: 52px; height: 52px; border-radius: 50%; background: var(--warn); color: var(--ink-0); font: 700 22px/1 var(--font-body); }
+.verdict-ok > span { background: var(--ok); }
+.verdict b { display: block; font-size: 22px; }
+.verdict small { color: var(--muted); }
+.fold-block { margin-top: 12px; }
+.fold-block > summary { cursor: pointer; font-weight: 600; }
+.fold-block > section { margin: 12px 0 0; padding: 0; background: none; box-shadow: none; border: 0; }
+/* performance: the question in one line, one set large */
+.perf-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 14px 0 10px; }
+.perf-grid.perf-one { grid-template-columns: minmax(0, 1fr); }
+.perf-rest { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.perf-rest li { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-radius: 14px; background: var(--ink-1); }
+.perf-rest li > div { flex: 1; min-width: 0; }
+.perf-rest small { display: block; color: var(--muted); }

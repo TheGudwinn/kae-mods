@@ -777,6 +777,12 @@
     "other": "Other"
   },
   "performance": {
+    "ask": "What is wrong?",
+    "trouble_frames": "Low frame rate",
+    "trouble_fights": "Stutter in fights",
+    "trouble_memory": "Blurry textures",
+    "trouble_weak": "Weak PC",
+    "trouble_pretty": "Want it prettier",
     "title": "Performance",
     "subtitle": "Graphics settings: more frames or a better picture. Take a ready-made config or add your own, and turn it off at any time.",
     "presets": "Presets",
@@ -846,6 +852,11 @@
     "added": "“{{name}}” was added"
   },
   "fixes": {
+    "verdictBad_one": "{{count}} thing needs attention",
+    "verdictBad_other": "{{count}} things need attention",
+    "verdictBadText": "What is broken and how to fix it is below.",
+    "stillWrong": "Still something wrong in the game?",
+    "compatFine": "Models and sounds: full check",
     "title": "Diagnostics",
     "recheck": "Check again",
     "allGood": "No problems found",
