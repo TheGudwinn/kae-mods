@@ -726,6 +726,18 @@
     "close": "Закрыть"
   },
   "home": {
+    "nowBuild": "Сейчас в игре",
+    "sinceSave": "с сохранения:",
+    "otherBuild": "Сменить сборку",
+    "friendsAll": "Все",
+    "invites_one": "{{count}} приглашение в отряд",
+    "invites_few": "{{count}} приглашения в отряд",
+    "invites_many": "{{count}} приглашений в отряд",
+    "invites_other": "{{count}} приглашения в отряд",
+    "parcels_one": "{{count}} посылка ждёт вас",
+    "parcels_few": "{{count}} посылки ждут вас",
+    "parcels_many": "{{count}} посылок ждут вас",
+    "parcels_other": "{{count}} посылки ждут вас",
     "title": "Главная",
     "popularNow": "Популярное сейчас",
     "fresh": "Новинки",

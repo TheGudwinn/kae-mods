@@ -718,6 +718,14 @@
     "close": "Close"
   },
   "home": {
+    "nowBuild": "In the game now",
+    "sinceSave": "since saved:",
+    "otherBuild": "Change build",
+    "friendsAll": "All",
+    "invites_one": "{{count}} squad invitation",
+    "invites_other": "{{count}} squad invitations",
+    "parcels_one": "{{count}} parcel waits for you",
+    "parcels_other": "{{count}} parcels wait for you",
     "title": "Home",
     "popularNow": "Popular now",
     "fresh": "New mods",

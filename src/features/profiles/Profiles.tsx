@@ -2,7 +2,7 @@ import type { Mod } from "../../lib/api";
 import type { CachedMod } from "../../lib/modcache";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { Profile } from "../../lib/api";
+import type { InstalledMod, Profile } from "../../lib/api";
 import { launchLabels, type Launch, type LooseLaunch } from "../../lib/launch";
 import { pageOf } from "../../lib/openmod";
 import { useModInfo } from "../../lib/thumbs";
@@ -14,13 +14,17 @@ import "./newbuild.css";
 import EmptyState from "../../components/EmptyState";
 import Leave from "../../components/Leave";
 import BuildDialog from "./BuildDialog";
-import BuildMods from "./BuildMods";
+import { catClass, catName, isKindCategory } from "../../lib/format";
+import { smallThumb } from "../../lib/modcache";
+import HeroIcon from "../../components/HeroIcon";
 
-/** Mods shown on a card: every card has the same size, the rest is one click away. */
-const STRIP = 4;
+/** Covers stacked on a row of the list. */
+const STACK = 3;
 
 type Props = {
   profiles: Profile[] | null;
+  /** What is in the game now: the difference with the build in use is made from it. */
+  installed: InstalledMod[] | null;
   /** Asked from the top bar: open the "new build" window right away. */
   startNew: boolean;
   onStarted: () => void;
@@ -52,7 +56,7 @@ type Props = {
   onAlbum: () => void;
 };
 
-export default function Profiles({ profiles, startNew, onStarted, busy, changed, launch, onCreate, onApply, onUpdate, onInstallMissing, onLaunch, onApplyLoose, onRemoveLoose, onPublish, onRename, onDelete, onExport, onImport, onCopyCode, onCopyPortable, onImportCode, onGoLibrary, onOpen, onAlbum }: Props) {
+export default function Profiles({ profiles, installed, startNew, onStarted, busy, changed, launch, onCreate, onApply, onUpdate, onInstallMissing, onLaunch, onApplyLoose, onRemoveLoose, onPublish, onRename, onDelete, onExport, onImport, onCopyCode, onCopyPortable, onImportCode, onGoLibrary, onOpen, onAlbum }: Props) {
   const { t } = useTranslation();
   const [dialog, setDialog] = useState<"new" | "import" | null>(null);
   const published = publishedBuilds();
@@ -62,8 +66,7 @@ export default function Profiles({ profiles, startNew, onStarted, busy, changed,
     setDialog("new");
     onStarted();
   }, [startNew, onStarted]);
-  const [inside, setInside] = useState<number | null>(null);
-  const insideBuild = profiles?.find((p) => p.id === inside);
+  const [picked, setPicked] = useState<number | null>(null);
   const [query, setQuery] = useState("");
   const many = (profiles?.length ?? 0) > 6;
   const shown = (profiles ?? []).filter((p) => !many || p.name.toLowerCase().includes(query.trim().toLowerCase()));
@@ -72,6 +75,17 @@ export default function Profiles({ profiles, startNew, onStarted, busy, changed,
     m.source === "gamebanana" && // a mod from a file has no page
     onOpen({ source: m.source, id: m.remote_id, name: c?.name ?? m.name, author: c?.author ?? null, category: c?.category ?? null, thumbnail: c?.thumbnail ?? null, version: m.version, likes: 0, views: 0, updated_at: c?.updated_at ?? 0, page_url: c?.page_url ?? pageOf(m.remote_id) });
   const info = useModInfo((profiles ?? []).flatMap((p) => p.mods.map((m) => m.remote_id)));
+  // a click only shows a build; switching it on is a button of its own
+  const sel = shown.find((p) => p.id === picked) ?? shown.find((p) => p.active) ?? shown[0];
+  const cov = (m: Profile["mods"][number]) => {
+    const c = info[m.remote_id];
+    return c?.thumbnail ? <img src={smallThumb(c.thumbnail)} alt="" loading="lazy" /> : <span className="no-pic" aria-hidden>KAE<br />MODS</span>;
+  };
+  // what is switched on now and not in the build, and the other way round
+  const held = (m: InstalledMod) => sel?.mods.find((x) => x.source === m.source && x.remote_id === m.remote_id);
+  const off = sel?.active && changed ? (installed ?? []).filter((m) => m.remote_id && !m.enabled && held(m)?.enabled).map((m) => m.name) : [];
+  const added = sel?.active && changed ? (installed ?? []).filter((m) => m.remote_id && m.enabled && !held(m)?.enabled).map((m) => m.name) : [];
+  const missingIn = sel?.mods.filter((m) => !m.installed).length ?? 0;
 
   return (
     <section className="view">
@@ -107,23 +121,45 @@ export default function Profiles({ profiles, startNew, onStarted, busy, changed,
 
       {many && <input className="field search builds-find" data-page-search type="search" value={query} placeholder={t("profiles.findBuild")} aria-label={t("profiles.findBuild")} onChange={(e) => setQuery(e.target.value)} />}
       {many && shown.length === 0 && <p className="note">{t("profiles.nothingFound")}</p>}
-      <ul className="profiles">
-        {shown.map((p) => {
-          const on = p.mods.filter((m) => m.enabled).length;
-          const missing = p.mods.filter((m) => !m.installed).length;
-          const prefs = launch.of(p.id);
-          return (
-            <li key={p.id} className={`profile ${p.active ? "profile-active" : ""}`}>
-              <div className="profile-main">
-                {editing?.id === p.id ? (
+      {sel && (
+        <div className="builds">
+          <aside className="builds-list block">
+            <ul>
+              {shown.map((p) => {
+                const missing = p.mods.filter((m) => !m.installed).length;
+                return (
+                  <li key={p.id}>
+                    <button type="button" className="build-row" aria-current={p.id === sel.id ? "true" : undefined} onClick={() => (setPicked(p.id), setEditing(null))}>
+                      <span className="build-stack" aria-hidden="true">
+                        {p.mods.slice(0, STACK).map((m) => <i key={`${m.source}:${m.remote_id}`}>{cov(m)}</i>)}
+                      </span>
+                      <span className="build-row-text">
+                        <b title={p.name}>{p.name}</b>
+                        <small>
+                          {p.active && <span className="is-ok">{t("profiles.active")} · </span>}
+                          {p.active && changed ? <span className="is-changed">{t("profiles.changed")}</span> : missing > 0 ? <span className="is-changed">{t("profiles.missingCount", { count: missing })}</span> : t("profiles.counts", { total: p.mods.length, on: p.mods.filter((m) => m.enabled).length })}
+                        </small>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </aside>
+
+          <div className="builds-pane block">
+            <header>
+              <div>
+                <small className={sel.active ? "is-ok" : ""}>{sel.active ? t("profiles.active") : t("profiles.counts", { total: sel.mods.length, on: sel.mods.filter((m) => m.enabled).length })}</small>
+                {editing?.id === sel.id ? (
                   <form
                     className="rename"
                     onSubmit={async (e) => {
                       e.preventDefault();
-                      if (await onRename(p.id, editing.value)) setEditing(null);
+                      if (await onRename(sel.id, editing.value)) setEditing(null);
                     }}
                   >
-                    <input className="field" autoFocus value={editing.value} maxLength={100} aria-label={t("profiles.rename")} onChange={(e) => setEditing({ id: p.id, value: e.target.value })} />
+                    <input className="field" autoFocus value={editing.value} maxLength={100} aria-label={t("profiles.rename")} onChange={(e) => setEditing({ id: sel.id, value: e.target.value })} />
                     <button className="btn btn-primary" type="submit" disabled={busy || !editing.value.trim()}>
                       {t("profiles.save")}
                     </button>
@@ -132,81 +168,85 @@ export default function Profiles({ profiles, startNew, onStarted, busy, changed,
                     </button>
                   </form>
                 ) : (
-                  <div className="profile-name">
-                    <span className="build-title" title={p.name}>{p.name}</span>
-                    {p.active && <span className="tag-active">{t("profiles.active")}</span>}
-                    {p.active && changed && <span className="tag-changed" title={t("profiles.changedHint")}>{t("profiles.changed")}</span>}
-                  </div>
+                  <h2 title={sel.name}>{sel.name}</h2>
                 )}
-                <div className="slot-meta">
-                  <button className="link" onClick={() => setInside(p.id)}>{t("profiles.counts", { total: p.mods.length, on })}</button>
-                  {missing > 0 && <span className="missing"> · {t("profiles.missingCount", { count: missing })}</span>}
-                  {prefs && ` · ${t("launch.meta", { list: launchLabels(prefs, (k) => t(k)).join(", ") })}`}
-                </div>
-                <div className="build-strip">
-                  {p.mods.slice(0, p.mods.length > STRIP ? STRIP - 1 : STRIP).map((m) => {
-                    const c = info[m.remote_id];
-                    return (
-                      <button key={`${m.source}:${m.remote_id}`} className={`build-tile ${m.enabled ? "" : "is-off"} ${m.installed ? "" : "is-missing"}`} title={`${m.name} · ${m.installed ? (m.enabled ? t("profiles.on") : t("profiles.off")) : t("profiles.notInstalled")}`} aria-label={m.name} onClick={() => open(m, c)}>
-                        <span className="build-pic">{c?.thumbnail ? <img src={c.thumbnail} alt="" loading="lazy" /> : <span className="no-pic" aria-hidden>KAE<br />MODS</span>}</span>
-                        <span className="build-name">{m.name}</span>
-                      </button>
-                    );
-                  })}
-                  {p.mods.length > STRIP && (
-                    <button className="build-tile build-all" onClick={() => setInside(p.id)} aria-label={t("profiles.allMods", { count: p.mods.length })}>
-                      <span className="build-pic">+{p.mods.length - STRIP + 1}</span>
-                      <span className="build-name">{t("profiles.showAll")}</span>
-                    </button>
-                  )}
-                  {p.mods.length === 0 && <p className="note">{t("profiles.empty_set")}</p>}
-                </div>
+                {launch.of(sel.id) && <small>{t("launch.meta", { list: launchLabels(launch.of(sel.id)!, (k) => t(k)).join(", ") })}</small>}
               </div>
-
               <div className="profile-actions">
-                {p.active ? (
-                  <button className="btn" disabled={busy || !changed} title={changed ? undefined : t("profiles.sameHint")} onClick={() => onUpdate(p)}>
-                    {changed ? t("profiles.saveChanges") : t("profiles.same")}
-                  </button>
-                ) : (
-                  <button className="btn btn-primary" disabled={busy} onClick={() => onApply(p)}>
+                {!sel.active ? (
+                  <button className="btn btn-primary" disabled={busy} onClick={() => onApply(sel)}>
                     {t("profiles.apply")}
                   </button>
-                )}
+                ) : changed ? (
+                  <button className="btn btn-primary" disabled={busy} onClick={() => onUpdate(sel)}>
+                    {t("profiles.saveChanges")}
+                  </button>
+                ) : null}
                 <MoreMenu
                   label={t("profiles.share")}
                   disabled={busy}
                   items={[
-                    { label: published[p.id] ? t("profiles.republish") : t("profiles.publish"), disabled: p.mods.length === 0, onClick: () => onPublish(p, published[p.id]) },
-                    { label: t("profiles.copyCode"), onClick: () => onCopyCode(p) },
-                    { label: t("profiles.copyPortable"), disabled: p.mods.length === 0, onClick: () => onCopyPortable(p) },
-                    { label: t("profiles.export"), onClick: () => onExport(p) },
+                    { label: published[sel.id] ? t("profiles.republish") : t("profiles.publish"), disabled: sel.mods.length === 0, onClick: () => onPublish(sel, published[sel.id]) },
+                    { label: t("profiles.copyCode"), onClick: () => onCopyCode(sel) },
+                    { label: t("profiles.copyPortable"), disabled: sel.mods.length === 0, onClick: () => onCopyPortable(sel) },
+                    { label: t("profiles.export"), onClick: () => onExport(sel) },
                   ]}
                 >
                   <Icon name="share" size={16} />
                   {t("profiles.share")}
                 </MoreMenu>
                 <MoreMenu
-                  label={`${t("profiles.more")}: ${p.name}`}
+                  label={`${t("profiles.more")}: ${sel.name}`}
                   className="btn btn-dots"
                   disabled={busy}
                   items={[
-                    { label: t("profiles.showAll"), onClick: () => setInside(p.id) },
-                    ...(missing > 0 ? [{ label: t("profiles.installMissing", { count: missing }), onClick: () => onInstallMissing(p) }] : []),
-                    p.active ? { label: changed ? t("profiles.dropChanges") : t("profiles.applyAgain"), onClick: () => onApply(p) } : { label: t("profiles.update"), onClick: () => onUpdate(p) },
-                    { label: prefs ? t("launch.refresh") : t("launch.remember"), onClick: () => onLaunch(p, true) },
-                    ...(prefs ? [{ label: t("launch.forget"), onClick: () => onLaunch(p, false) }] : []),
-                    { label: t("profiles.rename"), onClick: () => setEditing({ id: p.id, value: p.name }) },
-                    { label: t("profiles.remove"), danger: true, onClick: () => onDelete(p.id) },
+                    sel.active ? { label: changed ? t("profiles.dropChanges") : t("profiles.applyAgain"), onClick: () => onApply(sel) } : { label: t("profiles.update"), onClick: () => onUpdate(sel) },
+                    { label: launch.of(sel.id) ? t("launch.refresh") : t("launch.remember"), onClick: () => onLaunch(sel, true) },
+                    ...(launch.of(sel.id) ? [{ label: t("launch.forget"), onClick: () => onLaunch(sel, false) }] : []),
+                    { label: t("profiles.rename"), onClick: () => setEditing({ id: sel.id, value: sel.name }) },
+                    { label: t("profiles.remove"), danger: true, onClick: () => onDelete(sel.id) },
                   ]}
                 >
                   <Icon name="more" size={18} />
                 </MoreMenu>
               </div>
-            </li>
-          );
-        })}
-      </ul>
+            </header>
+
+            {(off.length > 0 || added.length > 0) && (
+              <ul className="build-diff">
+                {added.map((n) => <li key={n} className="is-ok">+ {n}</li>)}
+                {off.map((n) => <li key={n} className="is-changed">− {n}</li>)}
+              </ul>
+            )}
+            {missingIn > 0 && (
+              <button className="btn" disabled={busy} onClick={() => onInstallMissing(sel)}>
+                {t("profiles.installMissing", { count: missingIn })}
+              </button>
+            )}
+            {sel.mods.length === 0 && <p className="note">{t("profiles.empty_set")}</p>}
+            <ul className="build-rows">
+              {sel.mods.map((m) => {
+                const c = info[m.remote_id];
+                return (
+                  <li key={`${m.source}:${m.remote_id}`}>
+                    <button type="button" className={m.enabled ? "" : "is-off"} onClick={() => open(m, c)}>
+                      <span className="build-pic">{cov(m)}</span>
+                      <b title={m.name}>{m.name}</b>
+                      {c?.category ? (
+                        <span className={`tag ${isKindCategory(c.category) ? catClass(c.category) : "tag-hero"}`}>
+                          {!isKindCategory(c.category) && <HeroIcon name={c.category} className="tag-ico" />}
+                          {catName(t, c.category)}
+                        </span>
+                      ) : <span />}
+                      <small className={m.installed ? (m.enabled ? "is-ok" : "") : "is-changed"}>{m.installed ? (m.enabled ? t("profiles.on") : t("profiles.off")) : t("profiles.notInstalled")}</small>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        </div>
+      )}
 
       {launch.loose.length > 0 && (
         <section className="block loose">
@@ -234,7 +274,6 @@ export default function Profiles({ profiles, startNew, onStarted, busy, changed,
         </section>
       )}
 
-      <Leave top>{insideBuild && <BuildMods build={insideBuild} info={info} busy={busy} onClose={() => setInside(null)} onOpen={(m, c) => (setInside(null), open(m, c))} onInstallMissing={() => (setInside(null), onInstallMissing(insideBuild))} />}</Leave>
       <Leave top>{dialog && <BuildDialog mode={dialog} busy={busy} onClose={() => setDialog(null)} onCreate={onCreate} onImportCode={onImportCode} onImportFile={onImport} />}</Leave>
     </section>
   );

@@ -13,3 +13,10 @@ export function drifted(build: Profile | undefined, installed: InstalledMod[] | 
     return e ? e.enabled !== m.enabled : m.enabled;
   });
 }
+
+/** How many mods were switched on and off since the build was saved. */
+export function buildDiff(build: Profile, installed: InstalledMod[] | null): { added: number; removed: number } {
+  const held = (m: InstalledMod) => build.mods.find((x) => x.source === m.source && x.remote_id === m.remote_id);
+  const ours = (installed ?? []).filter((m) => m.remote_id);
+  return { added: ours.filter((m) => m.enabled && !held(m)?.enabled).length, removed: ours.filter((m) => !m.enabled && held(m)?.enabled).length };
+}

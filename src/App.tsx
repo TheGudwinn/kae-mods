@@ -64,6 +64,7 @@ import LinkInstall from "./features/community/LinkInstall";
 import SquadGate, { squadNews, type News } from "./features/squad/SquadGate";
 import { openSquad, teamMode, useMail } from "./features/squad/squad";
 import RailFriends, { useInvites } from "./features/squad/RailFriends";
+import HomeFriends from "./features/squad/HomeFriends";
 import Community, { type PublishRequest } from "./features/community/Community";
 import Profiles from "./features/profiles/Profiles";
 import Collections from "./features/profiles/Collections";
@@ -84,7 +85,7 @@ import { pageOf } from "./lib/openmod";
 import partnerLogo from "./assets/partner/sleepnews.png";
 import { crossfade } from "./lib/motion";
 import { over, useBisect } from "./lib/bisect";
-import { drifted } from "./lib/drift";
+import { buildDiff, drifted } from "./lib/drift";
 import Minecraft, { type McPage } from "./features/minecraft/Minecraft";
 const Album = lazy(() => import("./features/album/Album"));
 const City = lazy(() => import("./features/city/City"));
@@ -1549,6 +1550,14 @@ export default function App() {
           <Minecraft page={mcPage} onGo={(p) => crossfade(() => setMcPage(p))} />
         ) : view === "home" ? (
           <Home
+            build={activeProfile ? {
+              name: activeProfile.name,
+              changed,
+              ...buildDiff(activeProfile, installed),
+              onSave: () => updateProfile(activeProfile),
+              onPick: () => setView("profiles"),
+            } : null}
+            friends={<HomeFriends onOpen={() => (teamMode.set("friends"), setView("friends"))} />}
             filesMissing={filesMissing}
             installed={installed}
             groups={groups}
@@ -1660,6 +1669,7 @@ export default function App() {
           <>
           {buildTabs}
           <Profiles
+            installed={installed}
             profiles={profiles}
             busy={busy}
             launch={launch}
