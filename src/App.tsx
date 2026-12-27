@@ -979,6 +979,15 @@ export default function App() {
 
   // The mod stays in the list, and the message offers the way back.
   const saySwitched = (name: string, enabled: boolean, back: () => void) => setActivity({ kind: "ok", text: t(enabled ? "library.switchedOn" : "library.switchedOff", { name }), action: { label: t("activity.undo"), run: back }, quiet: true });
+  /** A switch in the list of a build: the build is saved with it, and the build in use is followed by the game. */
+  const switchInBuild = async (p: Profile, m: Profile["mods"][number], enabled: boolean) => {
+    await run(async () => {
+      await call("restore_profile", { id: p.id, mods: p.mods.map((x) => (x.source === m.source && x.remote_id === m.remote_id ? { ...x, enabled } : x)) });
+      await refresh();
+    });
+    const here = p.active ? installed?.find((i) => i.source === m.source && i.remote_id === m.remote_id) : undefined;
+    if (here && here.enabled !== enabled) toggle(here.id, enabled);
+  };
   const toggle = (id: number, enabled: boolean) =>
     void run(async () => {
       await call("set_mod_enabled", { id, enabled });
@@ -1709,6 +1718,7 @@ export default function App() {
             onExport={exportProfile}
             onImport={importProfile}
             onCopyCode={copyProfileCode}
+            onSwitch={(p, m, on) => void switchInBuild(p, m, on)}
             onImportCode={importProfileCode}
             onOpen={setOpen}
             onAlbum={() => setView("album")}

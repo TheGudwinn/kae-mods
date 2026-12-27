@@ -7,6 +7,7 @@ import { launchLabels, type Launch, type LooseLaunch } from "../../lib/launch";
 import { pageOf } from "../../lib/openmod";
 import { useModInfo } from "../../lib/thumbs";
 import Icon from "../../components/Icons";
+import StateMark from "../../components/StateMark";
 import MoreMenu from "../../components/MoreMenu";
 import { publishedBuilds } from "../community/published";
 import "../community/community.css";
@@ -49,13 +50,15 @@ type Props = {
   onExport: (p: Profile) => void;
   onImport: () => void;
   onCopyCode: (p: Profile) => void;
+  /** A mod of a build is switched on or off inside it. */
+  onSwitch: (p: Profile, m: Profile["mods"][number], enabled: boolean) => void;
   onImportCode: (code: string) => Promise<boolean>;
   onGoLibrary: () => void;
   onOpen: (m: Mod) => void;
   onAlbum: () => void;
 };
 
-export default function Profiles({ profiles, installed, startNew, onStarted, busy, changed, launch, onCreate, onApply, onUpdate, onInstallMissing, onLaunch, onApplyLoose, onRemoveLoose, onPublish, onRename, onDelete, onExport, onImport, onCopyCode, onImportCode, onGoLibrary, onOpen, onAlbum }: Props) {
+export default function Profiles({ profiles, installed, startNew, onStarted, busy, changed, launch, onCreate, onApply, onUpdate, onInstallMissing, onLaunch, onApplyLoose, onRemoveLoose, onPublish, onRename, onDelete, onExport, onImport, onCopyCode, onSwitch, onImportCode, onGoLibrary, onOpen, onAlbum }: Props) {
   const { t } = useTranslation();
   const [dialog, setDialog] = useState<"new" | "import" | null>(null);
   const published = publishedBuilds();
@@ -241,8 +244,9 @@ export default function Profiles({ profiles, installed, startNew, onStarted, bus
                           {catName(t, c.category)}
                         </span>
                       ) : <span />}
-                      <small className={m.installed ? (m.enabled ? "is-ok" : "") : "is-changed"}>{m.installed ? (m.enabled ? t("profiles.on") : t("profiles.off")) : t("profiles.notInstalled")}</small>
+                      {!m.installed && <small className="is-changed">{t("profiles.notInstalled")}</small>}
                     </button>
+                    {m.installed && <StateMark state={m.enabled ? "on" : "off"} label={m.name} hint={t(m.enabled ? "profiles.switchOff" : "profiles.switchOn")} disabled={busy} onClick={() => onSwitch(sel, m, !m.enabled)} />}
                   </li>
                 );
               })}

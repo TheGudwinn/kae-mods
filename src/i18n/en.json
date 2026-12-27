@@ -484,6 +484,8 @@
     "config_unsafe": "This config cannot be written to the game file safely. Nothing was changed."
   },
   "profiles": {
+    "switchOn": "Turn on in this build",
+    "switchOff": "Turn off in this build",
     "diffTitle": "The game differs from this build right now",
     "diffOn": "On, but not in the build",
     "diffOff": "Off, but on in the build",

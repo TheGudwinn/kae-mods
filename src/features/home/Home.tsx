@@ -357,9 +357,11 @@ export default function Home({ installed, groups, known, report, busy, loaded, a
           )}
 
         <aside className="side">
-          <Attention info={attention} calm={steps} />
-          {friends}
-          <PartnerCard url={PARTNER_URL} />
+          <div className="side-top">
+            <Attention info={attention} calm={steps} />
+            {friends}
+            <PartnerCard url={PARTNER_URL} />
+          </div>
           {partnerFeed.length > 0 && (
             <div className="panel panel-news panel-partner-news">
               <div className="news-head">
@@ -369,7 +371,7 @@ export default function Home({ installed, groups, known, report, busy, loaded, a
                 </button>
               </div>
               <ul className="news-cards">
-                {partnerFeed.map((n) => (
+                {partnerFeed.slice(0, build ? 2 : 4).map((n) => (
                   <li key={n.id}>
                     <button disabled={!n.url} onClick={() => n.url && void openExternal(n.url)}>
                       <span className="news-pic">{n.image ? <img src={n.image} alt="" loading="lazy" referrerPolicy="no-referrer" onError={(e) => e.currentTarget.remove()} /> : null}<i aria-hidden="true">{n.tag ?? "Kae Mods"}</i></span>

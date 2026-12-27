@@ -4412,3 +4412,24 @@ input.range.range:disabled { opacity: 0.4; cursor: default; }
 @media (max-width: 1280px) { .rack-quick, .rack-row:hover .rack-quick, .rack-row:focus-within .rack-quick { min-width: 172px; } }
 .open-page.btn.btn-sm:not(.btn-play):not(.btn-primary) { display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; border: 1px solid var(--edge-hi); }
 .hero-side .skins-empty { margin: 0 2px; padding: 12px 14px; border-radius: 14px; line-height: 1.45; }
+
+/* the quick buttons of a row lie over its tags: nothing moves and no room stands empty */
+.rack-actions { position: relative; }
+.rack-quick, .rack-row:hover .rack-quick, .rack-row:focus-within .rack-quick { position: absolute; top: 50%; right: calc(100% + 8px); z-index: 2; display: inline-flex; min-width: 0; padding: 5px; border-radius: 999px; background: var(--ink-2); box-shadow: -18px 0 22px 6px var(--ink-2); transform: translateY(-50%); }
+.rack-quick { visibility: hidden; }
+.rack-row:hover .rack-quick, .rack-row:focus-within .rack-quick { visibility: visible; }
+.build-rows li { display: flex; align-items: center; gap: 12px; }
+.build-rows li > button:first-child { flex: 1; min-width: 0; }
+/* home: the two columns share their rows, so neighbouring blocks are one height */
+.side-top { display: contents; }
+.home.home-with-build > .side { display: contents; }
+.home.home-with-build { grid-template-rows: auto auto auto; align-items: stretch; }
+.home.home-with-build > .side > .side-top { display: flex; flex-direction: column; gap: var(--gap); grid-area: 1 / 2; min-width: 0; }
+.home.home-with-build > .side > .side-top > :last-child { flex: 1; }
+.home.home-with-build > .side > .panel-partner-news { grid-area: 2 / 2; }
+.home.home-with-build > .side > .panel-news:not(.panel-partner-news) { grid-area: 3 / 2; }
+.home.home-with-build:not(:has(.panel-partner-news)) > .side > .panel-news { grid-area: 2 / 2; }
+.home.home-with-build > .popular { align-self: start; }
+.home.home-with-build > .side > .panel-news:not(.panel-partner-news) { align-self: start; }
+@media (max-width: 900px) { .home.home-with-build { display: flex; flex-direction: column; } }
+.home.home-with-build > .home-build { margin: 0; }
