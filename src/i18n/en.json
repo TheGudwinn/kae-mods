@@ -179,8 +179,13 @@
     "toLibrary": "Open in the library"
   },
   "conflict": {
+    "inGame": "In the game now",
+    "hidden_one": "Not shown: {{count}} file",
+    "hidden_other": "Not shown: {{count}} files",
+    "showThis": "Show this one",
+    "disable": "Switch off",
     "title": "Conflicts: {{name}}",
-    "text": "These mods change the same files. The game takes a file from the mod that stands higher.",
+    "text": "These mods change the same files and the game takes them from one. The other stays on and loses only those files.",
     "wins": "This mod overrides “{{name}}”",
     "loses": "“{{name}}” overrides this mod",
     "files_one": "{{count}} file",

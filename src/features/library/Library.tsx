@@ -629,6 +629,10 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
             name={clash.title}
             list={clashes.get(clash.key)!}
             locked={busy || gameRunning}
+            picture={(key) => {
+              const url = items.find((i) => i.key === (key ?? clash.key))?.thumb;
+              return url ? <Thumb url={url} /> : <span className="no-pic" aria-hidden>KAE<br />MODS</span>;
+            }}
             lockedText={gameRunning ? t("library.runningTitle") : undefined}
             canPlace={(other) => !!clash.own && !!items.find((i) => i.key === other)?.own}
             onPrefer={(w, l) => {

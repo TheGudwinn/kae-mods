@@ -18,6 +18,8 @@ type Props = {
   locked: boolean;
   /** Why the buttons are off. */
   lockedText?: string;
+  /** The cover of a side; `null` stands for the mod the window is about. */
+  picture: (key: string | null) => React.ReactNode;
   /** Only our own mods can change places. */
   canPlace: (other: string) => boolean;
   /** Puts `winner` right above `loser`; `null` stands for the mod the window is about. */
@@ -27,7 +29,7 @@ type Props = {
   onClose: () => void;
 };
 
-export default function ConflictDialog({ name, list, locked, lockedText, canPlace, onPrefer, onDisable, onClose }: Props) {
+export default function ConflictDialog({ name, list, locked, lockedText, picture, canPlace, onPrefer, onDisable, onClose }: Props) {
   const { t } = useTranslation();
   return (
     <>
@@ -37,38 +39,47 @@ export default function ConflictDialog({ name, list, locked, lockedText, canPlac
           <h2 className="pick-title">{t("conflict.title", { name })}</h2>
           <p className="note">{t("conflict.text")}</p>
           <ul className="clash-list">
-            {list.map((c) => (
-              <li key={`${c.key}-${c.wins}`}>
-                <b>{t(c.wins ? "conflict.wins" : "conflict.loses", { name: c.title })}</b>
-                <details>
-                  <summary>{t("conflict.files", { count: c.count })}</summary>
-                  <ul className="paths">
-                    {c.files.map((f) => (
-                      <li key={f} title={f}>
-                        {f}
-                      </li>
+            {list.map((c) => {
+              // the two mods side by side, the one the game takes first
+              const sides: { key: string | null; title: string }[] = [{ key: null, title: name }, { key: c.key, title: c.title }];
+              if (!c.wins) sides.reverse();
+              const [top, under] = sides;
+              return (
+                <li key={`${c.key}-${c.wins}`}>
+                  <div className="clash-pair">
+                    {sides.map((side) => (
+                      <div key={side.key ?? "this"} className="clash-side" data-top={side === top}>
+                        <span className="clash-pic">{picture(side.key)}</span>
+                        <b title={side.title}>{side.title}</b>
+                        <small>{side === top ? t("conflict.inGame") : t("conflict.hidden", { count: c.count })}</small>
+                        {side === under && canPlace(c.key) && (
+                          <button type="button" className="btn btn-sm btn-primary" disabled={locked} title={locked ? lockedText : undefined} onClick={() => (side.key === null ? onPrefer(null, c.key) : onPrefer(c.key, null))}>
+                            {t("conflict.showThis")}
+                          </button>
+                        )}
+                        <button type="button" className="btn btn-sm btn-quiet" disabled={locked} title={locked ? lockedText : undefined} onClick={() => onDisable(side.key)}>
+                          {t("conflict.disable")}
+                        </button>
+                      </div>
                     ))}
-                    {c.count > c.files.length && <li className="paths-more">{t("library.peekMore", { count: c.count - c.files.length })}</li>}
-                  </ul>
-                </details>
-                <div className="row">
-                  {canPlace(c.key) && (
-                    <button type="button" className="btn btn-sm" disabled={locked} title={locked ? lockedText : undefined} onClick={() => (c.wins ? onPrefer(c.key, null) : onPrefer(null, c.key))}>
-                      {t(c.wins ? "conflict.preferOther" : "conflict.preferThis")}
-                    </button>
-                  )}
-                  <button type="button" className="btn btn-sm btn-quiet" disabled={locked} title={locked ? lockedText : undefined} onClick={() => onDisable(c.key)}>
-                    {t("conflict.disableOther")}
-                  </button>
-                </div>
-              </li>
-            ))}
+                  </div>
+                  <details>
+                    <summary>{t("conflict.files", { count: c.count })}</summary>
+                    <ul className="paths">
+                      {c.files.map((f) => (
+                        <li key={f} title={f}>
+                          {f}
+                        </li>
+                      ))}
+                      {c.count > c.files.length && <li className="paths-more">{t("library.peekMore", { count: c.count - c.files.length })}</li>}
+                    </ul>
+                  </details>
+                </li>
+              );
+            })}
           </ul>
           <div className="confirm-actions">
-            <button type="button" className="btn btn-quiet" disabled={locked} title={locked ? lockedText : undefined} onClick={() => onDisable(null)}>
-              {t("conflict.disableThis")}
-            </button>
-            <button type="button" className="btn btn-primary" data-first onClick={onClose}>
+            <button type="button" className="btn" data-first onClick={onClose}>
               {t("conflict.close")}
             </button>
           </div>
