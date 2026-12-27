@@ -21,6 +21,8 @@ type Props = {
   known: Record<string, CachedMod | null>;
   contents: AddonContent[];
   gameFound: boolean;
+  /** A hero asked for from the search. */
+  start?: string | null;
   onToggle: (modId: number, enabled: boolean) => void;
   onToggleForeign: (g: ForeignGroup, enabled: boolean) => void;
   onGoCatalog: () => void;
@@ -60,7 +62,7 @@ function ArtImage({ url, className }: { url: string; className: string }) {
 type Poster = { name: string; tags: string[]; role: string; lore: string; color: string | null; background: string | null; cutout: string | null };
 const heroKey = (name: string) => name.toLowerCase().replace(/^the /, "").replace(/[^\p{L}\p{N}]/gu, "");
 
-export default function Skins({ mods, groups, known, contents, gameFound, onToggle, onToggleForeign, onGoCatalog, onFind, onAlbum, onCity, team, onChanged }: Props) {
+export default function Skins({ start, mods, groups, known, contents, gameFound, onToggle, onToggleForeign, onGoCatalog, onFind, onAlbum, onCity, team, onChanged }: Props) {
   const { t, i18n } = useTranslation();
   const [posters, setPosters] = useState<Record<string, Poster>>({});
   useEffect(() => {
@@ -103,7 +105,7 @@ export default function Skins({ mods, groups, known, contents, gameFound, onTogg
       }
       return next;
     });
-  const [picked, setPicked] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>(start ?? null);
   // undefined: what the hero wears now; null: the base game's model; a string: that mod's file
   const [preview, setPreview] = useState<string | null | undefined>(undefined);
 

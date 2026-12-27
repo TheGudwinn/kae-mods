@@ -4318,3 +4318,19 @@ input.range.range:disabled { opacity: 0.4; cursor: default; }
 .mc-last > div:nth-child(2) { flex: 1; min-width: 180px; }
 .mc-last h2 { margin: 2px 0; font-size: 28px; }
 .mc-last small { color: var(--muted); }
+
+/* one search for everything of the player, at the left of the top bar */
+.gsearch { position: relative; flex: 0 1 380px; min-width: 150px; }
+.gsearch label { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px; border-radius: 999px; background: var(--ink-2); color: var(--muted); }
+.gsearch input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; }
+.gsearch label:focus-within { box-shadow: 0 0 0 2px var(--edge-hi); }
+.gsearch kbd { font-size: 11px; color: var(--dim); }
+.gsearch .chip { flex: none; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.gsearch-pop { position: absolute; top: 50px; left: 0; z-index: 60; width: max(100%, 340px); max-height: 70vh; overflow: auto; margin: 0; padding: 8px; list-style: none; border: 1px solid var(--edge-hi); border-radius: 18px; background: var(--ink-1); box-shadow: 0 20px 50px rgb(0 0 0 / 0.55); }
+.gsearch-pop h4 { margin: 8px 10px 4px; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); }
+.gsearch-pop button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 8px 10px; border: 0; border-radius: 12px; background: transparent; color: var(--text); text-align: left; cursor: pointer; }
+.gsearch-pop button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gsearch-pop button small { color: var(--muted); flex: none; }
+.gsearch-pop button[aria-selected="true"] { background: var(--ink-3); }
+.gsearch-pop .gsearch-cat { margin-top: 6px; }
+@media (max-width: 1100px) { .gsearch kbd { display: none; } .gsearch { flex-basis: 220px; } }

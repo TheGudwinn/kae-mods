@@ -10,6 +10,7 @@ import { isSound } from "../../lib/openmod";
 import HeroIcon from "../../components/HeroIcon";
 import Icon from "../../components/Icons";
 import StateMark from "../../components/StateMark";
+import { compare, LIMIT } from "./compareList";
 import { favMods, toggleFavMod } from "../../lib/favs";
 import { cover, nsfwMode } from "../../lib/nsfw";
 import EmptyState from "../../components/EmptyState";
@@ -126,6 +127,7 @@ export default function Catalog({ installedIds, queued, own, onToggle, busy, onO
   const [reload, setReload] = useState(0);
   const [hideInstalled, setHideInstalled] = useState(false);
   const [onlyFavs, setOnlyFavs] = useState(false);
+  const picks = compare.use();
   const favs = favMods.use();
   const favIds = new Set(favs.map((m) => m.id));
   const nsfw = nsfwMode.use();
@@ -280,6 +282,9 @@ export default function Catalog({ installedIds, queued, own, onToggle, busy, onO
             options={SORTS.map((s) => ({ value: s, label: t(`catalog.sort.${s}`) }))}
           />
           )}
+          <button type="button" className="btn btn-sm" aria-pressed={picks.marking} onClick={() => compare.marking(!picks.marking)}>
+            {t("compare.start")}
+          </button>
           <label className="check">
             <input type="checkbox" checked={onlyFavs} onChange={(e) => setOnlyFavs(e.target.checked)} />
             <span>{t("catalog.onlyFavs")}</span>
@@ -386,6 +391,11 @@ export default function Catalog({ installedIds, queued, own, onToggle, busy, onO
                   <button type="button" className={`fav-btn fav-tile ${favIds.has(m.id) ? "is-fav" : ""}`} aria-pressed={favIds.has(m.id)} aria-label={`${t(favIds.has(m.id) ? "catalog.unfav" : "catalog.fav")}: ${m.name}`} title={t(favIds.has(m.id) ? "catalog.unfav" : "catalog.fav")} onClick={() => toggleFavMod(m)}>
                     <Icon name="star" size={16} />
                   </button>
+                  {!m.audio && (picks.marking || picks.list.length > 0) && (
+                    <button type="button" className="tile-mark" aria-pressed={picks.list.some((x) => x.id === m.id)} aria-label={`${t("compare.start")}: ${m.name}`} title={t("compare.start")} disabled={picks.list.length >= LIMIT && !picks.list.some((x) => x.id === m.id)} onClick={() => compare.toggle(m)}>
+                      <Icon name="check" size={16} />
+                    </button>
+                  )}
                   <div className="tile-body">
                     <div className="tile-title" title={m.name}>
                       {m.audio ? <button type="button" className="tile-name" onClick={() => onOpen(m)}>{m.name}</button> : m.name}

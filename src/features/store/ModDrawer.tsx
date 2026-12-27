@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { call, type Mod, type ModDetails, type ModFile } from "../../lib/api";
 import { openExternal } from "../../lib/open";
 import StateMark from "../../components/StateMark";
+import { compare } from "./compareList";
 import type { GroupState } from "../../lib/foreign";
 import Icon from "../../components/Icons";
 import { SoundPic, SoundVolume } from "./SoundPic";
@@ -87,6 +88,7 @@ export default function ModDrawer({ mod, installed, queued, busy, has, onOpen, o
 
   const rated = { nsfw: mod.nsfw || d?.summary.nsfw };
   const fav = favMods.use().some((m) => m.id === mod.id);
+  const picks = compare.use();
   const audio = d?.summary.audio ?? mod.audio;
   const image = shots[Math.min(shot, Math.max(0, shots.length - 1))] ?? null;
   const kind = d?.summary.category ?? mod.category;
@@ -130,6 +132,11 @@ export default function ModDrawer({ mod, installed, queued, busy, has, onOpen, o
               {/^s?\d+$/.test(mod.id) && (
                 <button type="button" className={`btn-icon fav-btn ${fav ? "is-fav" : ""}`} aria-pressed={fav} aria-label={t(fav ? "catalog.unfav" : "catalog.fav")} title={t(fav ? "catalog.unfav" : "catalog.fav")} onClick={() => toggleFavMod(d?.summary ?? mod)}>
                   <Icon name="star" size={18} />
+                </button>
+              )}
+              {!audio && /^\d+$/.test(mod.id) && (
+                <button type="button" className="btn btn-sm" aria-pressed={picks.list.some((x) => x.id === mod.id)} onClick={() => compare.toggle(d?.summary ?? mod)}>
+                  {t(picks.list.some((x) => x.id === mod.id) ? "compare.added" : "compare.start")}
                 </button>
               )}
               <button className="btn-icon modal-close" onClick={close} autoFocus aria-label={t("drawer.close")} title={t("drawer.close")}>

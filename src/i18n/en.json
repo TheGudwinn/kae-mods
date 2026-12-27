@@ -1,4 +1,32 @@
 {
+  "compare": {
+    "start": "Compare",
+    "added": "In comparison",
+    "hint": "Mark two or three mods",
+    "count": "To compare: {{n}} of {{limit}}",
+    "do": "Compare",
+    "stop": "Clear",
+    "remove": "Remove",
+    "title": "Compare mods",
+    "only": "Differences only",
+    "kind": "What it changes",
+    "author": "Author",
+    "size": "Size",
+    "updated": "Updated",
+    "likes": "Likes",
+    "downloads": "Downloads"
+  },
+  "search": {
+    "hint": "Mods, heroes, builds, friends",
+    "hintLibrary": "Find your mod",
+    "inLibrary": "in Library",
+    "everywhere": "Search everywhere",
+    "inCatalog": "Search “{{text}}” in the catalog",
+    "group_library": "My mods",
+    "group_heroes": "Heroes",
+    "group_builds": "Builds",
+    "group_friends": "Friends"
+  },
   "app": {
     "name": "Kae Mods",
     "sub": "Mod manager"
