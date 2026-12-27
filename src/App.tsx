@@ -50,6 +50,7 @@ import Icon from "./components/Icons";
 import Select from "./components/Select";
 import Confirm, { type ConfirmState } from "./components/Confirm";
 import History, { type HistoryItem } from "./components/History";
+import DownloadsPop from "./features/downloads/DownloadsPop";
 import { setAppearance, useAppearance, useEffectiveWallpaper, useWallpaper, wallVideo } from "./lib/appearance";
 import Home from "./features/home/Home";
 import Welcome from "./features/welcome/Welcome";
@@ -1439,25 +1440,14 @@ export default function App() {
           <div className="spacer" data-tauri-drag-region />
           <div className="status" data-tauri-drag-region>
             <div className="top-tools">
-              <button
-                className="btn-icon top-dl"
-                onClick={() => setView("downloads")}
-                title={current ? `${t("downloads.title")}: ${activeDownloads.length}${currentPct != null ? ` · ${currentPct}%` : ""}` : t("downloads.title")}
-                aria-label={current ? `${t("downloads.title")}: ${activeDownloads.length}${currentPct != null ? ` · ${currentPct}%` : ""}` : t("downloads.title")}
-                aria-current={view === "downloads" ? "page" : undefined}
-                style={{ ["--p" as string]: current ? (currentPct ?? 0) : 0 }}
-              >
-                <Icon name="downloads" size={18} />
-                {current && currentPct != null && <span className="top-pct" aria-hidden="true">{currentPct}%</span>}
-                {activeDownloads.length > 0 && <span className="top-badge" aria-hidden="true">{activeDownloads.length}</span>}
-              </button>
+              <DownloadsPop rows={activeDownloads} pct={current ? currentPct : null} on={view === "downloads"} onPause={(id) => queueCall("pause_download", id)} onResume={(id) => queueCall("resume_download", id)} onCancel={(id) => queueCall("cancel_download", id)} onAll={() => setView("downloads")} />
               {appUpdate && !curtain && (
                 <button className="btn-icon" aria-label={t("update.available", { version: update?.version })} title={t("update.available", { version: update?.version })} onClick={() => setCurtainAsked(true)}>
                   <Icon name="refresh" size={18} />
                   <span className="top-badge top-dot" aria-hidden="true" />
                 </button>
               )}
-              <History items={history} unread={unread} onOpen={() => setUnread(0)} onClear={() => setHistory([])} />
+              <History todo={attention} items={history} unread={unread} onOpen={() => setUnread(0)} onClear={() => setHistory([])} />
             </div>
             <TopAccount onOpen={() => setView("settings")} onFeedback={() => setFeedbackOpen(true)} onError={(text) => setActivity({ kind: "error", text })} />
             {gameId === "deadlock" && (

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Icon from "./Icons";
+import Attention, { type AttentionInfo } from "./Attention";
 import { useExit } from "../lib/motion";
 
 export type HistoryItem = { id: number; at: number; kind: "ok" | "error"; text: string; sub?: string };
@@ -8,7 +9,7 @@ export type HistoryItem = { id: number; at: number; kind: "ok" | "error"; text: 
 const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
 /** A bell in the top bar. Toasts disappear; this keeps the last events so nothing is missed. */
-export default function History({ items, unread, onOpen, onClear }: { items: HistoryItem[]; unread: number; onOpen: () => void; onClear: () => void }) {
+export default function History({ todo, items, unread, onOpen, onClear }: { /** What the mods need now: the same list the home page shows. */ todo: AttentionInfo | null; items: HistoryItem[]; unread: number; onOpen: () => void; onClear: () => void }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -41,7 +42,7 @@ export default function History({ items, unread, onOpen, onClear }: { items: His
         }}
       >
         <Icon name="bell" size={18} />
-        {unread > 0 && <span className="bell-dot" aria-label={String(unread)} />}
+        {(unread > 0 || !!todo?.count) && <span className="bell-dot" aria-label={String(todo?.count || unread)} />}
       </button>
       {mounted && (
         <div className={`bell-pop ${closing ? "is-closing" : ""}`} role="dialog" aria-label={t("history.title")}>
@@ -53,6 +54,7 @@ export default function History({ items, unread, onOpen, onClear }: { items: His
               </button>
             )}
           </div>
+          <Attention info={todo} calm />
           {items.length === 0 ? (
             <p className="note">{t("history.empty")}</p>
           ) : (

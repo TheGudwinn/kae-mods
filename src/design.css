@@ -4223,3 +4223,16 @@ input.range.range:disabled { opacity: 0.4; cursor: default; }
 .top-pct { font-size: 12px; font-weight: 600; }
 .status .top-acct.top-me { width: 44px; height: 44px; padding: 0; justify-content: center; }
 .status .top-fb { width: 44px; height: 44px; border: 0; background: var(--ink-2); }
+
+/* what needs doing sits on top of the bell; downloads open over the page */
+.bell-pop .attention { display: grid; gap: 10px; margin: 0 0 10px; padding: 12px; }
+.bell-pop .attention .row { flex-wrap: wrap; }
+.bell-pop .attention .notice-close { display: none; }
+.dl-pop { width: 360px; }
+.dl-pop > .btn { width: 100%; }
+.dl-pop-list { display: grid; gap: 10px; margin: 0 0 12px; padding: 0; list-style: none; max-height: 320px; overflow: auto; }
+.dl-pop-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 10px; }
+.dl-pop-list li > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dl-pop-list li > small { grid-row: 2; grid-column: 1; color: var(--muted); }
+.dl-pop-list li > span { grid-row: 1 / 3; grid-column: 2; display: flex; align-items: center; gap: 4px; }
+.dl-pop-bar { grid-column: 1 / -1; height: 4px; border-radius: 99px; background: linear-gradient(90deg, var(--ok) var(--p), var(--ink-3) var(--p)); }

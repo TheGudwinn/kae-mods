@@ -679,6 +679,8 @@
     "wait": "Downloading…"
   },
   "downloads": {
+    "all": "All downloads and history",
+    "nothing": "Nothing is downloading now.",
     "title": "Downloads",
     "subtitle": "Mods download one at a time. After a pause or a restart the download continues from the same place.",
     "pause": "Pause",
