@@ -4177,3 +4177,11 @@ input.range.range:disabled { opacity: 0.4; cursor: default; }
 .rack-quick { display: none; align-items: center; gap: 6px; }
 .rack-row:hover .rack-quick, .rack-row:focus-within .rack-quick { display: inline-flex; }
 .rack-actions .rack-quick .btn.btn-sm:not(.btn-play):not(.btn-primary) { background: var(--ink-3); color: var(--text); font-weight: 600; }
+
+/* the block that says a file can be dropped into the library */
+.lib-drop { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; margin: 0 0 8px; padding: 12px 18px; border: 1.5px dashed var(--edge-hi); border-radius: 16px; background: transparent; color: var(--muted); text-align: left; cursor: pointer; }
+.lib-drop:hover:not(:disabled) { border-color: var(--text); color: var(--text); }
+.lib-drop span { display: grid; gap: 2px; }
+.lib-drop b { color: var(--text); font-size: 13.5px; }
+.lib-drop small { font-size: 12.5px; }
+.seg-count { margin-left: 6px; opacity: 0.6; font-size: 11px; }

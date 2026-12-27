@@ -189,6 +189,9 @@
     "flagWins": "Overrides another mod"
   },
   "library": {
+    "add": "Add a mod",
+    "dropBoxTitle": "Drop a mod file here",
+    "dropBoxText": "An archive or a .vpk, anywhere in the window. Or click to pick a file.",
     "version": "Version",
     "bringBack": "Bring back",
     "removedFrom": "It was in the builds {{list}}",

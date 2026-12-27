@@ -266,6 +266,14 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
     return out;
   }, [items, q, status, kind, hero, sort, clashes, t]);
 
+  // how many mods each tab would show
+  const counts: Record<Status, number> = {
+    all: items.length,
+    on: items.filter((i) => i.state !== "off").length,
+    off: items.filter((i) => i.state === "off").length,
+    updates: items.filter((i) => !!i.update || !!i.newer).length,
+    conflicts: clashes.size,
+  };
   const filtered = !!q || status !== "all" || !!kind || !!hero;
   const total = items.length;
   const totals = useMemo(
@@ -476,14 +484,20 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
         <div className="view-title-row">
           <h1 className="view-title">{t("library.title")}</h1>
           <div className="head-actions">
-            <button className="btn" disabled={busy || !gameFound} onClick={onImportDmm}>
-              <Icon name="downloads" size={16} />
-              {t("dmm.button")}
-            </button>
-            <button className="btn" disabled={busy || !gameFound} onClick={onInstallFile}>
-              <Icon name="file" size={16} />
-              {t("library.fromFile")}
-            </button>
+            {/* every way to get a mod in, behind one button */}
+            <MoreMenu
+              label={t("library.add")}
+              className="btn btn-primary"
+              disabled={busy}
+              items={[
+                { label: t("library.toCatalog"), onClick: onGoCatalog },
+                { label: t("library.fromFile"), disabled: !gameFound, onClick: onInstallFile },
+                { label: t("dmm.button"), disabled: !gameFound, onClick: onImportDmm },
+              ]}
+            >
+              <Icon name="plus" size={16} />
+              {t("library.add")}
+            </MoreMenu>
             {total > 0 && (
               <button className="btn" disabled={busy || spinning} aria-busy={spinning} onClick={onCheck}>
                 <Icon name="refresh" size={16} />
@@ -544,6 +558,7 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
               {(["all", "on", "off", "updates", ...(clashes.size > 0 ? ["conflicts"] : [])] as Status[]).map((s) => (
                 <button key={s} type="button" role="radio" aria-checked={status === s} className={`seg-btn ${status === s ? "seg-on" : ""}`} onClick={() => setStatus(s)}>
                   {t(`library.status_${s}`)}
+                  {s !== "all" && counts[s] > 0 && <span className="seg-count">{counts[s]}</span>}
                 </button>
               ))}
             </div>
@@ -564,6 +579,17 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
             {t("library.resetFilters")}
           </button>
         </EmptyState>
+      )}
+
+      {/* a file can be dropped anywhere in the window; the block says so */}
+      {total > 0 && (
+        <button type="button" className="lib-drop" disabled={busy || !gameFound} onClick={onInstallFile}>
+          <Icon name="file" size={18} />
+          <span>
+            <b>{t("library.dropBoxTitle")}</b>
+            <small>{t("library.dropBoxText")}</small>
+          </span>
+        </button>
       )}
 
       {visible.length > 0 && <ul className={`rack ${sort === "load" ? "rack-ordered" : ""}`} ref={rack} data-flip-list>
