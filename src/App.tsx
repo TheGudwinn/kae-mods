@@ -1194,6 +1194,13 @@ export default function App() {
       setActivity({ kind: "ok", text: t("library.undone") });
     });
 
+  // Minecraft has its own two pages; settings and downloads are the same for both games
+  const mcShown = HAS_MINECRAFT && gameId === "minecraft" && !["settings", "performance", "fixes", "crosshair", "moments", "downloads"].includes(view);
+  // a new page starts from its top
+  useLayoutEffect(() => {
+    document.querySelectorAll(".page, .main").forEach((n) => (n.scrollTop = 0));
+  }, [view, gameId, mcPage]);
+
   const [indApart, setIndApart] = useState(false);
   useLayoutEffect(() => {
     const place = () => {
@@ -1224,7 +1231,7 @@ export default function App() {
       window.removeEventListener("resize", place);
       ro.disconnect();
     };
-  }, [view, look.rail, !!update, maximized]);
+  }, [view, gameId, mcPage, look.rail, !!update, maximized]);
   // mods built for an older game build that a patch may have broken (hidden once the user dismisses the notice)
   const patchBuild = game?.build_id ?? null;
   const riskyMods = findSuspects(installed, contents, patchBuild, modReport).filter((x) => x.risk !== "low");
@@ -1365,7 +1372,7 @@ export default function App() {
               ["browse", "catalog"],
             ] as const
           ).map(([id, icon]) => (
-            <button key={id} className="rail-item" data-tip={t(`mc.${id}`)} aria-current={mcPage === id ? "page" : undefined} aria-label={t(`mc.${id}`)} onClick={() => id !== mcPage && crossfade(() => setMcPage(id))}>
+            <button key={id} className="rail-item" data-tip={t(`mc.${id}`)} aria-current={mcShown && mcPage === id ? "page" : undefined} aria-label={t(`mc.${id}`)} onClick={() => (setView("home"), id !== mcPage && crossfade(() => setMcPage(id)))}>
               <Icon name={icon} />
               <span className="rail-label">{t(`mc.${id}`)}</span>
             </button>
@@ -1401,7 +1408,7 @@ export default function App() {
             <span className="game-name">Deadlock</span>
           </button>
           {HAS_MINECRAFT ? (
-            <button className="game-btn" aria-current={gameId === "minecraft" ? "true" : undefined} data-tip="Minecraft" aria-label="Minecraft" onClick={() => gameId !== "minecraft" && guardUnsaved(() => crossfade(() => chooseGame("minecraft")))}>
+            <button className="game-btn" aria-current={gameId === "minecraft" ? "true" : undefined} data-tip="Minecraft" aria-label="Minecraft" onClick={() => gameId !== "minecraft" && guardUnsaved(() => crossfade(() => (chooseGame("minecraft"), setViewRaw("home"))))}>
               <span className="mc-mark" aria-hidden="true" />
               <span className="game-name">Minecraft</span>
             </button>
@@ -1455,6 +1462,7 @@ export default function App() {
             <div className="top-social">
               <TopFriends
                 onOpen={() => {
+                  if (gameId !== "deadlock") chooseGame("deadlock");
                   teamMode.set("friends");
                   setToTeam((n) => n + 1);
                   setView("skins");
@@ -1556,8 +1564,8 @@ export default function App() {
           </div></div></div>
         ) : null}
         </Leave>
-        <ErrorBoundary key={gameId === "minecraft" ? "mc" : view}>
-        {HAS_MINECRAFT && gameId === "minecraft" ? (
+        <ErrorBoundary key={mcShown ? "mc" : view}>
+        {mcShown ? (
           <Minecraft page={mcPage} onGo={(p) => crossfade(() => setMcPage(p))} />
         ) : view === "home" ? (
           <Home

@@ -3589,7 +3589,8 @@ form.settings > fieldset { grid-column: 1 / -1; }
 .profile .rename { height: 30px; }
 .profile .rename :is(.field, .btn) { height: 32px; }
 .slot-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.link { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-decoration-color: rgb(255 255 255 / 0.3); text-underline-offset: 3px; cursor: pointer; }
+.link { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+.link:hover { background: var(--ink-3); border-radius: 6px; }
 .link:hover { color: var(--text); text-decoration-color: currentColor; }
 .build-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; min-height: 118px; margin-top: 6px; }
 .build-strip > .note { grid-column: 1 / -1; }
@@ -3863,7 +3864,7 @@ form.settings > fieldset { grid-column: 1 / -1; }
 .rack:has(.rack-drag) { user-select: none; }
 .rack-open { display: block; width: 100%; height: 100%; padding: 0; border: 0; border-radius: inherit; background: none; cursor: pointer; overflow: hidden; }
 .rack-name { max-width: 100%; min-height: 24px; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
-.rack-name:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.rack-name:hover { color: #fff; background: var(--ink-3); border-radius: 6px; }
 /* switched off reads as quiet, not as unreadable */
 .rack-off .rack-title { opacity: 1; color: var(--muted); }
 .place-form { display: grid; gap: 14px; }
@@ -4159,3 +4160,9 @@ input.range.range:disabled { opacity: 0.4; cursor: default; }
 .try-bar i { display: block; height: 100%; border-radius: inherit; background: var(--text); transform-origin: left; transition: transform 200ms linear; }
 .try-on .confirm-actions { margin-top: 4px; }
 @media (prefers-reduced-motion: reduce) { .try-bar i { transition: none; } }
+
+/* destructive: dark red with light words, readable on every screen */
+.btn.btn-danger:not(.btn-play), .btn.btn-danger-solid:not(.btn-play) { border: 1px solid #6d302c; background: #43201f; color: #ffd9d6; font-weight: 600; }
+.btn.btn-danger:hover:not(:disabled), .btn.btn-danger-solid:hover:not(:disabled) { border-color: var(--danger); background: var(--danger); color: #0b0b0c; }
+/* the message sits below in the middle: at the right it covered the switches of the lists */
+.activity { left: 0; right: 0; margin-inline: auto; }
