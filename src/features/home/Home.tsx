@@ -375,7 +375,7 @@ export default function Home({ installed, groups, known, report, busy, loaded, a
                   <li key={n.id}>
                     <button disabled={!n.url} onClick={() => n.url && void openExternal(n.url)}>
                       <span className="news-pic">{n.image ? <img src={n.image} alt="" loading="lazy" referrerPolicy="no-referrer" onError={(e) => e.currentTarget.remove()} /> : null}<i aria-hidden="true">{n.tag ?? "Kae Mods"}</i></span>
-                      <small>{[n.tag, n.date && new Date(`${n.date}T12:00:00`).toLocaleDateString("ru-RU", { day: "numeric", month: "long" })].filter(Boolean).join(" · ")}</small>
+                      <small>{[n.tag, n.date && new Date(`${n.date}T12:00:00`).toLocaleDateString(i18n.language, { day: "numeric", month: "long" })].filter(Boolean).join(" · ")}</small>
                       <b>{n.title}</b>
                     </button>
                   </li>

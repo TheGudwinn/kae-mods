@@ -3,10 +3,11 @@ import { useTranslation } from "react-i18next";
 import Icon from "./Icons";
 import Attention, { type AttentionInfo } from "./Attention";
 import { useExit } from "../lib/motion";
+import i18n from "../i18n";
 
 export type HistoryItem = { id: number; at: number; kind: "ok" | "error"; text: string; sub?: string };
 
-const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+const clock = (at: number) => new Date(at).toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit" });
 
 /** A bell in the top bar. Toasts disappear; this keeps the last events so nothing is missed. */
 export default function History({ todo, items, unread, onOpen, onClear }: { /** What the mods need now: the same list the home page shows. */ todo: AttentionInfo | null; items: HistoryItem[]; unread: number; onOpen: () => void; onClear: () => void }) {

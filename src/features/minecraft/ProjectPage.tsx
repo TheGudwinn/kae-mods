@@ -2,6 +2,7 @@ import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { call } from "../../lib/api";
 import Icon from "../../components/Icons";
+import i18n from "../../i18n";
 
 export type Hit = { provider: string; id: string; slug: string; title: string; description: string; icon: string | null; downloads: number; author: string; kind: string };
 
@@ -157,7 +158,7 @@ export default function ProjectPage({ hit, installed, installing, canInstall, in
 
   const gallery = d?.gallery ?? [];
   const latest = d?.game_versions?.[d.game_versions.length - 1];
-  const date = (s: string) => new Date(s).toLocaleDateString();
+  const date = (s: string) => new Date(s).toLocaleDateString(i18n.language);
 
   return (
     <div className="mc-proj">

@@ -9,6 +9,7 @@ import Icon from "../../components/Icons";
 import GeneralSettings from "./GeneralSettings";
 import Confirm, { type ConfirmState } from "../../components/Confirm";
 import type { Cfg, Common, Instance, Launch, McFile, McPage, OpenRequest } from "./Minecraft";
+import i18n from "../../i18n";
 
 const LOADERS = ["vanilla", "fabric", "quilt", "forge", "neoforge"];
 const SUBS = ["mod", "datapack", "resourcepack", "shader", "world"] as const;
@@ -656,7 +657,7 @@ function Detail(p: Common & { inst: Instance; running: boolean; play: (i: Instan
         </div>
         <div className="mc-stats">
           <span>
-            {t("mc.lastPlayed")}: {inst.last_played ? new Date(inst.last_played * 1000).toLocaleDateString() : t("mc.never")}
+            {t("mc.lastPlayed")}: {inst.last_played ? new Date(inst.last_played * 1000).toLocaleDateString(i18n.language) : t("mc.never")}
           </span>
           <span>
             {t("mc.timePlayed")}: {playTime(t, inst.play_secs)}
@@ -1192,7 +1193,7 @@ export default function Instances(p: Common & { running: Record<string, boolean>
                       {x.mc_version} · {t(`mc.loaders.${x.loader}`)}
                     </span>
                   </span>
-                  <span className="note">{x.last_played ? new Date(x.last_played * 1000).toLocaleDateString() : t("mc.never")}</span>
+                  <span className="note">{x.last_played ? new Date(x.last_played * 1000).toLocaleDateString(i18n.language) : t("mc.never")}</span>
                   {running[x.id] && <span className="mc-live mc-live-inline">{t("mc.runningNow")}</span>}
                 </button>
                 <button className="btn btn-icon btn-quiet" aria-pressed={pins.includes(x.id)} aria-label={t("mc.pin")} data-tip={t("mc.pin")} onClick={() => togglePin(x.id)}>

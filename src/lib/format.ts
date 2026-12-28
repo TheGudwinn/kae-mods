@@ -1,4 +1,5 @@
 import type { TFunction } from "i18next";
+import i18n from "../i18n";
 
 export function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;
@@ -13,7 +14,7 @@ export function formatBytes(n: number): string {
 }
 
 export function compact(n: number): string {
-  return new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 }).format(n);
+  return new Intl.NumberFormat(i18n.language, { notation: "compact", maximumFractionDigits: 1 }).format(n);
 }
 
 export function fileExt(name: string): string {

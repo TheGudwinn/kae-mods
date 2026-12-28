@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { call, type HistoryEntry, type QueueRow } from "../../lib/api";
 import { formatBytes, humanizeError } from "../../lib/format";
 import EmptyState from "../../components/EmptyState";
+import i18n from "../../i18n";
 
 type Props = {
   rows: QueueRow[];
@@ -156,7 +157,7 @@ export default function Downloads({ rows, onPause, onResume, onCancel, onRemove,
                   </span>
                 </span>
                 <time className="hist-time" dateTime={new Date(h.at).toISOString()}>
-                  {new Date(h.at).toLocaleString()}
+                  {new Date(h.at).toLocaleString(i18n.language)}
                 </time>
               </li>
             ))}

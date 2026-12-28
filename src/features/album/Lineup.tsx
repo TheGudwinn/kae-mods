@@ -9,6 +9,7 @@ import type { ForeignGroup } from "../../lib/foreign";
 import type { Skin as HeroSkin } from "../../lib/heroSkins";
 import { keepsReturn, slotLimit, type Skin } from "./model";
 import { returnPoint, type ReturnPoint } from "./state";
+import i18n from "../../i18n";
 
 export type Plan = {
   off: { hero: string; skin: HeroSkin }[];
@@ -101,7 +102,7 @@ export default function Lineup({ world, plan, enabledFiles, mods, groups, onClos
     if (same !== null) await call("update_profile_from_current", { id: same });
     else {
       const name = t("album.backupName");
-      build = await call<number>("create_profile", { name }).catch(() => call<number>("create_profile", { name: `${name} ${new Date().toLocaleString()}` }));
+      build = await call<number>("create_profile", { name }).catch(() => call<number>("create_profile", { name: `${name} ${new Date().toLocaleString(i18n.language)}` }));
     }
     await call("set_active_profile", { id: active === build ? null : active });
     return { build: build as number, active: active === build ? null : active, world: world.id, local: [], foreign: [], queued: [] };

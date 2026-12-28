@@ -16,6 +16,7 @@ import { autoTranslate } from "../../lib/translate";
 import { favMods, toggleFavMod } from "../../lib/favs";
 import { cover, nsfwMode } from "../../lib/nsfw";
 import EmptyState from "../../components/EmptyState";
+import i18n from "../../i18n";
 
 type Props = {
   installedIds: Set<string>;
@@ -319,7 +320,7 @@ export default function Catalog({ installedIds, queued, own, onToggle, busy, onO
           </button>
         )}
         {searching && !section && !onlyFavs && <p className="note">{t("catalog.searchNote")}</p>}
-        {data?.cached_at && <p className="note note-warn">{t("catalog.offline", { date: new Date(data.cached_at * 1000).toLocaleString() })}</p>}
+        {data?.cached_at && <p className="note note-warn">{t("catalog.offline", { date: new Date(data.cached_at * 1000).toLocaleString(i18n.language) })}</p>}
       </header>
 
       <div className="cat-layout">
