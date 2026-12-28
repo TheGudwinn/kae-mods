@@ -176,14 +176,17 @@ async fn leftover_server(data: &Path) -> Option<(u32, u16)> {
     let mut lines = text.lines();
     let pid: u32 = lines.next()?.trim().parse().ok()?;
     let port: u16 = lines.nth(2)?.trim().parse().ok()?;
-    let alive = tokio::task::spawn_blocking(move || {
-        std::process::Command::new("tasklist").args(["/FI", &format!("PID eq {pid}"), "/NH"]).creation_flags_hidden().output()
-            .map(|o| String::from_utf8_lossy(&o.stdout).contains(&pid.to_string()))
-            .unwrap_or(false)
-    })
-    .await
-    .unwrap_or(false);
+    // asked of the system itself: `tasklist` goes through WMI and can hang for minutes, holding every file action back.
+    // The name is checked too: the number may by now belong to some other program, which must not be stopped.
+    let alive = tokio::task::spawn_blocking(move || is_postgres(pid)).await.unwrap_or(false);
     alive.then_some((pid, port))
+}
+
+fn is_postgres(pid: u32) -> bool {
+    let pid = sysinfo::Pid::from_u32(pid);
+    let mut system = sysinfo::System::new();
+    system.refresh_processes_specifics(sysinfo::ProcessesToUpdate::Some(&[pid]), true, sysinfo::ProcessRefreshKind::nothing());
+    system.process(pid).is_some_and(|p| p.name().to_string_lossy().to_ascii_lowercase().starts_with("postgres"))
 }
 
 trait HiddenWindow {
@@ -208,6 +211,15 @@ fn rand_bytes() -> [u8; 16] {
     let mut out = [0u8; 16];
     out.copy_from_slice(&(n ^ (std::process::id() as u128) << 64).to_le_bytes());
     out
+}
+
+#[cfg(test)]
+mod leftover_tests {
+    #[test]
+    fn a_number_that_is_not_a_database_server_is_left_alone() {
+        assert!(!super::is_postgres(std::process::id()));
+        assert!(!super::is_postgres(u32::MAX - 1));
+    }
 }
 
 #[cfg(test)]
