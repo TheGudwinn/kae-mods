@@ -4,6 +4,7 @@ import { looksMock } from "./looks.mock";
 import { squadMock } from "../features/squad/squad.mock";
 import type { AddonContent, Content, InstalledMod, Mod, ModDetails, QueueRow, SettingsView } from "./api";
 
+let creeps: unknown = {};
 const city: Record<string, string | null> = {};
 
 const img = "https://images.gamebanana.com/img/ss/mods/";
@@ -363,6 +364,13 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
       return r([["pak02_dir.vpk", "pak05_dir.vpk"], ["pak05_dir.vpk"], [], []].map((addons, i) => ({ class: `ability_${i + 1}`, count: i === 2 ? 0 : 5, addons, pick: i === 1 ? "game" : null })));
     case "ability_sounds_save":
       return r({ changed: true, shown: [], skipped: [] });
+    case "creeps_state":
+      return r({ off: null, addon: "pak07_dir.vpk", original: { friend: "#b345ff", enemy: "#ff3027" }, mine: creeps });
+    case "creeps_save":
+      creeps = args?.choices ?? {};
+      return r({ changed: true, shown: [], skipped: [] });
+    case "creeps_model":
+      return Promise.reject("no_model");
     case "city_state":
       return r(
         ([["theatre", 582, 828], ["theatre", 400, 1376], ["theatre", 684, 520], ["theatre", 1142, 328], ["boards", 346, 560], ["boards", 346, 560], ["signs", 484, 484], ["banners", 880, 3936]] as const).map(([group, width, height], i) => {

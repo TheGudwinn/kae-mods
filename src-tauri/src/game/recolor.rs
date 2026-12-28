@@ -99,6 +99,8 @@ enum Make {
     Copy(String),
     /// Pictures of the player on places of "My city".
     City(Vec<(&'static str, PathBuf)>),
+    /// A file of the creep mod or of the game remade with the player's colours: what it is made of, and how.
+    Creep(String, super::creeps::Recipe),
 }
 
 pub struct Job {
@@ -117,6 +119,10 @@ impl Job {
 
     pub fn city(texture: &str, pictures: Vec<(&'static str, PathBuf)>, addon: Option<PathBuf>, sign: String) -> Job {
         Job { texture: texture.into(), make: Make::City(pictures), file: addon, sign }
+    }
+
+    pub fn creep(to: &str, of: &str, recipe: super::creeps::Recipe, addon: Option<PathBuf>, sign: String) -> Job {
+        Job { texture: to.into(), make: Make::Creep(of.into(), recipe), file: addon, sign }
     }
 
     pub fn texture(&self) -> &str {
@@ -202,6 +208,10 @@ pub fn build(jobs: &[Job], built: &Built, package: &Path, game_pak: &Path) -> Re
             Make::Paint(tint) => read(&j.texture).and_then(|b| paint(&j.texture, b, *tint)),
             Make::Copy(of) => read(of),
             Make::City(pictures) => read(&j.texture).and_then(|b| super::city::apply(b, pictures)),
+            Make::Creep(of, recipe) => read(of).and_then(|b| {
+                let mask = recipe.mask.as_deref().map(read).transpose()?;
+                super::creeps::make(b, recipe, mask)
+            }),
         };
         match made {
             Ok(b) => files.push((j.texture.clone(), b)),

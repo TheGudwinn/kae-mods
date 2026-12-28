@@ -18,6 +18,6 @@ pub mod vtex_write;
 pub use error::{Result, Source2Error};
 pub use material::color_texture;
 pub use model::{HeroGlb, model_as_glb};
-pub use pose::stand_still;
+pub use pose::{stand_in, stand_still};
 pub use resource::{Resource, Section};
 pub use vtex::{DecodedTexture, VtexFormat, VtexHeader};

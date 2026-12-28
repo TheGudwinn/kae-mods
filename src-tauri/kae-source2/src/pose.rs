@@ -30,6 +30,21 @@ pub fn stand_still(model: HeroGlb, base: &VpkArchive, skin: &VpkArchive, entry: 
     HeroGlb { glb, ..model }
 }
 
+/// Puts a model in the first frame of the clip named, for models whose clips are not found by the heroes' names
+/// (the troopers). As it was when the clip cannot be read.
+pub fn stand_in(model: HeroGlb, base: &VpkArchive, skin: &VpkArchive, entry: &str, clip: &str) -> HeroGlb {
+    let posed = (|| {
+        let skeleton = skin.read_file(entry).and_then(Resource::parse).and_then(|r| read_skeleton(&r)).ok().flatten()?;
+        let a = load_clip(&[skin, base], clip).ok()?;
+        let pose = put_on_model(&a, &a.sample_frame(0).ok()?, &skeleton);
+        write_pose(&model.glb, &skeleton, &pose)
+    })();
+    match posed {
+        Some(glb) => HeroGlb { glb, ..model },
+        None => model,
+    }
+}
+
 fn find_pose(base: &VpkArchive, skin: &VpkArchive, entry: &str, skeleton: &Skeleton) -> Option<Vec<Placement>> {
     let clips = clips_among(base, entry, base.names());
     // of several endings the same way the plain one is the shortest

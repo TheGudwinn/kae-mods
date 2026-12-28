@@ -284,6 +284,24 @@ impl Kv3 {
         }
     }
 
+    /// Writes `to` over every string that is `from` (they are of one length); how many there were.
+    pub fn rename(&mut self, from: &str, to: &str) -> usize {
+        if from.len() != to.len() || from.is_empty() {
+            return 0;
+        }
+        let mut found = 0;
+        let mut at = 0;
+        while at + from.len() < self.aux_start.b {
+            let end = at + self.b1[at..self.aux_start.b].iter().position(|&c| c == 0).unwrap_or(0);
+            if self.b1[at..end] == *from.as_bytes() {
+                self.b1[at..end].copy_from_slice(to.as_bytes());
+                found += 1;
+            }
+            at = end + 1;
+        }
+        found
+    }
+
     /// The block with the changed first buffer; everything else is byte for byte as it was.
     pub fn finish(&self) -> Vec<u8> {
         let packed = pack(self.method, &self.b1);

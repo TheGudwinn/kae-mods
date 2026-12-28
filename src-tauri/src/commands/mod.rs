@@ -2,6 +2,7 @@
 mod abilities;
 mod capture;
 mod city;
+mod creeps;
 mod community;
 mod hero_art;
 mod posters;
@@ -27,6 +28,7 @@ mod updates;
 pub use abilities::*;
 pub use capture::*;
 pub use city::*;
+pub use creeps::*;
 pub use community::*;
 pub use hero_art::*;
 pub use posters::*;

@@ -1,0 +1,42 @@
+/* Creeps: the heroes page layout; only the parts list and the switches above the model are its own */
+.creeps-head { flex-wrap: wrap; gap: 16px; }
+.creeps-head .head-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.creeps > .note { margin: 8px 0 0; }
+.creeps > .creeps-error { color: var(--warn); }
+.creeps .cat-row i { flex: none; width: 18px; height: 18px; border-radius: 50%; opacity: 1; filter: none; }
+.creeps .skins-stage .skin-viewer { height: min(560px, calc(100vh - 420px)); }
+.creeps-tools { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+.creeps-parts { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.creeps-parts li { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border: 1px solid var(--edge); border-radius: 14px; background: var(--ink-2); }
+.creeps-parts label { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; cursor: pointer; }
+.creeps-parts input { flex: none; width: 44px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: none; cursor: pointer; }
+.creeps-parts input::-webkit-color-swatch-wrapper { padding: 0; }
+.creeps-parts input::-webkit-color-swatch { border: 1px solid var(--edge); border-radius: 8px; }
+.creeps-quick { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.creeps-sub { margin: 18px 0 8px; font-size: inherit; color: var(--muted); font-weight: 500; }
+.creeps-pairs { display: flex; flex-wrap: wrap; gap: 8px; }
+.creeps-pair { display: flex; gap: 2px; padding: 4px; border: 1px solid var(--edge); border-radius: 12px; background: var(--ink-2); cursor: pointer; }
+.creeps-pair:hover:not(:disabled) { border-color: var(--edge-hi); }
+.creeps-pair i { width: 26px; height: 26px; border-radius: 8px; }
+.creeps-text { display: flex; flex-direction: column; min-width: 0; }
+.creeps-name { color: var(--text); }
+.creeps-code { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.creeps-parts li > button { flex: none; }
+.creeps-off { width: 28px; height: 28px; }
+.creeps-parts li { flex-wrap: wrap; }
+.creeps-open { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.creeps-open > i { flex: none; width: 44px; height: 32px; border: 1px solid var(--edge); border-radius: 8px; }
+.creeps-parts li > .creeps-open { flex: 1; }
+.ce { display: flex; flex: 0 0 100%; flex-direction: column; gap: 12px; padding-top: 4px; }
+.ce-field { position: relative; height: 170px; border-radius: 12px; background-image: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent); cursor: crosshair; touch-action: none; }
+.ce-hue { position: relative; height: 14px; margin: 0 2px; border-radius: 999px; background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); cursor: pointer; touch-action: none; }
+.ce-field i, .ce-hue i { position: absolute; width: 18px; height: 18px; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 1px 4px rgb(0 0 0 / 0.55); transform: translate(-50%, -50%); pointer-events: none; }
+.ce-hue i { top: 50%; }
+.ce-row { display: flex; gap: 8px; }
+.ce-row .ce-code { flex: 1 1 0; width: 100%; max-width: none; min-width: 0; font-variant-numeric: tabular-nums; }
+.ce-swatches { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.ce-swatch { height: 28px; padding: 0; border: 1px solid var(--edge); border-radius: 8px; cursor: pointer; }
+.ce-swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--text); }
+.ce-label { margin: 0; color: var(--muted); }
+.creeps-need { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; max-width: 520px; margin-top: 4px; }
+.creeps-need > * { margin: 0; }
