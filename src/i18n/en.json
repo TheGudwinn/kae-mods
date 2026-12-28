@@ -231,6 +231,10 @@
     "flagWins": "Overrides another mod"
   },
   "library": {
+    "onAll": "Enable all",
+    "offAll": "Disable all",
+    "onFound": "Enable found",
+    "offFound": "Disable found",
     "add": "Add a mod",
     "dropBoxTitle": "Drop a mod file here",
     "dropBoxText": "An archive or a .vpk, anywhere in the window. Or click to pick a file.",

@@ -266,6 +266,11 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
     return out;
   }, [items, q, status, kind, hero, sort, clashes, t]);
 
+  // the quick buttons take what the list shows: with a filter on, only the mods found
+  const toTurnOn = visible.filter((i) => i.state !== "on");
+  const toTurnOff = visible.filter((i) => i.state !== "off");
+  const switchShown = (list: Item[], enabled: boolean) => onBulkToggle(list.flatMap((i) => (i.own ? [i.own.id] : [])), list.flatMap((i) => (i.group ? [i.group] : [])), enabled);
+
   // how many mods each tab would show
   const counts: Record<Status, number> = {
     all: items.length,
@@ -488,6 +493,16 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
                 <Icon name="refresh" size={16} />
                 {spinning ? t("library.checking") : t("library.checkMods")}
               </button>
+            )}
+            {total > 0 && (
+              <>
+                <button className="btn" disabled={busy || !gameFound || toTurnOn.length === 0} onClick={() => switchShown(toTurnOn, true)}>
+                  {t(filtered ? "library.onFound" : "library.onAll")}
+                </button>
+                <button className="btn" disabled={busy || !gameFound || toTurnOff.length === 0} onClick={() => switchShown(toTurnOff, false)}>
+                  {t(filtered ? "library.offFound" : "library.offAll")}
+                </button>
+              </>
             )}
             {undoLabel && (
               <button className="btn" disabled={busy} onClick={onUndo} title={undoLabel} aria-label={undoLabel}>

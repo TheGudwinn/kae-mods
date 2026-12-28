@@ -101,6 +101,11 @@ pub async fn file_rows(pool: &PgPool, mod_id: i64) -> Result<Vec<(i64, String)>,
     sqlx::query_as("SELECT id, stored_path FROM mod_files WHERE mod_id = $1 ORDER BY id").bind(mod_id).fetch_all(pool).await
 }
 
+/// (row id, addon file name, size at install) of a mod's files.
+pub async fn file_sizes(pool: &PgPool, mod_id: i64) -> Result<Vec<(i64, String, i64)>, sqlx::Error> {
+    sqlx::query_as("SELECT id, stored_path, size FROM mod_files WHERE mod_id = $1 ORDER BY id").bind(mod_id).fetch_all(pool).await
+}
+
 pub async fn set_file_name(pool: &PgPool, row_id: i64, name: &str) -> Result<(), sqlx::Error> {
     sqlx::query("UPDATE mod_files SET stored_path = $2 WHERE id = $1").bind(row_id).bind(name).execute(pool).await?;
     Ok(())

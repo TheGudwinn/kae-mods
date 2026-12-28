@@ -243,6 +243,10 @@ pub(super) async fn installed_mods(state: &AppState) -> Result<Vec<InstalledMod>
     let addons = state.game().ok().flatten().map(|g| g.addons_dir);
     if let Some(dir) = &addons {
         migrate_legacy_names(&db.pool, dir).await?;
+        // renames only while no other action is under way
+        if let Ok(_guard) = state.busy.try_lock() {
+            part_shared_names(&db.pool, dir).await?;
+        }
     }
     let mut out = Vec::new();
     let mut owned: std::collections::HashMap<String, i64> = Default::default();
@@ -317,6 +321,34 @@ async fn migrate_legacy_names(pool: &sqlx::PgPool, dir: &Path) -> Result<(), Str
                 continue;
             };
             std::fs::rename(&from, &to).map_err(err)?;
+            store::set_file_name(pool, row, &new).await.map_err(err)?;
+        }
+    }
+    Ok(())
+}
+
+/// Whether `name` is loaded from another file than ours, while ours waits switched off under the same name.
+/// Versions up to 0.4.2 could give the slot of a switched-off mod to another addon.
+fn lost_its_name(dir: &Path, name: &str, size: i64) -> bool {
+    let len = |p: PathBuf| std::fs::metadata(p).ok().map(|m| m.len() as i64);
+    let ours_waits = len(dir.join(crate::install::pak_order::disabled_name(name))) == Some(size);
+    ours_waits && len(dir.join(name)).is_some_and(|other| other != size)
+}
+
+/// Gives such a switched-off file a parked name of its own, so both files can be told apart again.
+async fn part_shared_names(pool: &sqlx::PgPool, dir: &Path) -> Result<(), String> {
+    use crate::install::pak_order::{disabled_name, parked_name};
+    for m in store::list_mods(pool).await.map_err(err)? {
+        for (row, name, size) in store::file_sizes(pool, m.id).await.map_err(err)? {
+            if slot_of(&name).is_none() || !lost_its_name(dir, &name, size) {
+                continue;
+            }
+            let new = parked_name(m.id, &name);
+            let to = dir.join(disabled_name(&new));
+            if to.exists() {
+                continue;
+            }
+            std::fs::rename(dir.join(disabled_name(&name)), &to).map_err(err)?;
             store::set_file_name(pool, row, &new).await.map_err(err)?;
         }
     }
@@ -726,6 +758,16 @@ pub async fn peek_mod_file(state: State<'_, AppState>, mod_id: String, file_id: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_name_taken_by_another_file_is_noticed() {
+        let d = tempfile::tempdir().unwrap();
+        std::fs::write(d.path().join("pak07_dir.vpk.disabled"), b"ours").unwrap();
+        assert!(!lost_its_name(d.path(), "pak07_dir.vpk", 4));
+        std::fs::write(d.path().join("pak07_dir.vpk"), b"someone else").unwrap();
+        assert!(lost_its_name(d.path(), "pak07_dir.vpk", 4));
+        assert!(!lost_its_name(d.path(), "pak07_dir.vpk", 12));
+    }
     use crate::install::journal::Op;
 
     fn entry(id: u64, batch: &str, rolled_back: bool) -> Entry {
