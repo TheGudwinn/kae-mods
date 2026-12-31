@@ -6130,9 +6130,6 @@ details summary {
   flex-wrap: wrap;
   gap: 8px;
 }
-.by-error [aria-pressed="true"] {
-  border-color: var(--accent);
-}
 
 /* the player's own groups in the library */
 .lib-groups,
@@ -6274,4 +6271,34 @@ details summary {
   color: #ff8a8a;
   font-size: 0.78rem;
   font-weight: 600;
+}
+
+/* one row of actions over the library, one bar for the selection */
+.lib-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.filterbar .lib-groups {
+  margin: 0;
+}
+.bulk-switch {
+  display: inline-flex;
+}
+.bulk-trash {
+  margin-left: 8px;
+  color: #ff8a8a;
+}
+
+/* the catalogue's title, switch, search and buttons share a row */
+.view .toolbar.cat-bar {
+  margin-top: 0;
+}
+.cat-bar > .view-title {
+  margin: 0 6px 0 0;
+}
+.cat-bar > .stat {
+  color: var(--dim);
+  font-size: 12px;
 }

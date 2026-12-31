@@ -286,11 +286,8 @@ export default function Catalog({ installedIds, queued, own, onToggle, busy, onO
   return (
     <section className="view" ref={root}>
       <header className="view-head">
-        <div className="view-title-row">
-          <h1 className="view-title">{t("catalog.title")}</h1>
-          {onlyFavs ? <span className="stat">{t("catalog.found", { count: items.length })}</span> : data && !(searching && section) && <span className="stat">{t("catalog.found", { count: data.total })}</span>}
-        </div>
         <div className="toolbar bar-row cat-bar">
+          <h1 className="view-title">{t("catalog.title")}</h1>
           <div className="seg" role="radiogroup" aria-label={t("catalog.title")}>
             {[false, true].map((s) => (
               <button key={String(s)} type="button" role="radio" aria-checked={sounds === s} className={`seg-btn ${sounds === s ? "seg-on" : ""}`} onClick={() => switchKind(s)}>
@@ -299,6 +296,7 @@ export default function Catalog({ installedIds, queued, own, onToggle, busy, onO
             ))}
           </div>
           <SearchField value={text} label={t("catalog.search")} onChange={setText} />
+          {onlyFavs ? <span className="stat">{t("catalog.found", { count: items.length })}</span> : data && !(searching && section) && <span className="stat">{t("catalog.found", { count: data.total })}</span>}
           <button type="button" className="btn btn-sm filters-btn" aria-expanded={tune} onClick={() => setTune(!tune)}>
             <Icon name="sliders" size={16} />
             {t("catalog.filters")}

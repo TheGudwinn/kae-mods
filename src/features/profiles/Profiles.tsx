@@ -56,9 +56,11 @@ type Props = {
   onGoLibrary: () => void;
   onOpen: (m: Mod) => void;
   onAlbum: () => void;
+  /** the switch between my builds and players' builds */
+  tabs: React.ReactNode;
 };
 
-export default function Profiles({ profiles, installed, startNew, onStarted, busy, changed, launch, onCreate, onApply, onUpdate, onInstallMissing, onLaunch, onApplyLoose, onRemoveLoose, onPublish, onRename, onDelete, onExport, onImport, onCopyCode, onSwitch, onImportCode, onGoLibrary, onOpen, onAlbum }: Props) {
+export default function Profiles({ profiles, installed, startNew, onStarted, busy, changed, launch, onCreate, onApply, onUpdate, onInstallMissing, onLaunch, onApplyLoose, onRemoveLoose, onPublish, onRename, onDelete, onExport, onImport, onCopyCode, onSwitch, onImportCode, onGoLibrary, onOpen, onAlbum, tabs }: Props) {
   const { t } = useTranslation();
   const [dialog, setDialog] = useState<"new" | "import" | null>(null);
   const published = publishedBuilds();
@@ -93,21 +95,26 @@ export default function Profiles({ profiles, installed, startNew, onStarted, bus
     <section className="view">
       <header className="view-head">
         <div className="view-title-row">
-          <h1 className="view-title">{t("profiles.title")}</h1>
+          <div className="title-tabs">
+            <h1 className="view-title">{t("nav.profilesAll")}</h1>
+            {tabs}
+          </div>
           <div className="head-actions">
-            <button className="btn" onClick={onAlbum}>
-              {t("album.open")}
-            </button>
-            <button className="btn" disabled={busy} onClick={() => setDialog("import")}>
-              {t("profiles.importShort")}
-            </button>
             <button className="btn btn-primary" disabled={busy} onClick={() => setDialog("new")}>
               <Icon name="plus" size={16} />
               {t("profiles.newBlock")}
             </button>
+            <MoreMenu
+              label={t("library.more")}
+              items={[
+                { label: t("profiles.importShort"), disabled: busy, onClick: () => setDialog("import") },
+                { label: t("album.open"), onClick: onAlbum },
+              ]}
+            >
+              <Icon name="more" size={18} />
+            </MoreMenu>
           </div>
         </div>
-        <p className="view-sub">{t("profiles.subtitle")}</p>
       </header>
 
       {profiles && profiles.length === 0 && (
@@ -179,7 +186,7 @@ export default function Profiles({ profiles, installed, startNew, onStarted, bus
                   <button className="btn btn-primary" disabled={busy} onClick={() => onApply(sel)}>
                     {t("profiles.apply")}
                   </button>
-                ) : changed ? (
+                ) : changed && off.length === 0 && added.length === 0 ? (
                   <button className="btn btn-primary" disabled={busy} onClick={() => onUpdate(sel)}>
                     {t("profiles.saveChanges")}
                   </button>
@@ -222,6 +229,16 @@ export default function Profiles({ profiles, installed, startNew, onStarted, bus
                     <ul>{names.map((n) => <li key={n} title={n}>{n}</li>)}</ul>
                   </div>
                 ))}
+                {sel.active && changed && (
+                  <div className="row build-diff-actions">
+                    <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => onUpdate(sel)}>
+                      {t("profiles.saveChanges")}
+                    </button>
+                    <button className="btn btn-sm" disabled={busy} onClick={() => onApply(sel)}>
+                      {t("profiles.dropChanges")}
+                    </button>
+                  </div>
+                )}
               </section>
             )}
             {missingIn > 0 && (

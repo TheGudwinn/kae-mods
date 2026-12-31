@@ -11,15 +11,13 @@ import SteamFriends from "./SteamFriends";
 import { teamMode, useMail } from "./squad";
 import "./friends.css";
 
-export default function TeamRoom(props: Omit<Parameters<typeof SquadPage>[0], "under">) {
+export default function TeamRoom(props: Parameters<typeof SquadPage>[0]) {
   const { t } = useTranslation();
   const now = teamMode.use();
   const { me } = useSiteAccount(() => {});
   const { me: of, friends, invites } = useFriends();
   const parcels = useMail();
   const [picked, setPicked] = useState<number | null>(null);
-  // the squad page puts its people here, under the list
-  const [under, setUnder] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
     if (me) loadFriends(me.id);
   }, [me]);
@@ -51,7 +49,6 @@ export default function TeamRoom(props: Omit<Parameters<typeof SquadPage>[0], "u
         {row("friends", !friend && now === "friends", mode("friends"), <Icon name="plus" size={18} />, t("squad.mode.friends"), t("friends.inviteSub"), mine ? invites.length : 0)}
         {row("codes", !friend && now === "codes", mode("codes"), <Icon name="share" size={18} />, t("squad.mode.codes"), t("friends.codesSub"))}
       </ul>
-      <div ref={setUnder} />
       </div>
       <div className="team-pane">
         {friend ? (
@@ -62,7 +59,7 @@ export default function TeamRoom(props: Omit<Parameters<typeof SquadPage>[0], "u
             <FriendCard key={friend.id} friend={friend} say={say} onChanged={props.onChanged} />
           </section>
         ) : now === "squad" ? (
-          <SquadPage {...props} under={under} />
+          <SquadPage {...props} />
         ) : now === "codes" ? (
           <Party {...props} />
         ) : (

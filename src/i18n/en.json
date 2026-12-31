@@ -232,6 +232,10 @@
     "flagWins": "Overrides another mod"
   },
   "library": {
+    "group": "Group",
+    "groupNew": "New group…",
+    "groupInto": "To group “{{name}}”",
+    "pickAllN": "all {{count}}",
     "onAll": "Enable all",
     "offAll": "Disable all",
     "onFound": "Enable found",
@@ -683,6 +687,7 @@
       "en": "English"
     },
     "updates": {
+      "signed": "A launcher update is checked against its signature before it is installed.",
       "title": "App updates",
       "current": "Installed version {{version}}",
       "auto": "Check for updates at startup",
@@ -925,11 +930,15 @@
     "added": "“{{name}}” was added"
   },
   "fixes": {
+    "checkAll": "Check everything",
+    "allResults": "All check results",
     "health": "Tell the site which of my mods a patch broke (mod numbers only, sign-in needed)",
     "verdictBad_one": "{{count}} thing needs attention",
     "verdictBad_other": "{{count}} things need attention",
     "verdictBadText": "What is broken and how to fix it is below.",
     "byError": {
+      "choose": "Choose an error or a symptom",
+      "go": "Help",
       "title": "Fix by error",
       "text": "Pick what the game shows. The launcher does what usually helps; mod files are not changed, and what was switched off can be brought back.",
       "keys": "The game complains about key bindings",
@@ -953,6 +962,7 @@
       "search": "Find the mod to blame"
     },
     "snap": {
+      "last": "last: {{when}}",
       "title": "Mod snapshots",
       "text": "Remembers which mods are on. A snapshot is made on its own after a game update; one button brings everything back.",
       "take": "Take a snapshot",
@@ -2662,6 +2672,7 @@
     }
   },
   "squad": {
+    "addSquad": "Create or join",
     "chat": {
       "empty": "Quiet so far. Write first.",
       "write": "Message to the squad",
@@ -2679,7 +2690,8 @@
       "open": "To the squad"
     },
     "loading": "Loading the squad…",
-    "how": {"parcels": "A surprise for a friend from your skins: press “Send”, pick a skin and add a few words. What is inside shows only when unpacked. What is sent to you appears here too.", "week": "One theme a week. 1) Dress a hero to fit it. 2) Press “Hand in a look”. 3) When everyone has, vote for the best.", "album": "Collect the heroes of one world together: 1) pick a world, 2) take a hero, 3) dress it in the skin. When every place is taken you get a shared poster."},
+    "how": {
+      "chat": "The squad chat. Show your mods here and take the ones friends share.","parcels": "A surprise for a friend from your skins: press “Send”, pick a skin and add a few words. What is inside shows only when unpacked. What is sent to you appears here too.", "week": "One theme a week. 1) Dress a hero to fit it. 2) Press “Hand in a look”. 3) When everyone has, vote for the best.", "album": "Collect the heroes of one world together: 1) pick a world, 2) take a hero, 3) dress it in the skin. When every place is taken you get a shared poster."},
     "tabs": { "chat": "Chat", "team": "Members", "parcels": "Parcels", "week": "Theme of the week", "album": "Shared album" },
     "pick": {
       "skin": "Skin",

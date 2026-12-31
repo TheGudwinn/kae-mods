@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import Select from "../../components/Select";
 import { call, type Finding } from "../../lib/api";
 import type { Compat, CompatReport } from "../../lib/compat";
 import { PROBLEMS, type Problem, type Step } from "../../lib/errorFix";
@@ -11,6 +12,7 @@ export default function ErrorFix({ compat, nameOf, onChanged, onSearch }: Props)
   const { t } = useTranslation();
   const [picked, setPicked] = useState<Problem | null>(null);
   const [working, setWorking] = useState(false);
+  const [chosen, setChosen] = useState("");
   const [lines, setLines] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -69,11 +71,15 @@ export default function ErrorFix({ compat, nameOf, onChanged, onSearch }: Props)
       <h2 className="block-title">{t("fixes.byError.title")}</h2>
       <p className="note">{t("fixes.byError.text")}</p>
       <div className="by-error">
-        {PROBLEMS.map((p) => (
-          <button key={p.id} className="btn btn-sm" aria-pressed={picked?.id === p.id} disabled={working} onClick={() => void fix(p)}>
-            {p.message ? `«${p.message}»` : t(`fixes.byError.${p.id}`)}
-          </button>
-        ))}
+        <Select
+          value={chosen}
+          label={t("fixes.byError.title")}
+          options={[{ value: "", label: t("fixes.byError.choose") }, ...PROBLEMS.map((p) => ({ value: p.id, label: p.message ? `«${p.message}»` : t(`fixes.byError.${p.id}`) }))]}
+          onChange={setChosen}
+        />
+        <button className="btn" disabled={working || !chosen} onClick={() => void fix(PROBLEMS.find((p) => p.id === chosen)!)}>
+          {t("fixes.byError.go")}
+        </button>
       </div>
       {picked && (
         <div className="notice" role="status">

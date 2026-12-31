@@ -4389,11 +4389,9 @@ input.range.range:disabled { opacity: 0.4; cursor: default; }
 .bar-row .find-box > input { opacity: 1; }
 .lib-bar.bar-row .lib-filters { flex: 0 1 auto; }
 .lib-bar.bar-row .filters-btn { margin-left: auto; }
-/* the catalog bar follows the columns below: the field begins where the mods begin */
-.toolbar.bar-row.cat-bar { display: grid; grid-template-columns: 264px minmax(0, 1fr) auto auto; gap: 10px 18px; align-items: center; }
-.cat-bar > .seg { justify-self: start; }
-.cat-bar > .filters-btn { margin-left: -8px; }
-@media (max-width: 1150px) { .toolbar.bar-row.cat-bar { grid-template-columns: 216px minmax(0, 1fr) auto auto; column-gap: 14px; } .cat-bar > .filters-btn { margin-left: -4px; } }
+/* one row over the catalog: title, switch, search, count, filters, compare */
+.toolbar.bar-row.cat-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.cat-bar > .find-box { flex: 1 1 260px; }
 /* what "Filters" opens: one plate, the same in the library and the catalog */
 .filters-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin: 8px 0 0; padding: 14px 16px; border-radius: 20px; background: var(--ink-1); animation: none; }
 .filter-field { display: grid; gap: 5px; }
@@ -4433,3 +4431,37 @@ input.range.range:disabled { opacity: 0.4; cursor: default; }
 .home.home-with-build > .side > .panel-news:not(.panel-partner-news) { align-self: start; }
 @media (max-width: 900px) { .home.home-with-build { display: flex; flex-direction: column; } }
 .home.home-with-build > .home-build { margin: 0; }
+
+/* builds: title and the mine / players switch in one row */
+.title-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; min-width: 0; }
+.title-tabs .tabs { margin: 0; }
+.build-diff-actions { gap: 8px; }
+.home-save { margin-left: 10px; vertical-align: middle; }
+/* home: the partner's card and feed are one block */
+.partner-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.partner-head > img { width: 84px; height: auto; }
+.partner-head > div { display: grid; gap: 2px; min-width: 0; }
+.home:not(.home-with-build, .home-solo):has(.panel-partner-news) { grid-template-areas: "hero mine" "popular popular" "news news" "pnews pnews"; }
+.home-solo:has(.panel-partner-news) { grid-template-areas: "hero hero" "mine mine" "popular popular" "news news" "pnews pnews"; }
+@media (max-width: 900px) { .home:not(.home-with-build):has(.panel-partner-news) { grid-template-areas: "hero" "mine" "popular" "news" "pnews"; } }
+/* nothing to say above the partner's feed: it takes that row as well */
+.home.home-with-build > .side > .side-top:empty { display: none; }
+.home.home-with-build > .side > .side-top:empty + .panel-partner-news { grid-area: 1 / 2 / span 2 / auto; }
+.panel-partner-news .news-head { flex-wrap: wrap; }
+.panel-partner-news .news-head .btn { white-space: nowrap; }
+/* diagnostics: the answer and its repair, then one list of errors and folded tools */
+.verdict-fix { margin-left: auto; flex: none; }
+.by-error { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.by-error > .select { flex: 1 1 280px; max-width: 520px; }
+.fold-block > summary > small { margin-left: 10px; color: var(--muted); font-weight: 400; }
+/* the logo is the button of the side panel */
+.shell > .rail button.rail-logo { padding: 0; border: 0; background: transparent; color: var(--text); font: inherit; cursor: pointer; }
+.shell > .rail button.rail-logo:hover { opacity: 0.75; }
+/* the two games share one capsule in the closed panel as well */
+.shell > .rail.rail-closed .rail-games { gap: 2px; padding: 4px; border-radius: 999px; background: var(--ink-2); }
+/* a new version: one thin line */
+.curtain .update { padding: 6px 8px 6px 12px; margin-bottom: 8px; border-radius: 999px; }
+.curtain .update-ico { width: 30px; height: 30px; }
+.curtain .update-text { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.curtain .update-text b { font-size: 14px; }
+.curtain .bar { margin: 6px 6px 2px; }

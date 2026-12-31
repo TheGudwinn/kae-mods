@@ -15,6 +15,7 @@ import { useAppearance } from "../../lib/appearance";
 import { openExternal } from "../../lib/open";
 import { parseNews, useRemote } from "../../lib/remote";
 import PartnerCard from "./PartnerCard";
+import sleepnews from "../../assets/partner/sleepnews.png";
 import { PARTNER_URL } from "../../lib/partner";
 import ForYou from "./ForYou";
 import type { AddonContent } from "../../lib/api";
@@ -48,7 +49,7 @@ type Props = {
   /** A squad link or a build code a friend sent. */
   onInvite: (text: string) => void;
   /** The build in use, and how the mods in the game differ from it. */
-  build: { name: string; changed: boolean; added: number; removed: number; onSave: () => void; onPick: () => void } | null;
+  build: { name: string; changed: boolean; added: number; removed: number; onSave: () => void } | null;
   friends: React.ReactNode;
   contents: AddonContent[];
   /** Open the catalog on a category, and on a hero inside it. */
@@ -218,12 +219,13 @@ export default function Home({ installed, groups, known, report, busy, loaded, a
               <h2 title={build.name}>{build.name}</h2>
               <p className="note">
                 {t("home.summary", { on: enabled, total, size: formatBytes(disk) })}
-                {build.changed && <> · {t("home.sinceSave")} <span className="is-ok">+{build.added}</span> <span className="is-changed">−{build.removed}</span></>}
+                {build.changed && (
+                  <>
+                    {" "}· {t("home.sinceSave")} <span className="is-ok">+{build.added}</span> <span className="is-changed">−{build.removed}</span>
+                    <button className="btn btn-sm home-save" disabled={busy} onClick={build.onSave}>{t("profiles.saveChanges")}</button>
+                  </>
+                )}
               </p>
-            </div>
-            <div className="row">
-              {build.changed && <button className="btn" disabled={busy} onClick={build.onSave}>{t("profiles.saveChanges")}</button>}
-              <button className="btn btn-quiet" onClick={build.onPick}>{t("home.otherBuild")}</button>
             </div>
             <ul className="home-build-pics">
               {mods.filter((m) => m.enabled).slice(0, 8).map((m) => (
@@ -365,12 +367,18 @@ export default function Home({ installed, groups, known, report, busy, loaded, a
           <div className="side-top">
             <Attention info={attention} calm={steps} />
             {friends}
-            <PartnerCard url={PARTNER_URL} />
+            {partnerFeed.length === 0 && <PartnerCard url={PARTNER_URL} />}
           </div>
           {partnerFeed.length > 0 && (
             <div className="panel panel-news panel-partner-news">
               <div className="news-head">
-                <h3 className="panel-title">{t("partner.feed")}</h3>
+                <div className="partner-head">
+                  <img src={sleepnews} alt="SleepNews" width={84} height={33} />
+                  <div>
+                    <h3 className="panel-title">{t("partner.title")}</h3>
+                    <span className="note">{t("partner.text")}</span>
+                  </div>
+                </div>
                 <button className="btn btn-sm" onClick={() => void openExternal(PARTNER_URL)}>
                   {t("partner.open")} <Icon name="external" size={12} />
                 </button>

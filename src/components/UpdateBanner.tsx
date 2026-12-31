@@ -23,22 +23,15 @@ export default function UpdateBanner({ info, progress, onInstall, onDismiss }: P
           </span>
           <div className="update-text">
             <b>{t("update.available", { version: info.version })}</b>
-            <span>{busy ? t("update.installing") : t("update.hint", { current: info.current })}</span>
+            {busy && <span>{t("update.installing")}</span>}
           </div>
           <div className="update-actions">
-            {!busy && (
-              <button className="btn btn-quiet" onClick={onDismiss}>
-                {t("update.later")}
-              </button>
-            )}
-            <button className="btn" disabled={busy} onClick={onInstall}>
+            <button className="btn btn-sm btn-primary" disabled={busy} onClick={onInstall}>
               {busy ? (progress >= 0 ? `${progress}%` : t("update.wait")) : t("update.install")}
             </button>
-            {busy && (
-              <button className="btn-icon" aria-label={t("activity.dismiss")} title={t("activity.dismiss")} onClick={onDismiss}>
-                <Icon name="close" size={16} />
-              </button>
-            )}
+            <button className="btn-icon" aria-label={busy ? t("activity.dismiss") : t("update.later")} title={busy ? t("activity.dismiss") : t("update.later")} onClick={onDismiss}>
+              <Icon name="close" size={16} />
+            </button>
           </div>
           {busy && (
             <div className={`bar ${progress < 0 ? "indeterminate" : ""}`} aria-hidden="true">

@@ -304,6 +304,7 @@ export default function Settings({ game, onSaved, onCheckUpdate, onDirty, tab }:
         <fieldset className="block" hidden={tab !== "updates"}>
           <legend>{t("settings.updates.title")}</legend>
           <p className="note">{version ? t("settings.updates.current", { version }) : ""}</p>
+          <p className="note">{t("settings.updates.signed")}</p>
           <label className="check">
             <input type="checkbox" checked={form.checkUpdates} onChange={(e) => set("checkUpdates", e.target.checked)} />
             <span>{t("settings.updates.auto")}</span>

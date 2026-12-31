@@ -31,7 +31,7 @@ export interface PublishRequest {
   packId?: string;
 }
 
-type Props = { builds: Profile[] | null; request: PublishRequest | null; onRequestDone: () => void; onInstalled: () => void };
+type Props = { builds: Profile[] | null; request: PublishRequest | null; onRequestDone: () => void; onInstalled: () => void; tabs: React.ReactNode };
 
 /** Mods, likes and installs as pictures with numbers. */
 function Stats({ mods, likes, installs }: { mods: number; likes: number; installs: number }) {
@@ -70,7 +70,7 @@ function Heroes({ names }: { names: string[] }) {
   );
 }
 
-export default function Community({ builds, request, onRequestDone, onInstalled }: Props) {
+export default function Community({ builds, request, onRequestDone, onInstalled, tabs }: Props) {
   const { t, i18n } = useTranslation();
   const [sort, setSort] = useState<"new" | "popular">("new");
   const [hero, setHero] = useState("");
@@ -221,7 +221,10 @@ export default function Community({ builds, request, onRequestDone, onInstalled 
               {t("community.back")}
             </button>
           ) : (
-            <h1 className="view-title">{t("community.title")}</h1>
+            <div className="title-tabs">
+              <h1 className="view-title">{t("nav.profilesAll")}</h1>
+              {tabs}
+            </div>
           )}
           <div className="cm-account">
             {me ? (

@@ -308,52 +308,7 @@ export default function Fixes({ game, compat, onChanged, gameRunning, onPlay, bi
     }
   };
 
-  const switchOff = (file: string) => void call("apply_fix", { fix: "disable", items: [file] }).then(() => (onChanged(), compat.scan()), (e) => setError(humanizeError(t, e)));
-  const compatBroken = compat.report?.findings.some(isFixable) ?? false;
-  const problems = (findings?.filter((f) => f.severity !== "info").length ?? 0) + (compatBroken ? 1 : 0);
-
-  return (
-    <section className="view">
-      <header className="view-head">
-        <div className="view-title-row">
-          <h1 className="view-title">{t("fixes.title")}</h1>
-          <div className="head-actions">
-            <button className="btn" disabled={!!working} onClick={() => void scan()}>
-              {t("fixes.recheck")}
-            </button>
-          </div>
-        </div>
-      </header>
-
-      {/* the answer first: can I play, and what is broken */}
-      {findings && (
-        <div className={`verdict ${problems ? "verdict-bad" : "verdict-ok"}`} role="status">
-          <span aria-hidden="true">{problems || "✓"}</span>
-          <div>
-            <b>{problems ? t("fixes.verdictBad", { count: problems }) : t("fixes.allGood")}</b>
-            <small>{problems ? t("fixes.verdictBadText") : t("fixes.allGoodText")}</small>
-          </div>
-        </div>
-      )}
-
-      <PatchPanel game={game} {...patch} />
-
-      <ErrorFix
-        compat={compat}
-        nameOf={nameOf}
-        onChanged={() => (onChanged(), void scan())}
-        onSearch={() => {
-          setSearching(true);
-          requestAnimationFrame(() => document.getElementById("bisect-block")?.scrollIntoView({ behavior: "smooth" }));
-        }}
-      />
-
-      {error && <p className="form-error">{error}</p>}
-      {note && <p className="note">{note}</p>}
-      {!findings && !error && <p className="note">{t("fixes.checking")}</p>}
-
-      <ul className="finds">
-        {findings?.map((f) => (
+  const findRow = (f: Finding) => (
           <li key={f.kind} className={`find find-${f.severity}`}>
             <div className="find-main">
               <div className="find-title">{t(`fixes.${f.kind}.title`)}</div>
@@ -379,9 +334,65 @@ export default function Fixes({ game, compat, onChanged, gameRunning, onPlay, bi
               </button>
             )}
           </li>
-        ))}
-      </ul>
-      <p className="note">{t("fixes.undoNote")}</p>
+  );
+
+  const switchOff = (file: string) => void call("apply_fix", { fix: "disable", items: [file] }).then(() => (onChanged(), compat.scan()), (e) => setError(humanizeError(t, e)));
+  const compatBroken = compat.report?.findings.some(isFixable) ?? false;
+  const problems = (findings?.filter((f) => f.severity !== "info").length ?? 0) + (compatBroken ? 1 : 0);
+
+  return (
+    <section className="view">
+      <header className="view-head">
+        <div className="view-title-row">
+          <h1 className="view-title">{t("fixes.title")}</h1>
+          <div className="head-actions">
+            <button className="btn" disabled={!!working || compat.scanning || compat.repairing} onClick={() => (void scan(), void compat.scan())}>
+              {t("fixes.checkAll")}
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* the answer first: can I play, and what is broken */}
+      {findings && (
+        <div className={`verdict ${problems ? "verdict-bad" : "verdict-ok"}`} role="status">
+          <span aria-hidden="true">{problems || "✓"}</span>
+          <div>
+            <b>{problems ? t("fixes.verdictBad", { count: problems }) : t("fixes.allGood")}</b>
+            <small>{problems ? t("fixes.verdictBadText") : t("fixes.allGoodText")}</small>
+          </div>
+          {compatBroken && (
+            <button className="btn btn-primary verdict-fix" disabled={compat.scanning || compat.repairing} onClick={() => void compat.repair()}>
+              {t("fixes.compat.repair")}
+            </button>
+          )}
+        </div>
+      )}
+
+      <PatchPanel game={game} {...patch} />
+
+      {error && <p className="form-error">{error}</p>}
+      {note && <p className="note">{note}</p>}
+      {!findings && !error && <p className="note">{t("fixes.checking")}</p>}
+
+      <ul className="finds">{findings?.filter((f) => f.severity !== "info").map(findRow)}</ul>
+      <details className="fold-block block">
+        <summary>{t("fixes.allResults")}</summary>
+        <ul className="finds">{findings?.filter((f) => f.severity === "info").map(findRow)}</ul>
+        <p className="note">{t("fixes.undoNote")}</p>
+        <CompatPanel compat={compat} nameOf={nameOf} onOff={switchOff} />
+      </details>
+
+      <ErrorFix
+        compat={compat}
+        nameOf={nameOf}
+        onChanged={() => (onChanged(), void scan())}
+        onSearch={() => {
+          setSearching(true);
+          requestAnimationFrame(() => document.getElementById("bisect-block")?.scrollIntoView({ behavior: "smooth" }));
+        }}
+      />
+
       <Tidy mods={patch.mods} groups={groups} contents={patch.contents} build={(game as { build_id?: string | null } | null)?.build_id ?? null} busy={patch.busy} onSwitch={onSwitch} onRemove={onRemove} />
       {bisect.search ? (
         <Bisect mods={patch.mods} groups={groups} known={known} busy={patch.busy} gameFound={!!game} gameRunning={gameRunning} bisect={bisect} onPlay={onPlay} />
@@ -389,14 +400,6 @@ export default function Fixes({ game, compat, onChanged, gameRunning, onPlay, bi
         <details id="bisect-block" className="fold-block block" open={searching} onToggle={(e) => setSearching(e.currentTarget.open)}>
           <summary>{t("fixes.stillWrong")}</summary>
           <Bisect mods={patch.mods} groups={groups} known={known} busy={patch.busy} gameFound={!!game} gameRunning={gameRunning} bisect={bisect} onPlay={onPlay} />
-        </details>
-      )}
-      {compatBroken ? (
-        <CompatPanel compat={compat} nameOf={nameOf} onOff={switchOff} />
-      ) : (
-        <details className="fold-block block">
-          <summary>{t("fixes.compatFine")}</summary>
-          <CompatPanel compat={compat} nameOf={nameOf} onOff={switchOff} />
         </details>
       )}
     </section>

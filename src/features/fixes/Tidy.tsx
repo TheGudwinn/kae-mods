@@ -47,13 +47,14 @@ export default function Tidy({ mods, groups, contents, build, busy, onSwitch, on
 
   return (
     <>
-      <label className="check">
-        <input type="checkbox" checked={sharing} onChange={(e) => shareHealth.set(e.target.checked)} />
-        <span>{t("fixes.health")}</span>
-      </label>
+      <details className="fold-block block">
+        <summary>
+          {t("fixes.snap.title")}
+          {list.length > 0 && <small>{t("fixes.snap.last", { when: when(Math.max(...list.map((x) => x.at))) })}</small>}
+        </summary>
       <section className="block">
         <div className="view-title-row">
-          <h2 className="block-title">{t("fixes.snap.title")}</h2>
+          <span />
           <button type="button" className="btn" onClick={() => takeSnapshot(mods, groups, build, false)}>
             {t("fixes.snap.take")}
           </button>
@@ -75,8 +76,10 @@ export default function Tidy({ mods, groups, contents, build, busy, onSwitch, on
           ))}
         </ul>
       </section>
+      </details>
+      <details className="fold-block block">
+        <summary>{t("fixes.tidy.title")}</summary>
       <section className="block">
-        <h2 className="block-title">{t("fixes.tidy.title")}</h2>
         {found.copies.length + found.hidden.length + found.off.length === 0 && <p className="note">{t("fixes.tidy.clean")}</p>}
         <ul className="finds">
           {(["copies", "hidden", "off"] as const).map(
@@ -111,6 +114,11 @@ export default function Tidy({ mods, groups, contents, build, busy, onSwitch, on
           )}
         </ul>
       </section>
+      </details>
+      <label className="check">
+        <input type="checkbox" checked={sharing} onChange={(e) => shareHealth.set(e.target.checked)} />
+        <span>{t("fixes.health")}</span>
+      </label>
     </>
   );
 }

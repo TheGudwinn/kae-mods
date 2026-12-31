@@ -41,10 +41,6 @@
 @media (max-width: 900px) { .team { grid-template-columns: minmax(0, 1fr); } }
 
 .team-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; align-self: start; }
-.sq-under { display: grid; gap: 10px; }
-.sq-under .sq-tabs { flex-wrap: wrap; border-radius: 20px; }
-.sq-under .sq-list { grid-template-columns: minmax(0, 1fr); margin: 0; }
-.sq-under :is(.block) { padding: 14px; }
 
 /* the friends button of the top bar */
 .fr-top { position: relative; display: inline-flex; flex: none; align-items: center; gap: 8px; height: 44px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--ink-2); color: var(--text); font: 600 13px/1 var(--font-body); white-space: nowrap; cursor: pointer; }
@@ -56,14 +52,16 @@
 @media (max-width: 1150px) { .fr-top-name { display: none; } }
 
 /* leaving and deleting look like their neighbours and turn red under the pointer */
-.btn.btn-sm.sq-drop:not(.btn-play):not(.btn-primary) { display: inline-flex; align-items: center; gap: 6px; }
-.btn.btn-sm.sq-drop:not(.btn-play):not(.btn-primary):hover:not(:disabled) { background: #43201f; color: #ffd9d6; }
 /* the tabs of the squad stand as a list in the side column */
-.sq-under .seg.sq-tabs { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; width: 100%; height: auto; padding: 6px; border-radius: 20px; }
-.sq-under .sq-tabs .seg-btn { display: flex; align-items: center; justify-content: space-between; width: 100%; height: 36px; border-radius: 14px; }
 
 .sq-head h2 { margin: 0 0 4px; }
 .sq-head p { max-width: 70ch; margin: 0; }
 .sq-wait { display: grid; gap: 12px; }
 .sq-wait .skeleton { display: block; height: 56px; border-radius: 20px; }
 .sq-wait .sq-wait-stage { height: 320px; }
+/* squads, their menus and the tabs head the right side; the rest has its full width */
+.sq-top { flex-wrap: wrap; align-items: center; }
+.sq-top .seg { flex-wrap: wrap; }
+.sq-below { display: grid; gap: 10px; }
+.wd-stage { position: relative; }
+.sq-corner { position: absolute; top: 12px; right: 12px; z-index: 3; display: flex; align-items: center; gap: 6px; }

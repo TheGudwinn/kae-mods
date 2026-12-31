@@ -497,30 +497,29 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
               {t("library.add")}
             </MoreMenu>
             {total > 0 && (
-              <button className="btn" disabled={busy || spinning} aria-busy={spinning} onClick={onCheck}>
-                <Icon name="refresh" size={16} />
-                {spinning ? t("library.checking") : t("library.checkMods")}
-              </button>
-            )}
-            {total > 0 && (
-              <>
-                <button className="btn" disabled={busy || !gameFound || toTurnOn.length === 0} onClick={() => switchShown(toTurnOn, true)}>
-                  {t(filtered ? "library.onFound" : "library.onAll")}
-                </button>
-                <button className="btn" disabled={busy || !gameFound || toTurnOff.length === 0} onClick={() => switchShown(toTurnOff, false)}>
-                  {t(filtered ? "library.offFound" : "library.offAll")}
-                </button>
-              </>
-            )}
-            {undoLabel && (
-              <button className="btn" disabled={busy} onClick={onUndo} title={undoLabel} aria-label={undoLabel}>
-                <Icon name="undo" size={16} />
-                <span className="undo-what">{t(`undo.${kindOf}`)}</span>
-              </button>
+              <MoreMenu
+                label={spinning ? t("library.checking") : t("library.more")}
+                items={[
+                  { label: t("library.checkMods"), disabled: busy || spinning, onClick: onCheck },
+                  { label: t(filtered ? "library.onFound" : "library.onAll"), disabled: busy || !gameFound || toTurnOn.length === 0, onClick: () => switchShown(toTurnOn, true) },
+                  { label: t(filtered ? "library.offFound" : "library.offAll"), disabled: busy || !gameFound || toTurnOff.length === 0, onClick: () => switchShown(toTurnOff, false) },
+                  { label: t("library.pickAll"), disabled: visible.length === 0, onClick: () => setPicked(new Set(visible.map((i) => i.key))) },
+                ]}
+              >
+                <Icon name={spinning ? "spin" : "more"} size={16} />
+              </MoreMenu>
             )}
           </div>
         </div>
-        {total > 0 && <p className="view-sub">{t("library.totals", { count: totals.count, enabled: totals.enabled, size: formatBytes(totals.bytes) })}</p>}
+        <div className="lib-sub">
+          {total > 0 && <p className="view-sub">{t("library.totals", { count: totals.count, enabled: totals.enabled, size: formatBytes(totals.bytes) })}</p>}
+          {undoLabel && (
+            <button className="btn btn-sm btn-ghost" disabled={busy} onClick={onUndo} title={undoLabel} aria-label={undoLabel}>
+              <Icon name="undo" size={14} />
+              <span className="undo-what">{t(`undo.${kindOf}`)}</span>
+            </button>
+          )}
+        </div>
         {report && !checking && (report.failed > 0 || report.offline) && (
           <p className="note">
             {report.failed > 0 && t("library.checkFailed", { count: report.failed })} {report.offline && t("library.checkOffline")}
@@ -576,23 +575,23 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
               {(!!hero || !!kind) && <span className="seg-count">{Number(!!hero) + Number(!!kind)}</span>}
             </button>
           </div>
-        </div>
-      )}
-      {total > 0 && myGroups.length > 0 && (
-        <div className="lib-groups" role="group" aria-label={t("library.groups")}>
-          <button type="button" className="chip" aria-pressed={!inGroup} onClick={() => setGroup("")}>
-            {t("library.groupAll")}
-          </button>
+          {myGroups.length > 0 && (
+          <div className="lib-groups" role="group" aria-label={t("library.groups")}>
+            <button type="button" className="chip" aria-pressed={!inGroup} onClick={() => setGroup("")}>
+              {t("library.groupAll")}
+            </button>
           {myGroups.map((g) => (
-            <button key={g.name} type="button" className="chip" aria-pressed={group === g.name} onClick={() => setGroup(group === g.name ? "" : g.name)}>
-              {g.name}
-              <span className="seg-count">{items.filter((i) => g.keys.includes(i.key)).length}</span>
-            </button>
-          ))}
-          {inGroup && (
-            <button type="button" className="btn btn-sm btn-quiet" onClick={() => (dropGroup(inGroup.name), setGroup(""))}>
-              {t("library.groupDelete")}
-            </button>
+              <button key={g.name} type="button" className="chip" aria-pressed={group === g.name} onClick={() => setGroup(group === g.name ? "" : g.name)}>
+                {g.name}
+                <span className="seg-count">{items.filter((i) => g.keys.includes(i.key)).length}</span>
+              </button>
+            ))}
+            {inGroup && (
+              <button type="button" className="btn btn-sm btn-quiet" onClick={() => (dropGroup(inGroup.name), setGroup(""))}>
+                {t("library.groupDelete")}
+              </button>
+          )}
+          </div>
           )}
         </div>
       )}
@@ -645,7 +644,15 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
 
       {picked.size > 0 && (
         <div className="bulkbar" role="region" aria-label={t("library.bulk")}>
+          <button className="btn-icon" aria-label={t("library.pickNone")} title={t("library.pickNone")} onClick={() => (setPicked(new Set()), setGrouping(false))}>
+            <Icon name="close" size={16} />
+          </button>
           <span className="bulk-count">{t("library.picked", { count: picked.size })}</span>
+          {picked.size < visible.length && (
+            <button className="btn btn-sm btn-quiet" onClick={() => setPicked(new Set(visible.map((i) => i.key)))}>
+              {t("library.pickAllN", { count: visible.length })}
+            </button>
+          )}
           <div className="bulk-actions">
             {grouping ? (
               <form
@@ -658,43 +665,41 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
                   setPicked(new Set());
                 }}
               >
-                {myGroups.map((g) => (
-                  <button key={g.name} type="button" className="chip" onClick={() => (addToGroup(g.name, [...picked]), setGrouping(false), setPicked(new Set()))}>
-                    {g.name}
-                  </button>
-                ))}
                 <input autoFocus value={newGroup} maxLength={32} placeholder={t("library.groupName")} aria-label={t("library.groupName")} onChange={(e) => setNewGroup(e.target.value)} />
                 <button className="btn btn-sm" type="submit" disabled={!newGroup.trim()}>
                   {t("library.groupCreate")}
                 </button>
               </form>
             ) : (
-              <button className="btn btn-sm" onClick={() => setGrouping(true)}>
-                {t("library.groupAdd")}
+              <MoreMenu
+                label={t("library.group")}
+                className="btn btn-sm"
+                items={[
+                  ...myGroups.map((g) => ({ label: t("library.groupInto", { name: g.name }), onClick: () => (addToGroup(g.name, [...picked]), setPicked(new Set())) })),
+                  { label: t("library.groupNew"), onClick: () => setGrouping(true) },
+                  ...(inGroup ? [{ label: t("library.groupTake"), onClick: () => (takeFromGroup(inGroup.name, [...picked]), setPicked(new Set())) }] : []),
+                ]}
+              >
+                {t("library.group")}
+                <Icon name="down" size={14} />
+              </MoreMenu>
+            )}
+            <div className="seg bulk-switch" role="group" aria-label={t("library.status")}>
+              <button type="button" className="seg-btn" disabled={busy} onClick={() => bulk(true)}>
+                {t("library.bulkEnable")}
+              </button>
+              <button type="button" className="seg-btn" disabled={busy} onClick={() => bulk(false)}>
+                {t("library.bulkDisable")}
+              </button>
+            </div>
+            {updOwn.length + updForeign.length > 0 && (
+              <button className="btn btn-sm btn-primary" disabled={busy || gameRunning} onClick={bulkUpdate}>
+                <Icon name="refresh" size={14} />
+                {t("library.bulkUpdate", { count: updOwn.length + updForeign.length })}
               </button>
             )}
-            {inGroup && (
-              <button className="btn btn-sm" onClick={() => (takeFromGroup(inGroup.name, [...picked]), setPicked(new Set()))}>
-                {t("library.groupTake")}
-              </button>
-            )}
-            <button className="btn btn-sm" disabled={busy} onClick={() => bulk(true)}>
-              {t("library.bulkEnable")}
-            </button>
-            <button className="btn btn-sm" disabled={busy} onClick={() => bulk(false)}>
-              {t("library.bulkDisable")}
-            </button>
-            <button className="btn btn-sm btn-primary" disabled={busy || gameRunning || updOwn.length + updForeign.length === 0} onClick={bulkUpdate}>
-              {t("library.bulkUpdate", { count: updOwn.length + updForeign.length })}
-            </button>
-            <button className="btn btn-sm btn-danger" disabled={busy || pickedOwn.length === 0} onClick={() => onBulkRemove(pickedOwn, pickedItems.length - pickedOwn.length)} title={pickedOwn.length === 0 ? t("library.bulkRemoveNone") : undefined}>
-              {t("library.bulkRemove")}
-            </button>
-            <button className="btn btn-sm btn-quiet" onClick={() => setPicked(new Set(visible.map((i) => i.key)))}>
-              {t("library.pickAll")}
-            </button>
-            <button className="btn btn-sm btn-quiet" onClick={() => setPicked(new Set())}>
-              {t("library.pickNone")}
+            <button className="btn-icon bulk-trash" disabled={busy || pickedOwn.length === 0} onClick={() => onBulkRemove(pickedOwn, pickedItems.length - pickedOwn.length)} aria-label={t("library.bulkRemove")} title={pickedOwn.length === 0 ? t("library.bulkRemoveNone") : t("library.bulkRemove")}>
+              <Icon name="trash" size={16} />
             </button>
           </div>
         </div>

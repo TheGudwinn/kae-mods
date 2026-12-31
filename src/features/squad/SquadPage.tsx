@@ -1,7 +1,6 @@
 /** A lasting group of friends: everybody's heroes on one scene, always in the looks they wear now. */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { createPortal } from "react-dom";
 import Dialog from "../../components/Dialog";
 import Icon from "../../components/Icons";
 import Leave from "../../components/Leave";
@@ -35,10 +34,10 @@ const bare = (file: string) => file.replace(/\.disabled$/, "");
 const keyOf = (m: Member, s: Shared) => `${m.id}:${s.look.hero}:${s.at}`;
 type Ask = "create" | "join" | "add" | "rename" | "leave" | "delete" | { kick: Member };
 
-type Props = { byHero: Map<string, Skin[]>; mods: InstalledMod[] | null; groups: ForeignGroup[]; onChanged: () => void; onAlbum: () => void; under: HTMLElement | null };
+type Props = { byHero: Map<string, Skin[]>; mods: InstalledMod[] | null; groups: ForeignGroup[]; onChanged: () => void; onAlbum: () => void };
 type Tab = "team" | "chat" | "parcels" | "week" | "album";
 
-export default function SquadPage({ byHero, mods, groups, onChanged, onAlbum, under }: Props) {
+export default function SquadPage({ byHero, mods, groups, onChanged, onAlbum }: Props) {
   const { t, i18n } = useTranslation();
   const portrait = useHeroPortraits();
   const id = current.use();
@@ -222,26 +221,52 @@ export default function SquadPage({ byHero, mods, groups, onChanged, onAlbum, un
 
   return (
     <div className="wd">
-      <div className="pt-actions">
+      <div className="pt-actions sq-top">
         {(list ?? []).map((s) => (
           <button key={s.id} type="button" className="wd-chip" aria-pressed={s.id === id} disabled={locked} onClick={() => current.set(s.id)}>
             <span>{squad?.id === s.id ? squad.name : s.name}</span>
           </button>
         ))}
-        <button type="button" className="btn btn-sm" disabled={locked} onClick={() => setAsk("create")}>
-          {t("squad.create")}
-        </button>
-        <button type="button" className="btn btn-sm" disabled={locked} onClick={() => setAsk("join")}>
-          {t("squad.join")}
-        </button>
+        <MoreMenu
+          label={t("squad.addSquad")}
+          disabled={locked}
+          className="btn-icon"
+          items={[
+            { label: t("squad.create"), onClick: () => setAsk("create") },
+            { label: t("squad.join"), onClick: () => setAsk("join") },
+          ]}
+        >
+          <Icon name="plus" size={16} />
+        </MoreMenu>
         {squad && (
-          <>
-            <span className="pt-gap" />
-            <button type="button" className="btn btn-sm sq-drop" disabled={locked} onClick={() => setAsk(own ? "delete" : "leave")}>
-              <Icon name={own ? "trash" : "close"} size={14} />
-              {t(own ? "squad.delete" : "squad.leave")}
+          <MoreMenu
+            label={t("squad.more")}
+            disabled={locked}
+            className="btn-icon"
+            items={
+              own
+                ? [
+                    { label: t("squad.newLink"), onClick: () => void run(async () => (setSquad(await squads.invite(squad.id)), setNote(t("squad.linkChanged")))) },
+                    { label: t("squad.rename"), onClick: () => setAsk("rename") },
+                    { label: t("squad.leave"), onClick: () => setAsk("leave") },
+                    { label: t("squad.delete"), danger: true, onClick: () => setAsk("delete") },
+                  ]
+                : [{ label: t("squad.leave"), danger: true, onClick: () => setAsk("leave") }]
+            }
+          >
+            <Icon name="more" size={16} />
+          </MoreMenu>
+        )}
+        <span className="pt-gap" />
+        {squad && tabs.length > 1 && (
+        <div className="seg sq-tabs" role="radiogroup" aria-label={t("squad.mode.squad")}>
+          {tabs.map((x) => (
+            <button key={x} type="button" className="seg-btn" role="radio" aria-checked={now === x} onClick={() => setTab(x)}>
+              {t(`squad.tabs.${x}`)}
+              {x === "parcels" && sealedFor(squad) > 0 && <span className="tab-badge">{sealedFor(squad)}</span>}
             </button>
-          </>
+          ))}
+        </div>
         )}
       </div>
 
@@ -249,6 +274,14 @@ export default function SquadPage({ byHero, mods, groups, onChanged, onAlbum, un
         <div className="block sq-door">
           <b>{t("squad.emptyTitle")}</b>
           <p>{t("squad.emptyText")}</p>
+          <div className="row">
+            <button type="button" className="btn btn-primary" disabled={locked} onClick={() => setAsk("create")}>
+              {t("squad.create")}
+            </button>
+            <button type="button" className="btn" disabled={locked} onClick={() => setAsk("join")}>
+              {t("squad.join")}
+            </button>
+          </div>
         </div>
       )}
 
@@ -273,32 +306,26 @@ export default function SquadPage({ byHero, mods, groups, onChanged, onAlbum, un
       {squad && now === "team" && (
         <>
           <section className="block wd-stage">
-            <div className="wd-bar">
-              <div className="seg" role="radiogroup" aria-label={t("scene.staging")}>
-                {STAGINGS.map((s) => (
-                  <button key={s.id} type="button" className="seg-btn" role="radio" aria-checked={staging === s.id} onClick={() => setStaging(s.id)}>
-                    {t(`scene.stagings.${s.id}`)}
-                  </button>
-                ))}
-              </div>
-              <div className="wd-tools">
-                <button type="button" className="btn-icon" aria-label={t("scene.resetCamera")} title={t("scene.resetCamera")} onClick={() => scene.current?.reset()}>
-                  <Icon name="refresh" size={16} />
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  disabled={locked || loading || !members.length}
-                  onClick={() =>
-                    void run(async () => {
-                      const blob = await scene.current?.shot();
-                      if (blob && (await saveCapture(blob, "squad", "png", t("skins.vw.saveShot")))) setNote(t("skins.vw.saved"));
-                    })
-                  }
-                >
-                  <Icon name="camera" size={16} /> {t("skins.vw.saveShot")}
-                </button>
-              </div>
+            <div className="sq-corner">
+              <Select value={staging} label={t("scene.staging")} options={STAGINGS.map((x) => ({ value: x.id, label: t(`scene.stagings.${x.id}`) }))} onChange={(v) => setStaging(v as typeof staging)} />
+              <button type="button" className="btn-icon" aria-label={t("scene.resetCamera")} title={t("scene.resetCamera")} onClick={() => scene.current?.reset()}>
+                <Icon name="refresh" size={16} />
+              </button>
+              <button
+                type="button"
+                className="btn-icon"
+                aria-label={t("skins.vw.saveShot")}
+                title={t("skins.vw.saveShot")}
+                disabled={locked || loading || !members.length}
+                onClick={() =>
+                  void run(async () => {
+                    const blob = await scene.current?.shot();
+                    if (blob && (await saveCapture(blob, "squad", "png", t("skins.vw.saveShot")))) setNote(t("skins.vw.saved"));
+                  })
+                }
+              >
+                <Icon name="camera" size={16} />
+              </button>
             </div>
             <div className="wd-view">
               <TeamScene ref={scene} members={members} staging={staging} playing={!still()} labels selected={selected} onSelect={setSelected} onOpen={setSelected} onBusy={setLoading} />
@@ -318,22 +345,6 @@ export default function SquadPage({ byHero, mods, groups, onChanged, onAlbum, un
             <button type="button" className="btn" disabled={locked || (mineNow?.looks.length ?? 0) >= LOOKS} onClick={() => setAsk("add")}>
               {t("squad.share")}
             </button>
-            {own && <MoreMenu
-              label={t("squad.more")}
-              disabled={locked}
-              className="btn-icon"
-              items={[
-                ...(own
-                  ? [
-                      { label: t("squad.rename"), onClick: () => setAsk("rename") },
-                      { label: t("squad.newLink"), onClick: () => void run(async () => (setSquad(await squads.invite(squad.id)), setNote(t("squad.linkChanged")))) },
-                    ]
-                  : []),
-                ...(own ? [{ label: t("squad.leave"), danger: true, onClick: () => setAsk("leave") }] : []),
-              ]}
-            >
-              <Icon name="more" size={16} />
-            </MoreMenu>}
             <span className="pt-gap" />
             {worn.length > 0 && (
               <button type="button" className="btn" disabled={locked} onClick={() => void undress(t, onChanged)}>
@@ -357,19 +368,8 @@ export default function SquadPage({ byHero, mods, groups, onChanged, onAlbum, un
         </ul>
       )}
 
-      {under && squad && createPortal(
-        <section className="sq-under">
-      {tabs.length > 1 && (
-        <div className="seg sq-tabs" role="radiogroup" aria-label={t("squad.mode.squad")}>
-          {tabs.map((x) => (
-            <button key={x} type="button" className="seg-btn" role="radio" aria-checked={now === x} onClick={() => setTab(x)}>
-              {t(`squad.tabs.${x}`)}
-              {x === "parcels" && sealedFor(squad!) > 0 && <span className="tab-badge">{sealedFor(squad!)}</span>}
-            </button>
-          ))}
-        </div>
-      )}
-
+      {squad && (
+        <section className="sq-below">
       {squad && now === "chat" && <SquadChat squad={squad.id} me={squad.me} members={squad.members} mods={mods} onError={fail} onChanged={onChanged} />}
 
       {squad && now === "team" && (
@@ -449,8 +449,7 @@ export default function SquadPage({ byHero, mods, groups, onChanged, onAlbum, un
         </section>
       )}
 
-        </section>,
-        under,
+        </section>
       )}
 
       <Leave top>

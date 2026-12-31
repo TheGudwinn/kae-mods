@@ -1440,7 +1440,15 @@ export default function App() {
       <div className="grain" aria-hidden="true" />
       <nav ref={railRef} className={`rail ${look.rail === "open" ? "rail-open" : "rail-closed"}`} aria-label={t("app.name")}>
         <span className={`rail-ind ${indApart ? "rail-ind-apart" : ""} ${indReady ? "rail-ind-ready" : ""}`} aria-hidden="true" style={ind ? { transform: `translateY(${ind.y}px)`, height: ind.h, opacity: 1 } : { opacity: 0 }} />
-        <div className="rail-logo" data-tauri-drag-region title={t("app.name")}>
+        {/* the logo opens and closes the panel */}
+        <button
+          type="button"
+          className="rail-logo"
+          data-tip={look.rail === "open" ? t("nav.collapse") : t("nav.expand")}
+          aria-label={look.rail === "open" ? t("nav.collapse") : t("nav.expand")}
+          aria-expanded={look.rail === "open"}
+          onClick={() => setAppearance({ rail: look.rail === "open" ? "closed" : "open" })}
+        >
           {/* two words of the same width: the letters are spread edge to edge */}
           {["KAE", "MODS"].map((w) => (
             <span key={w} className="rail-word" aria-hidden="true">
@@ -1449,8 +1457,7 @@ export default function App() {
               ))}
             </span>
           ))}
-          <span className="sr-only">{t("app.name")}</span>
-        </div>
+        </button>
         <div className="rail-spacer" data-tauri-drag-region />
         {HAS_MINECRAFT && gameId === "minecraft" ? (
           (
@@ -1511,16 +1518,6 @@ export default function App() {
             </button>
           )}
         </div>
-        <button
-          className="rail-item rail-fold"
-          data-tip={look.rail === "open" ? t("nav.collapse") : t("nav.expand")}
-          aria-label={look.rail === "open" ? t("nav.collapse") : t("nav.expand")}
-          aria-expanded={look.rail === "open"}
-          onClick={() => setAppearance({ rail: look.rail === "open" ? "closed" : "open" })}
-        >
-          <Icon name="sidebar" />
-          <span className="rail-label">{t("nav.collapse")}</span>
-        </button>
       </nav>
 
       <div className="stage">
@@ -1650,7 +1647,6 @@ export default function App() {
               changed,
               ...buildDiff(activeProfile, installed),
               onSave: () => updateProfile(activeProfile),
-              onPick: () => setView("profiles"),
             } : null}
             friends={<HomeFriends onOpen={() => (teamMode.set("friends"), setView("friends"))} />}
             filesMissing={filesMissing}
@@ -1748,14 +1744,13 @@ export default function App() {
           )
         ) : view === "community" ? (
           <>
-          {buildTabs}
-          <Community builds={profiles} request={publish} onRequestDone={() => setPublish(null)} onInstalled={() => void refresh()} />
+          <Community tabs={buildTabs} builds={profiles} request={publish} onRequestDone={() => setPublish(null)} onInstalled={() => void refresh()} />
           <Collections profiles={profiles} busy={busy} onImportCode={importProfileCode} />
           </>
         ) : view === "profiles" ? (
           <>
-          {buildTabs}
           <Profiles
+            tabs={buildTabs}
             installed={installed}
             profiles={profiles}
             busy={busy}
