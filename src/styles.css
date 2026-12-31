@@ -2551,6 +2551,7 @@ input[type="checkbox"]:disabled {
   background: rgb(255 255 255 / 0.063);
   color: var(--accent);
 }
+.flag-cam-stuck,
 .flag-cam-needs {
   border-color: rgb(255 201 77 / 0.6);
   color: var(--star);
@@ -5178,6 +5179,7 @@ details summary {
 .flag-update {
   --tag-rgb: 255 255 255;
 }
+.flag-cam-stuck,
 .flag-cam-needs {
   --tag-rgb: 224 123 57;
 }

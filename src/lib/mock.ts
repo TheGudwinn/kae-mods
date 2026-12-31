@@ -385,7 +385,7 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
     case "sync_recolors":
       return r({ changed: false, shown: [], skipped: [] });
     case "scan_compat":
-      return r({ findings: [{ kind: "sound_tags_old", severity: "warn", model: "models/heroes_wip/necro/necro.vmdl_c", mods: ["pak05_dir.vpk"] }], fixed: [{ file: "pak07_dir.vpk", models: ["models/heroes_staging/archer/archer.vmdl_c"] }], kept: [{ file: "pak02_dir.vpk", models: ["models/heroes_wip/ivy/ivy.vmdl_c"] }], details: { mods_scanned: 4, hero_models: 1, models_looked_into: 1, mods_unreadable: [], skipped: [] } });
+      return r({ findings: [{ kind: "sound_tags_old", severity: "warn", model: "models/heroes_wip/necro/necro.vmdl_c", mods: ["pak05_dir.vpk"] }], fixed: [{ file: "pak07_dir.vpk", models: ["models/heroes_staging/archer/archer.vmdl_c"] }], kept: [{ file: "pak02_dir.vpk", models: ["models/heroes_wip/ivy/ivy.vmdl_c"] }], off: [], stuck: [], details: { mods_scanned: 4, hero_models: 1, models_looked_into: 1, mods_unreadable: [], skipped: [] } });
     case "describe_installed":
       return r([...CONTENTS, ...albumContents()]);
     case "portable_code":

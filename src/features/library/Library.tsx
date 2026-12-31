@@ -347,12 +347,12 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
     const keepItem =
       it.cam?.state === "kept"
         ? [{ label: t("library.allowRepair"), disabled: gameRunning || compat.repairing, onClick: () => void compat.keep(names, false) }]
-        : it.cam
+        : it.cam && it.cam.state !== "stuck"
           ? [{ label: t("library.keepOriginal"), disabled: gameRunning || compat.repairing, onClick: () => void compat.keep(names, true) }]
           : [];
     const file = it.error ? (m?.files[0]?.name ?? g?.files.find((f) => f.error)?.name) : undefined;
     return (
-      <li key={it.key} data-flip={it.key} data-own={m ? "" : undefined} className={`rack-row ${dragging === it.key ? "rack-drag" : ""} ${it.state === "off" ? "rack-off" : ""} ${it.error || it.cam?.state === "needs" ? "rack-broken" : ""} ${picked.has(it.key) ? "rack-picked" : ""}`}>
+      <li key={it.key} data-flip={it.key} data-own={m ? "" : undefined} className={`rack-row ${dragging === it.key ? "rack-drag" : ""} ${it.state === "off" ? "rack-off" : ""} ${it.error || (it.state !== "off" && (it.cam?.state === "needs" || it.cam?.state === "stuck")) ? "rack-broken" : ""} ${picked.has(it.key) ? "rack-picked" : ""}`}>
         <label className={`rack-pick ${picked.size > 0 ? "rack-pick-shown" : ""}`} title={t("library.select")}>
           <input type="checkbox" checked={picked.has(it.key)} aria-label={`${t("library.select")}: ${it.title}`} onChange={() => pick(it.key)} />
         </label>

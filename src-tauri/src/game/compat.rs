@@ -60,6 +60,10 @@ pub struct CompatReport {
     pub fixed: Vec<FixedMod>,
     /// Mods with models the player keeps as the author made them, though the repair could change them.
     pub kept: Vec<FixedMod>,
+    /// Switched-off mods with models the repair can change. The package never takes them: the game does not load them.
+    pub off: Vec<FixedMod>,
+    /// Mods with models that are out of date and that the repair cannot change: only the author can.
+    pub stuck: Vec<FixedMod>,
     pub details: ScanDetails,
 }
 
@@ -242,6 +246,8 @@ pub fn model_marks(addons: &[ExistingAddon]) -> Vec<String> {
 
 pub fn scan(addons: &[ExistingAddon], package: Option<&Path>, game_pak: Option<&Path>, keep: &Keep) -> CompatReport {
     let mut kept: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let mut stuck: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let mut off: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     let mut rep = CompatReport::default();
     let game = game_pak.and_then(|p| GameModels::open(p).ok());
     // model path -> mods (in the order scanned) that contain it
@@ -303,9 +309,16 @@ pub fn scan(addons: &[ExistingAddon], package: Option<&Path>, game_pak: Option<&
                     }
                     Ok(an) => {
                         if an.needs_repair() {
-                            if let Some(held) = pkg.get(&e.path) {
-                                if patch_model(&bytes, &g, &an).map(|b| &b == held).unwrap_or(false) {
-                                    covered.insert((e.path.clone(), a.file_name.clone()));
+                            match patch_model(&bytes, &g, &an) {
+                                Ok(b) => {
+                                    if pkg.get(&e.path) == Some(&b) {
+                                        covered.insert((e.path.clone(), a.file_name.clone()));
+                                    }
+                                }
+                                Err(why) => {
+                                    stuck.entry(a.file_name.clone()).or_default().insert(e.path.clone());
+                                    skip(&mut rep, why);
+                                    continue;
                                 }
                             }
                         }
@@ -336,6 +349,33 @@ pub fn scan(addons: &[ExistingAddon], package: Option<&Path>, game_pak: Option<&
     }
 
     let supported = drop_unused(&by_model, &mut found, &covered);
+    // as with the findings: only the copy the game loads matters
+    stuck.retain(|file, models| {
+        models.retain(|m| by_model.get(m).and_then(|all| all.iter().min_by_key(|f| slot(f))) == Some(file));
+        !models.is_empty()
+    });
+    for a in addons.iter().filter(|a| a.disabled && a.file_name != LEGACY_PACKAGE) {
+        let Some(games) = game.as_ref() else { break };
+        let Ok(data) = read_vpk_entries(&a.path) else { continue };
+        for e in data.entries.iter().filter(|e| is_hero_model(&e.path)) {
+            let (Ok(bytes), Some(g)) = (read_entry(&a.path, &data, e), games.model(&e.path)) else { continue };
+            let Ok(an) = games.analyze(&bytes, &g, &data) else { continue };
+            if !an.needs_repair() {
+                continue;
+            }
+            let list = if keep.contains(&content_hash(&bytes)) {
+                &mut kept
+            } else if patch_model(&bytes, &g, &an).is_ok() {
+                &mut off
+            } else {
+                &mut stuck
+            };
+            list.entry(a.file_name.clone()).or_default().insert(e.path.clone());
+        }
+    }
+    let listed = |m: BTreeMap<String, BTreeSet<String>>| m.into_iter().map(|(file, models)| FixedMod { file, models: models.into_iter().collect() }).collect();
+    rep.off = listed(off);
+    rep.stuck = listed(stuck);
     let mut fixed: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for ((model, kind), mods) in found {
         // the package holds the winner's model: the mods below it are covered as well, their copies are never used

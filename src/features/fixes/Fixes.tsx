@@ -7,7 +7,7 @@ import { groupTitle, type ForeignGroup } from "../../lib/foreign";
 import type { CachedMod } from "../../lib/modcache";
 import { ackPatch, findSuspects, usePatchAcked } from "../../lib/patch";
 import { humanizeError } from "../../lib/format";
-import { isFixable, isModelFault, modRepairs, repairTitle, type Compat } from "../../lib/compat";
+import { autoFix, isFixable, isModelFault, modRepairs, repairTitle, type Compat } from "../../lib/compat";
 
 type Props = {
   game: unknown;
@@ -38,6 +38,7 @@ function CompatPanel({ compat, nameOf }: { compat: Compat; nameOf: (file: string
   const { t } = useTranslation();
   const { report: rep, scanning, repairing, error, done } = compat;
   const busy = scanning || repairing;
+  const [auto, setAuto] = useState(autoFix.on);
 
   const fixable = rep?.findings.some(isFixable) ?? false;
   const rows = rep ? modRepairs(rep, nameOf) : [];
@@ -54,6 +55,10 @@ function CompatPanel({ compat, nameOf }: { compat: Compat; nameOf: (file: string
         </button>
       </div>
       <p className="note">{t("fixes.compat.text")}</p>
+      <label className="check">
+        <input type="checkbox" checked={auto} onChange={(e) => (autoFix.set(e.target.checked), setAuto(e.target.checked))} />
+        {t("fixes.compat.autoFix")}
+      </label>
       {error && <p className="form-error">{error}</p>}
       {done && (repairTitle(t, done) || done.skipped.length > 0) && (
         <div className="notice ok-notice" role="status">
@@ -75,7 +80,7 @@ function CompatPanel({ compat, nameOf }: { compat: Compat; nameOf: (file: string
       )}
       {rep && (
         <>
-          {rep.findings.length === 0 && (
+          {general.length + rows.length === 0 && (
             <div className="notice ok-notice" role="status">
               <span>{t("fixes.compat.clean")}</span>
             </div>
@@ -95,7 +100,7 @@ function CompatPanel({ compat, nameOf }: { compat: Compat; nameOf: (file: string
               </li>
             ))}
             {rows.map((r) => (
-              <li key={r.state + r.name} className={`find find-${r.state === "needs" ? "warn" : "info"}`}>
+              <li key={r.state + r.name} className={`find find-${r.state === "needs" || r.state === "stuck" ? "warn" : "info"}`}>
                 <div className="find-main">
                   <div className="find-title">{r.name}</div>
                   <p className="find-text">
@@ -104,6 +109,7 @@ function CompatPanel({ compat, nameOf }: { compat: Compat; nameOf: (file: string
                   </p>
                   <details className="compat-details">
                     <summary>{t("fixes.moreInfo")}</summary>
+                    {r.state === "stuck" && <p className="note">{t("library.cam_stuck_text")}</p>}
                     {r.kinds.map((k) => (
                       <p key={k} className="note">
                         {t(`fixes.compat.${k}_text`)}
@@ -116,9 +122,11 @@ function CompatPanel({ compat, nameOf }: { compat: Compat; nameOf: (file: string
                     </ul>
                   </details>
                 </div>
-                <button className="btn btn-sm" disabled={busy} title={r.state === "kept" ? undefined : t("library.keepOriginalHint")} onClick={() => void compat.keep(r.files, r.state !== "kept")}>
-                  {t(r.state === "kept" ? "library.allowRepair" : "library.keepOriginal")}
-                </button>
+                {r.state !== "stuck" && (
+                  <button className="btn btn-sm" disabled={busy} title={r.state === "kept" ? undefined : t("library.keepOriginalHint")} onClick={() => void compat.keep(r.files, r.state !== "kept")}>
+                    {t(r.state === "kept" ? "library.allowRepair" : "library.keepOriginal")}
+                  </button>
+                )}
               </li>
             ))}
           </ul>

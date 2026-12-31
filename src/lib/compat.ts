@@ -12,6 +12,10 @@ export type CompatReport = {
   fixed: FixedMod[];
   /** Mods whose models the player keeps as they are, though the repair could change them. */
   kept: FixedMod[];
+  /** Switched-off mods the repair can change; it happens once they are on. */
+  off: FixedMod[];
+  /** Mods only their author can bring up to date. */
+  stuck: FixedMod[];
   details: { mods_scanned: number; mods_unreadable: string[]; hero_models: number; models_looked_into: number; skipped: [string, string, string][] };
 };
 export type RepairResult = { fixed: string[]; skipped: [string, string][]; /** Nothing was repaired, the package was only switched back on. */ reconnected?: boolean };
@@ -19,7 +23,7 @@ export type RepairResult = { fixed: string[]; skipped: [string, string][]; /** N
 /** Findings about a model itself: its camera or its movement sounds. */
 export const isModelFault = (kind: string) => kind.startsWith("camera_") || kind === "sound_tags_old";
 
-export type ModRepair = { name: string; state: "needs" | "fixed" | "kept"; files: string[]; kinds: string[]; models: string[] };
+export type ModRepair = { name: string; state: "needs" | "off" | "stuck" | "fixed" | "kept"; files: string[]; kinds: string[]; models: string[] };
 
 /** The report turned around: one row for every mod, those that need the repair first. */
 export function modRepairs(report: CompatReport, nameOf: (file: string) => string): ModRepair[] {
@@ -34,14 +38,38 @@ export function modRepairs(report: CompatReport, nameOf: (file: string) => strin
     models.forEach((m) => put(row.models, m));
   };
   for (const f of report.findings) if (isModelFault(f.kind)) f.mods.forEach((m) => add("needs", m, [f.model], f.kind));
+  for (const x of report.off) add("off", x.file, x.models);
+  for (const x of report.stuck) add("stuck", x.file, x.models);
   for (const x of report.fixed) add("fixed", x.file, x.models);
   for (const x of report.kept) add("kept", x.file, x.models);
-  const order = { needs: 0, fixed: 1, kept: 2 };
+  const order = { needs: 0, stuck: 1, off: 2, fixed: 3, kept: 4 };
   return [...rows.values()].sort((a, b) => order[a.state] - order[b.state] || a.name.localeCompare(b.name));
 }
 
 /** What the check says about one mod: it still needs the repair, or it has been repaired. */
-export type CamState = { state: "needs" | "fixed" | "kept"; models: string[] };
+export type CamState = { state: "needs" | "stuck" | "fixed" | "kept"; models: string[] };
+
+/** What a repair before the launch or after a game update did: addon files repaired, and those left to their authors. */
+export type AutoFix = { fixed: string[]; stuck: string[] };
+
+const AUTO_KEY = "kae.autoFix";
+/** Repair without a click before the game starts and after it was updated. On unless the player switched it off. */
+export const autoFix = {
+  on: () => {
+    try {
+      return localStorage.getItem(AUTO_KEY) !== "off";
+    } catch {
+      return true;
+    }
+  },
+  set: (v: boolean) => {
+    try {
+      localStorage.setItem(AUTO_KEY, v ? "on" : "off");
+    } catch {
+      /* lasts until restart */
+    }
+  },
+};
 
 export type Compat = {
   report: CompatReport | null;
@@ -51,6 +79,7 @@ export type Compat = {
   done: RepairResult | null;
   scan: () => Promise<void>;
   repair: () => Promise<void>;
+  fix: () => Promise<AutoFix>;
   /** Keeps the models of these files as the author made them, or allows the repair again. */
   keep: (files: string[], on: boolean) => Promise<void>;
 };
@@ -66,7 +95,10 @@ export function camStateOf(report: CompatReport | null, files: string[]): CamSta
   const names = new Set(files.map(shortName));
   const models = new Set<string>();
   for (const f of report.findings) if (isModelFault(f.kind) && f.mods.some((m) => names.has(shortName(m)))) models.add(f.model);
+  for (const x of report.off) if (names.has(shortName(x.file))) x.models.forEach((m) => models.add(m));
   if (models.size > 0) return { state: "needs", models: [...models] };
+  for (const x of report.stuck) if (names.has(shortName(x.file))) x.models.forEach((m) => models.add(m));
+  if (models.size > 0) return { state: "stuck", models: [...models] };
   for (const x of report.fixed) if (names.has(shortName(x.file))) x.models.forEach((m) => models.add(m));
   if (models.size > 0) return { state: "fixed", models: [...models] };
   for (const x of report.kept) if (names.has(shortName(x.file))) x.models.forEach((m) => models.add(m));
@@ -147,6 +179,23 @@ export function useCompat(): Compat {
     }
   }, [scan, report, t]);
 
+  /** Looks now and repairs what can be repaired. */
+  const fix = useCallback(async (): Promise<AutoFix> => {
+    const faulty = (r: CompatReport) => r.findings.filter((f) => isModelFault(f.kind)).flatMap((f) => f.mods);
+    let r = await call<CompatReport>("scan_compat");
+    let fixed: string[] = [];
+    if (r.findings.some(isFixable)) {
+      const needed = faulty(r);
+      await call("repair_models", { auto: false });
+      r = await call<CompatReport>("scan_compat");
+      const still = new Set(faulty(r));
+      fixed = [...new Set(needed.filter((f) => !still.has(f)))];
+    }
+    setReport(r);
+    // switched-off mods are not the player's concern right now
+    return { fixed, stuck: r.stuck.map((x) => x.file).filter((f) => !/\.disabled$/i.test(f)) };
+  }, []);
+
   const keep = useCallback(async (files: string[], on: boolean) => {
     setRepairing(true);
     setError(null);
@@ -177,5 +226,5 @@ export function useCompat(): Compat {
     return () => window.removeEventListener("focus", onFocus);
   }, [scan]);
 
-  return { report, scanning, repairing, error, done, scan, repair, keep };
+  return { report, scanning, repairing, error, done, scan, repair, fix, keep };
 }

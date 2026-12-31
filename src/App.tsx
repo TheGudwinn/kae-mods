@@ -36,7 +36,7 @@ import { skipUpdate, withoutSkipped } from "./lib/skipped";
 import MoreMenu from "./components/MoreMenu";
 import { usePins, withoutPinned } from "./lib/pins";
 import { formatBytes, humanizeError, isInstallable } from "./lib/format";
-import { camStateOf, isFixable, useCompat } from "./lib/compat";
+import { autoFix, camStateOf, isFixable, shortName, useCompat, type AutoFix } from "./lib/compat";
 import { baseName, isModFile, isPicture, useFileDrop } from "./lib/drop";
 import { findSuspects, readParked, readyToReturn, usePatchAcked, writeParked } from "./lib/patch";
 import type { AttentionInfo } from "./components/Attention";
@@ -1158,6 +1158,17 @@ export default function App() {
     );
     return () => void off.then((f) => f());
   }, [t]);
+  /** «Repaired mods: 2. Waiting for the author: 1.», or nothing when there is nothing to say. */
+  const autoFixLine = (r: AutoFix) => {
+    const count = (files: string[]) => {
+      const names = new Set(files.map(shortName));
+      const has = (list: { name: string }[]) => list.some((f) => names.has(shortName(f.name)));
+      return (installed ?? []).filter((m) => has(m.files)).length + groups.filter((g) => has(g.files)).length;
+    };
+    const fixed = count(r.fixed);
+    const stuck = count(r.stuck);
+    return [fixed > 0 && t("fixes.compat.autoFixed", { count: fixed }), stuck > 0 && t("fixes.compat.autoStuck", { count: stuck })].filter(Boolean).join(" ");
+  };
   const launchGame = async (anyway = false, asked = false) => {
     const problem = anyway ? null : await checkBlocked();
     if (problem) {
@@ -1180,6 +1191,8 @@ export default function App() {
     }
     try {
       const failed = randomSkins.get().on && loaded && !running ? await shuffleSkins() : 0;
+      // models the game update broke are repaired first; a failure never holds the launch back
+      const repaired = autoFix.on() && !running ? await compat.fix().then(autoFixLine, () => t("fixes.compat.autoFailed")) : "";
       const args = await call<string>("launch_game");
       setPending(false);
       setLaunched(true);
@@ -1188,7 +1201,7 @@ export default function App() {
       } catch {
         /* only the first-run hint depends on it */
       }
-      setActivity({ kind: "ok", text: args ? t("game.started", { args }) : t("game.startedPlain"), sub: failed > 0 ? t("skins.randomFailed") : undefined });
+      setActivity({ kind: "ok", text: args ? t("game.started", { args }) : t("game.startedPlain"), sub: [repaired, failed > 0 ? t("skins.randomFailed") : ""].filter(Boolean).join(" ") || undefined });
     } catch (e) {
       setActivity({ kind: "error", text: humanizeError(t, e) });
     } finally {
@@ -1263,6 +1276,27 @@ export default function App() {
   const riskyMods = findSuspects(installed, contents, patchBuild, modReport).filter((x) => x.risk !== "low");
   const patchAcked = usePatchAcked(patchBuild);
   const patchBadge = patchAcked ? 0 : riskyMods.length;
+  // the first launcher start on a new game build repairs on its own and says what it did
+  const patchFixing = useRef(false);
+  useEffect(() => {
+    if (!patchBuild || running || !installed || patchFixing.current) return;
+    const KEY = "kae.fixedBuild";
+    const seen = localStorage.getItem(KEY);
+    if (seen === patchBuild) return;
+    if (!seen || !autoFix.on()) return localStorage.setItem(KEY, patchBuild);
+    patchFixing.current = true;
+    compat
+      .fix()
+      .then(
+        (r) => {
+          localStorage.setItem(KEY, patchBuild);
+          const line = autoFixLine(r);
+          if (line) setActivity({ kind: "ok", text: t("fixes.compat.afterPatch"), sub: line });
+        },
+        () => {}, // tried again at the next start
+      )
+      .finally(() => (patchFixing.current = false));
+  }, [patchBuild, running, !installed]);
 
   // ---- what the mods need, in one line on the home page and in the library
   const [hiddenReport, setHiddenReport] = useState<UpdateReport | null>(null);
@@ -1272,7 +1306,8 @@ export default function App() {
   // another manager's mods only have a hint of an update, so they never raise the line by themselves
   const foreignUpdates = ownUpdates.length > 0 ? groups.filter((g) => g.id && newerOnCatalog(g, known[g.id])) : [];
   const staleMods = patchBuild && patchSeen !== patchBuild && !patchAcked ? (installed ?? []).filter((m) => m.enabled && m.game_build && m.game_build !== patchBuild) : [];
-  const needsCamera = (files: { name: string }[]) => camStateOf(compat.report, files.map((f) => f.name))?.state === "needs";
+  // switched-off mods are repaired once they are on, so they ask for nothing
+  const needsCamera = (files: { name: string }[]) => !files.every((f) => /\.disabled$/i.test(f.name)) && camStateOf(compat.report, files.map((f) => f.name))?.state === "needs";
   const camKeys = [...(installed ?? []).filter((m) => needsCamera(m.files)).map((m) => `mod-${m.id}`), ...groups.filter((g) => needsCamera(g.files)).map((g) => g.key)];
   const canRepair = compat.report?.findings.some(isFixable) ?? false;
   const attention: AttentionInfo | null =
