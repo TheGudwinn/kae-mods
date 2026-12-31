@@ -58,9 +58,7 @@ export default function Album(props: Props) {
             <h1 className="view-title">{t("album.title")}</h1>
             <p className="view-sub">{t("album.subtitle")}</p>
           </div>
-          <button type="button" className="btn" onClick={props.onBack}>
-            {t("album.back")}
-          </button>
+          <button type="button" className="btn-icon" onClick={props.onBack} aria-label={t("album.back")} title={t("album.back")}><Icon name="left" size={16} /></button>
         </header>
         <ul className="alb-worlds">
           {albums.worlds.map((w) => {

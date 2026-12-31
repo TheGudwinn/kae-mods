@@ -1690,7 +1690,7 @@ export default function App() {
             historyKey={historyKey}
           />
         ) : view === "settings" ? (
-          setup(<>{section === SECTIONS[0] && <MovePc />}<Settings
+          setup(<Settings
             tab={section}
             game={game}
             onCheckUpdate={checkUpdate}
@@ -1699,7 +1699,7 @@ export default function App() {
               void detectGame();
               void refresh();
             }}
-          /></>)
+          >{section === SECTIONS[0] && <MovePc />}</Settings>)
         ) : view === "skins" || view === "friends" ? (
           <Suspense fallback={null}><Skins key={view} team={view === "friends"} mods={installed} groups={groups} known={known} contents={contents} gameFound={!!game} onToggle={toggle} onToggleForeign={toggleForeign} onAlbum={() => setView("album")} onCity={() => setView("city")} onCreeps={() => setView("creeps")} onGoCatalog={() => setView("catalog")} onFind={(text) => { setSearch((x) => ({ text, n: x.n + 1 })); setView("catalog"); }} onChanged={() => (markChanged(), void refresh())} /></Suspense>
         ) : view === "city" ? (

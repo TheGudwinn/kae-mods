@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { call, type InstalledMod } from "../../lib/api";
 import { chatSince, say, tellOnPlay, type Message, type SharedMod } from "./chat";
 import type { Member } from "./model";
+import Icon from "../../components/Icons";
 
 type Props = { squad: string; me: number; members: Member[]; mods: InstalledMod[] | null; onError: (e: unknown) => void; onChanged: () => void };
 
@@ -116,9 +117,7 @@ export default function SquadChat({ squad, me, members, mods, onError, onChanged
         }}
       >
         <input value={text} maxLength={500} placeholder={t("squad.chat.write")} aria-label={t("squad.chat.write")} onChange={(e) => setText(e.target.value)} />
-        <button type="submit" className="btn btn-primary" disabled={busy || !text.trim()}>
-          {t("squad.chat.send")}
-        </button>
+        <button type="submit" className="btn btn-primary" disabled={busy || !text.trim()} aria-label={t("squad.chat.send")} title={t("squad.chat.send")}><Icon name="send" size={16} /></button>
       </form>
       <div className="row">
         <button type="button" className="btn btn-sm" disabled={busy} onClick={() => void share()}>

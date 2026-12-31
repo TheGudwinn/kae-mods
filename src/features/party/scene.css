@@ -3,6 +3,8 @@
 
 .wd-stage { display: flex; flex-direction: column; gap: 12px; }
 .wd-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.wd-bar > .seg { max-width: 100%; }
+@media (max-width: 1150px) { .wd-bar .seg-btn { padding-inline: 14px; } }
 .wd-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .wd-tools .btn { display: inline-flex; align-items: center; gap: 6px; }
 .wd-view { position: relative; height: clamp(320px, 58vh, 680px); border-radius: var(--r-field); overflow: hidden; background: var(--ink-0); border: 1px solid var(--edge); }

@@ -3507,14 +3507,15 @@ input[type="checkbox"]:disabled {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
   gap: 10px 16px;
   width: fit-content;
   max-width: 100%;
   margin: 20px auto 0;
   padding: 10px 14px 10px 18px;
   border: 1px solid var(--edge-hi);
-  border-radius: var(--pill);
+  /* a pill while it is one row, still a tidy card once it wraps */
+  border-radius: 31px;
   background: var(--shell-raise);
   box-shadow: 0 14px 40px rgb(0 0 0 / 0.5);
   animation: rise 240ms var(--ease);
@@ -3525,6 +3526,8 @@ input[type="checkbox"]:disabled {
 .bulk-actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
   gap: 6px;
 }
 @media (max-width: 760px) {
@@ -4718,6 +4721,10 @@ details summary {
   color: var(--muted);
   background: rgb(15 17 21 / 0.62);
 }
+/* the words stay clear of the buttons down the right edge */
+.skin-veil-error {
+  padding-inline: 68px;
+}
 .skin-veil-error b {
   color: var(--danger);
 }
@@ -5477,6 +5484,8 @@ details summary {
 }
 .vw-menus {
   display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
   gap: 8px;
   align-items: center;
   pointer-events: auto;
@@ -6036,6 +6045,9 @@ details summary {
 .mc-device { display: flex; flex-direction: column; gap: 10px; padding: 18px 20px; border-radius: var(--r-cover, 22px); background: var(--ink-2); }
 .mc-usercode { font-size: 32px; font-weight: 600; letter-spacing: 0.12em; user-select: all; }
 .mc-brand { text-align: center; line-height: 1.05; letter-spacing: 0.14em; text-transform: uppercase; font-size: 22px !important; }
+/* the small square covers take a smaller name, or it spills over the edges */
+.mc-cover .mc-brand { font-size: 12px !important; letter-spacing: 0.08em; }
+.mc-cover-big .mc-brand { font-size: 17px !important; }
 
 .mc-hit-title { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
 .mc-hit-title:hover { color: #fff; }

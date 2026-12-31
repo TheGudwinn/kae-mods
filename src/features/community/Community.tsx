@@ -217,9 +217,7 @@ export default function Community({ builds, request, onRequestDone, onInstalled,
       <header className="view-head">
         <div className="view-title-row">
           {open || form ? (
-            <button className="btn btn-quiet" onClick={() => (setOpen(null), setForm(null), setNote(null))}>
-              {t("community.back")}
-            </button>
+            <button className="btn-icon" onClick={() => (setOpen(null), setForm(null), setNote(null))} aria-label={t("community.back")} title={t("community.back")}><Icon name="left" size={16} /></button>
           ) : (
             <div className="title-tabs">
               <h1 className="view-title">{t("nav.profilesAll")}</h1>
@@ -296,9 +294,7 @@ export default function Community({ builds, request, onRequestDone, onInstalled,
             <button className="btn btn-primary" disabled={busy} onClick={() => void install(open)}>
               {t("community.install")}
             </button>
-            <button className="btn" disabled={busy || !me} aria-pressed={open.liked} onClick={() => void act("like", {})}>
-              {open.liked ? t("community.unlike") : t("community.like")}
-            </button>
+            <button className="btn-icon cm-like" disabled={busy || !me} aria-pressed={open.liked} onClick={() => void act("like", {})} aria-label={open.liked ? t("community.unlike") : t("community.like")} title={open.liked ? t("community.unlike") : t("community.like")}><Icon name="heart" size={16} /></button>
             {open.mine && (
               <>
                 <button className="btn btn-quiet" onClick={() => (setForm({ build: "", title: open.title, description: open.description, editing: open.id }), setNote(null))}>

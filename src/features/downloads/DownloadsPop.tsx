@@ -47,9 +47,7 @@ export default function DownloadsPop({ rows, pct, on, onPause, onResume, onCance
                   </small>
                   {r.state !== "installing" && (
                     <span>
-                      <button type="button" className="btn btn-sm btn-quiet" onClick={() => (r.state === "paused" ? onResume(r.id) : onPause(r.id))}>
-                        {t(r.state === "paused" ? "downloads.resume" : "downloads.pause")}
-                      </button>
+                      <button type="button" className="btn-icon" onClick={() => (r.state === "paused" ? onResume(r.id) : onPause(r.id))} aria-label={t(r.state === "paused" ? "downloads.resume" : "downloads.pause")} title={t(r.state === "paused" ? "downloads.resume" : "downloads.pause")}><Icon name={r.state === "paused" ? "play" : "pause"} size={14} /></button>
                       <button type="button" className="btn-icon" aria-label={`${t("downloads.cancel")}: ${r.name}`} title={t("downloads.cancel")} onClick={() => onCancel(r.id)}>
                         <Icon name="close" size={14} />
                       </button>

@@ -309,7 +309,7 @@ export default function SquadPage({ byHero, mods, groups, onChanged, onAlbum }: 
             <div className="sq-corner">
               <Select value={staging} label={t("scene.staging")} options={STAGINGS.map((x) => ({ value: x.id, label: t(`scene.stagings.${x.id}`) }))} onChange={(v) => setStaging(v as typeof staging)} />
               <button type="button" className="btn-icon" aria-label={t("scene.resetCamera")} title={t("scene.resetCamera")} onClick={() => scene.current?.reset()}>
-                <Icon name="refresh" size={16} />
+                <Icon name="frame" size={16} />
               </button>
               <button
                 type="button"
@@ -340,16 +340,16 @@ export default function SquadPage({ byHero, mods, groups, onChanged, onAlbum }: 
 
           <div className="pt-actions">
             <button type="button" className="btn" disabled={locked || squad.members.length >= squad.max} onClick={() => void invite()}>
-              {t("squad.invite")}
-            </button>
+<Icon name="link" size={14} /> {t("squad.invite")}
+</button>
             <button type="button" className="btn" disabled={locked || (mineNow?.looks.length ?? 0) >= LOOKS} onClick={() => setAsk("add")}>
-              {t("squad.share")}
-            </button>
+<Icon name="share" size={14} /> {t("squad.share")}
+</button>
             <span className="pt-gap" />
             {worn.length > 0 && (
               <button type="button" className="btn" disabled={locked} onClick={() => void undress(t, onChanged)}>
-                {t("party.back")}
-              </button>
+<Icon name="undo" size={14} /> {t("party.back")}
+</button>
             )}
             <button type="button" className="btn btn-primary" disabled={locked || !friends.length} title={t("squad.wearHint")} onClick={() => void dress(squad, friends, t, onChanged)}>
               {t(size ? "squad.wearSize" : "squad.wear", { size: formatBytes(size) })}

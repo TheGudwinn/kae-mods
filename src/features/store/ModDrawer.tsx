@@ -138,8 +138,8 @@ export default function ModDrawer({ mod, installed, queued, busy, has, onOpen, o
               )}
               {!audio && /^\d+$/.test(mod.id) && (
                 <button type="button" className="btn btn-sm" aria-pressed={picks.list.some((x) => x.id === mod.id)} onClick={() => compare.toggle(d?.summary ?? mod)}>
-                  {t(picks.list.some((x) => x.id === mod.id) ? "compare.added" : "compare.start")}
-                </button>
+<Icon name="layers" size={14} /> {t(picks.list.some((x) => x.id === mod.id) ? "compare.added" : "compare.start")}
+</button>
               )}
               <button className="btn-icon modal-close" onClick={close} autoFocus aria-label={t("drawer.close")} title={t("drawer.close")}>
                 <Icon name="close" size={18} />

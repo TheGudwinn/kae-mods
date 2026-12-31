@@ -41,3 +41,9 @@
 .build-rows b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .build-rows small { color: var(--muted); text-align: right; }
 @media (max-width: 900px) { .builds { grid-template-columns: minmax(0, 1fr); } .build-rows li > button:first-child { grid-template-columns: 44px minmax(0, 1fr) auto; } .build-rows .tag { display: none; } }
+/* a narrow list keeps the name and drops the kind of mod */
+.build-rows { container-type: inline-size; }
+@container (max-width: 420px) {
+  .build-rows li > button:first-child { grid-template-columns: 44px minmax(0, 1fr) auto; }
+  .build-rows .tag { display: none; }
+}

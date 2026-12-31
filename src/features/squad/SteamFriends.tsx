@@ -7,6 +7,7 @@ import FriendCard from "./FriendCard";
 import { answerInvite, loadFriends, turnFriends, useFriends } from "./friends";
 import { openSquad } from "./squad";
 import "./friends.css";
+import Icon from "../../components/Icons";
 
 const SHOWN = 6;
 
@@ -67,7 +68,7 @@ export default function SteamFriends({ onChanged }: { onChanged: () => void }) {
         <h2 id="fr-title">{t("friends.title")}</h2>
         {me && on && (
           <>
-            <button type="button" className="btn btn-sm" disabled={busy} onClick={() => me && loadFriends(me.id, true)}>{t("friends.again")}</button>
+            <button type="button" className="btn-icon" disabled={busy} onClick={() => me && loadFriends(me.id, true)} aria-label={t("friends.again")} title={t("friends.again")}><Icon name="refresh" size={16} /></button>
             <button type="button" className="btn btn-sm" disabled={busy} onClick={() => me && void turnFriends(me.id, false)}>{t("friends.off")}</button>
           </>
         )}

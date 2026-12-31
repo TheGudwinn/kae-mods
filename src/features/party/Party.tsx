@@ -204,11 +204,9 @@ export default function Party({ byHero, mods, groups, onChanged }: Props) {
           </div>
           <div className="wd-tools">
             <button type="button" className="btn-icon" aria-label={t("scene.resetCamera")} title={t("scene.resetCamera")} onClick={() => scene.current?.reset()}>
-              <Icon name="refresh" size={16} />
+              <Icon name="frame" size={16} />
             </button>
-            <button type="button" className="btn btn-sm" disabled={working || loading || !members.length} onClick={() => void shot()}>
-              <Icon name="camera" size={16} /> {t("skins.vw.saveShot")}
-            </button>
+            <button type="button" className="btn-icon" disabled={working || loading || !members.length} onClick={() => void shot()} aria-label={t("skins.vw.saveShot")} title={t("skins.vw.saveShot")}><Icon name="camera" size={16} /></button>
           </div>
         </div>
         <div className="wd-view">
@@ -244,8 +242,8 @@ export default function Party({ byHero, mods, groups, onChanged }: Props) {
         <span className="pt-gap" />
         {worn.length > 0 && (
           <button type="button" className="btn" disabled={working} onClick={() => void takeOff()}>
-            {t("party.back")}
-          </button>
+<Icon name="undo" size={14} /> {t("party.back")}
+</button>
         )}
         {toGet.length > 0 && (
           <button type="button" className="btn" disabled={working} onClick={() => void install()}>
@@ -364,8 +362,8 @@ function Window({ ask, code, busy, error, onClose, onAdd, onPaste }: WindowProps
           {cancel}
           {ask === "code" ? (
             <button type="button" className="btn btn-primary" onClick={() => void navigator.clipboard.writeText(code).then(() => setCopied(true), () => setCopied(false))}>
-              {t(copied ? "looks.copied" : "looks.copy")}
-            </button>
+<Icon name="copy" size={14} /> {t(copied ? "looks.copied" : "looks.copy")}
+</button>
           ) : (
             <button type="submit" className="btn btn-primary" disabled={busy || (ask === "paste" && !text.trim())}>
               {t("party.addOk")}

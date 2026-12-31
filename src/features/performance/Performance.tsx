@@ -8,6 +8,7 @@ import { useGamePrefs } from "../../lib/prefs";
 import { humanizeError } from "../../lib/format";
 import { call, type GamePrefs } from "../../lib/api";
 import { useEffect, useCallback } from "react";
+import Icon from "../../components/Icons";
 
 type Preset = { id: string; patch: Partial<GamePrefs> };
 
@@ -254,9 +255,7 @@ function Configs() {
         </div>
         <div className="perf-actions">
           {!ready && (
-            <button className="btn btn-quiet" disabled={busy} onClick={() => setAsking(p)}>
-              {t("performance.delete")}
-            </button>
+            <button className="btn-icon" disabled={busy} onClick={() => setAsking(p)} aria-label={t("performance.delete")} title={t("performance.delete")}><Icon name="trash" size={16} /></button>
           )}
           <button className="btn btn-quiet" onClick={() => void show(p.id)} aria-expanded={open === p.id}>
             {t("performance.details")}

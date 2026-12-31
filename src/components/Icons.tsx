@@ -81,6 +81,15 @@ const paths: Record<string, ReactNode> = {
   left: <path d="M14.5 6 8.5 12l6 6" />,
   right: <path d="M9.5 6l6 6-6 6" />,
   check: <path d="M5.5 12.5 10 17l8.5-9.5" />,
+  send: <path d="M20.5 3.5 3.5 10.5l7 3 3 7 7-17ZM10.5 13.5l10-10" />,
+  edit: <path d="M4 20l1-4.5L15.5 5a2.1 2.1 0 0 1 3 0l.5.5a2.1 2.1 0 0 1 0 3L8.5 19 4 20ZM13.5 7l3.5 3.5" />,
+  copy: (
+    <>
+      <rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2" />
+      <path d="M15.5 8.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7.5a2 2 0 0 0 2 2h2.5" />
+    </>
+  ),
+  link: <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1-1" />,
   close: <path d="M6 6l12 12M18 6 6 18" />,
   grip: <path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" strokeWidth={3} strokeLinecap="round" />,
   refresh: <path d="M19 12a7 7 0 1 1-2.1-5M19 4v4.2h-4.2" />,

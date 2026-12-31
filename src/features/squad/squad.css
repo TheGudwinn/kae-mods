@@ -30,6 +30,11 @@
 .sq-part > * { margin: 0; }
 .sq-lead { max-width: 70ch; }
 .sq-tabs { align-self: flex-start; }
+/* five tabs in one line on a small window; if they still wrap, the corners stay calm */
+@media (max-width: 1150px) {
+  .sq-tabs { border-radius: 22px; }
+  .sq-tabs .seg-btn { padding-inline: 14px; }
+}
 .sq-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
 .sq-card { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 10px 10px 14px; }
 .sq-card.is-on { box-shadow: 0 0 0 2px var(--text); }

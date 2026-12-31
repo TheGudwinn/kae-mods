@@ -7,6 +7,7 @@ import { parsePlayerInput, summarize, type Match, type Mode } from "./summary";
 import { Head, Heroes, Matches, Overview } from "./Parts";
 import EmptyState from "../../components/EmptyState";
 import "./stats.css";
+import Icon from "../../components/Icons";
 
 const MODES: Mode[] = ["all", "ranked", "unranked", "street_brawl"];
 type Found = { account_id: number; personaname: string; avatarfull?: string; avatar?: string };
@@ -84,7 +85,7 @@ export default function Stats({ onFind }: { onFind: (hero: string) => void }) {
             <label htmlFor="stats-find">{t("stats.findLabel")}</label>
             <div className="bs-input">
               <input id="stats-find" className="field" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("stats.find")} spellCheck={false} />
-              <button className="btn btn-primary" type="submit" disabled={state === "loading" || searching || query.trim().length < 2}>{t("stats.show")}</button>
+              <button className="btn btn-primary" type="submit" disabled={state === "loading" || searching || query.trim().length < 2} aria-label={t("stats.show")} title={t("stats.show")}><Icon name="search" size={16} /></button>
               {me && id !== me.id && <button className="btn btn-quiet" type="button" onClick={() => void load(me.id, me)}>{t("stats.mine")}</button>}
             </div>
           </form>

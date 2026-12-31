@@ -135,12 +135,12 @@ export default function MomentsPage({ gameFound, gameRunning, onModInstalled }: 
             <div className="row">
               <span className="mo-path" title={st?.folder ?? undefined}>{st?.folder ?? t("moments.noFolder")}</span>
               <button type="button" className="btn" disabled={busy || !st} onClick={changeFolder}>
-                {t("moments.change")}
-              </button>
+<Icon name="library" size={16} /> {t("moments.change")}
+</button>
               {st?.folder && (
                 <button type="button" className="btn" onClick={() => void run(() => call("moments_open_folder"))}>
-                  {t("moments.openFolder")}
-                </button>
+<Icon name="library" size={16} /> {t("moments.openFolder")}
+</button>
               )}
             </div>
           </section>

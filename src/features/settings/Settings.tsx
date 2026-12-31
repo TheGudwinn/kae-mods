@@ -14,6 +14,7 @@ import SiteAccount from "../account/SiteAccount";
 import Select from "../../components/Select";
 import type { Section } from "./SetupNav";
 import partnerLogo from "../../assets/partner/sleepnews.png";
+import Icon from "../../components/Icons";
 
 type Props = {
   game: GameInstall | null | undefined;
@@ -24,6 +25,8 @@ type Props = {
   onDirty: (dirty: boolean) => void;
   /** The part of the settings the list on the left points at. */
   tab: Section;
+  /** Blocks of the general part, shown under the others. */
+  children?: React.ReactNode;
 };
 
 
@@ -55,7 +58,7 @@ const fromView = (v: SettingsView): Form => ({
   endpoints: v.update_endpoints.join("\n"),
 });
 
-export default function Settings({ game, onSaved, onCheckUpdate, onDirty, tab }: Props) {
+export default function Settings({ game, onSaved, onCheckUpdate, onDirty, tab, children }: Props) {
   const { t, i18n: i } = useTranslation();
   const [view, setView] = useState<SettingsView | null>(null);
   const [form, setForm] = useState<Form | null>(null);
@@ -214,8 +217,8 @@ export default function Settings({ game, onSaved, onCheckUpdate, onDirty, tab }:
             />
             {isTauri && (
               <button className="btn" type="button" onClick={() => void pickFolder()}>
-                {t("settings.game.pick")}
-              </button>
+<Icon name="library" size={16} /> {t("settings.game.pick")}
+</button>
             )}
             {form.gamePath && (
               <button className="btn btn-quiet" type="button" onClick={() => set("gamePath", "")}>
@@ -404,6 +407,7 @@ export default function Settings({ game, onSaved, onCheckUpdate, onDirty, tab }:
           ))}
         </div>
       </section>
+      {children}
       <section className="block partner-about">
         <img src={partnerLogo} alt="SleepNews" width={153} height={60} />
         <p className="note">{t("partner.about")}. {t("partner.text")}</p>

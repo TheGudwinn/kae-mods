@@ -5,6 +5,7 @@ import { humanizeError } from "../../lib/format";
 import { useGamePrefs } from "../../lib/prefs";
 import { fromCode, toCode } from "../../lib/cfgcode";
 import { stored } from "../../lib/stored";
+import Icon from "../../components/Icons";
 
 /** Commands offered for a click. Every name was read from the game's own saved variables (`machine_convars.vcfg`). */
 const LIBRARY: { group: string; items: [name: string, value: string][] }[] = [
@@ -125,8 +126,8 @@ export default function Autoexec() {
         </div>
         <div className="row">
           <button type="button" className="btn btn-sm" disabled={!text?.trim()} onClick={() => void navigator.clipboard.writeText(toCode(text)).then(() => setSaid(t("autoexec.copied")), (e) => setSaid(String(e)))}>
-            {t("autoexec.share")}
-          </button>
+<Icon name="copy" size={14} /> {t("autoexec.share")}
+</button>
           <input className="field" value={code} placeholder={t("autoexec.paste")} aria-label={t("autoexec.paste")} onChange={(e) => setCode(e.target.value)} />
           <button
             type="button"

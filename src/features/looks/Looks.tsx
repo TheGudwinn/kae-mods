@@ -272,8 +272,8 @@ export default function Looks({ hero, mods, groups, onHero, onPreview, onChanged
               {t("looks.keep")}
             </button>
             <button type="button" className="btn btn-sm" disabled={busy} onClick={() => void takeOff()}>
-              {t("looks.back")}
-            </button>
+<Icon name="undo" size={14} /> {t("looks.back")}
+</button>
             <button type="button" className="btn btn-sm" disabled={busy} onClick={() => setAsk({ kind: "reply", to: worn.look })}>
               {t("looks.reply")}
             </button>
@@ -374,19 +374,17 @@ export default function Looks({ hero, mods, groups, onHero, onPreview, onChanged
               {t("looks.remix")}
             </button>
             <button type="button" className="btn" disabled={busy} onClick={() => setAsk({ kind: "code", look })}>
-              {t("looks.copy")}
-            </button>
+<Icon name="copy" size={14} /> {t("looks.copy")}
+</button>
           </div>
           {saved && (
             <div className="looks-actions looks-minor">
               <button type="button" className="btn btn-sm" disabled={busy} onClick={() => void update(saved.id, saved.look)}>
                 {t("looks.update")}
               </button>
-              <button type="button" className="btn btn-sm" onClick={() => setAsk({ kind: "rename", id: saved.id, name: saved.look.name })}>
-                {t("looks.rename")}
-              </button>
-              <button type="button" className="btn btn-sm" onClick={() => setAsk({ kind: "delete", id: saved.id, name: saved.look.name })}>
-                {t("looks.delete")}
+              <button type="button" className="btn-icon" onClick={() => setAsk({ kind: "rename", id: saved.id, name: saved.look.name })} aria-label={t("looks.rename")} title={t("looks.rename")}><Icon name="edit" size={16} /></button>
+              <button type="button" className="btn-icon" onClick={() => setAsk({ kind: "delete", id: saved.id, name: saved.look.name })} aria-label={t("looks.delete")} title={t("looks.delete")}>
+                <Icon name="trash" size={16} />
               </button>
             </div>
           )}
@@ -589,8 +587,8 @@ function Window({ ask, hero, looks, suggested, busy, error, say, onClose, onSave
               {t("looks.close")}
             </button>
             <button type="button" className="btn btn-primary" disabled={!made.code} onClick={() => void navigator.clipboard.writeText(made.code).then(() => setCopied(true), () => setMade((m) => ({ ...m, failed: t("looks.err.clipboard") })))}>
-              {t(copied ? "looks.copied" : "looks.copy")}
-            </button>
+<Icon name="copy" size={14} /> {t(copied ? "looks.copied" : "looks.copy")}
+</button>
           </div>
         </div>
       )}

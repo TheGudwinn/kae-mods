@@ -119,9 +119,7 @@ export default function City({ onBack }: { onBack: () => void }) {
           <p className="view-sub">{t("city.subtitle")}</p>
         </div>
         <div className="head-actions">
-          <button type="button" className="btn" onClick={onBack}>
-            {t("city.back")}
-          </button>
+          <button type="button" className="btn-icon" onClick={onBack} aria-label={t("city.back")} title={t("city.back")}><Icon name="left" size={16} /></button>
           <button type="button" className="btn" disabled={busy || !spots?.length} onClick={() => many.current?.click()}>
             {t("city.many")}
           </button>

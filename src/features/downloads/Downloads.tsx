@@ -4,6 +4,7 @@ import { call, type HistoryEntry, type QueueRow } from "../../lib/api";
 import { formatBytes, humanizeError } from "../../lib/format";
 import EmptyState from "../../components/EmptyState";
 import i18n from "../../i18n";
+import Icon from "../../components/Icons";
 
 type Props = {
   rows: QueueRow[];
@@ -104,29 +105,19 @@ export default function Downloads({ rows, onPause, onResume, onCancel, onRemove,
               </div>
               <div className="dl-actions">
                 {(r.state === "queued" || r.state === "downloading") && (
-                  <button className="btn" onClick={() => onPause(r.id)}>
-                    {t("downloads.pause")}
-                  </button>
+                  <button className="btn-icon" onClick={() => onPause(r.id)} aria-label={t("downloads.pause")} title={t("downloads.pause")}><Icon name="pause" size={16} /></button>
                 )}
                 {r.state === "paused" && (
-                  <button className="btn" onClick={() => onResume(r.id)}>
-                    {t("downloads.resume")}
-                  </button>
+                  <button className="btn-icon" onClick={() => onResume(r.id)} aria-label={t("downloads.resume")} title={t("downloads.resume")}><Icon name="play" size={16} /></button>
                 )}
                 {r.state === "failed" && (
-                  <button className="btn" onClick={() => onResume(r.id)}>
-                    {t("downloads.retry")}
-                  </button>
+                  <button className="btn-icon" onClick={() => onResume(r.id)} aria-label={t("downloads.retry")} title={t("downloads.retry")}><Icon name="refresh" size={16} /></button>
                 )}
                 {ACTIVE.includes(r.state) && r.state !== "installing" && (
-                  <button className="btn btn-quiet" onClick={() => onCancel(r.id)}>
-                    {t("downloads.cancel")}
-                  </button>
+                  <button className="btn-icon" onClick={() => onCancel(r.id)} aria-label={t("downloads.cancel")} title={t("downloads.cancel")}><Icon name="close" size={16} /></button>
                 )}
                 {!ACTIVE.includes(r.state) && (
-                  <button className="btn btn-quiet" onClick={() => onRemove(r.id)}>
-                    {t("downloads.remove")}
-                  </button>
+                  <button className="btn-icon" onClick={() => onRemove(r.id)} aria-label={t("downloads.remove")} title={t("downloads.remove")}><Icon name="close" size={16} /></button>
                 )}
               </div>
             </li>

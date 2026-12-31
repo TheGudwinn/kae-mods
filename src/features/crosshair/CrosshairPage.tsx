@@ -180,8 +180,8 @@ export default function CrosshairPage({ gameFound, gameRunning }: { gameFound: b
             <p className="note">{t("crosshair.shareText")}</p>
             <div className="row">
               <button type="button" className="btn" onClick={() => void navigator.clipboard.writeText(toCode(c)).then(() => setNote(t("crosshair.copied")), () => setError(t("crosshair.copyFailed")))}>
-                {t("crosshair.copy")}
-              </button>
+<Icon name="copy" size={14} /> {t("crosshair.copy")}
+</button>
               <input className="field" value={code} placeholder="kaex1:…" aria-label={t("crosshair.code")} onChange={(e) => setCode(e.target.value)} />
               <button type="button" className="btn" disabled={!code.trim()} onClick={paste}>
                 {t("crosshair.paste")}
