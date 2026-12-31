@@ -16,6 +16,8 @@ import { openExternal } from "../../lib/open";
 import { parseNews, useRemote } from "../../lib/remote";
 import PartnerCard from "./PartnerCard";
 import { PARTNER_URL } from "../../lib/partner";
+import ForYou from "./ForYou";
+import type { AddonContent } from "../../lib/api";
 
 type Props = {
   installed: InstalledMod[] | null;
@@ -48,6 +50,7 @@ type Props = {
   /** The build in use, and how the mods in the game differ from it. */
   build: { name: string; changed: boolean; added: number; removed: number; onSave: () => void; onPick: () => void } | null;
   friends: React.ReactNode;
+  contents: AddonContent[];
   /** Open the catalog on a category, and on a hero inside it. */
   onBrowse: (category: number | null, sub: number | null) => void;
 };
@@ -55,7 +58,7 @@ type Props = {
 /** GameBanana serves a 530 px thumbnail by default; an 800 px version of the same file exists and is sharp enough for the hero. */
 const larger = (url: string) => url.replace("/530-90_", "/800-90_");
 
-export default function Home({ installed, groups, known, report, busy, loaded, attention, queuedIds, onInstall, onOpen, onToggle, onToggleForeign, onUpdate, onGo, game, filesMissing, launched, showOnboarding, onHideOnboarding, onPlay, onBrowse, build, friends, onImportOwn, onInvite }: Props) {
+export default function Home({ installed, groups, known, report, busy, loaded, attention, queuedIds, onInstall, onOpen, onToggle, onToggleForeign, onUpdate, onGo, game, filesMissing, launched, showOnboarding, onHideOnboarding, onPlay, onBrowse, build, friends, onImportOwn, onInvite, contents }: Props) {
   const [invite, setInvite] = useState("");
   const { t, i18n } = useTranslation();
   const lang = i18n.language.startsWith("en") ? "en" : "ru";
@@ -265,6 +268,8 @@ export default function Home({ installed, groups, known, report, busy, loaded, a
             </div>
           </div>
         )}
+
+        <ForYou contents={contents} heroes={heroes} have={have} queuedIds={queuedIds} busy={busy} onOpen={onOpen} onInstall={onInstall} />
 
         {show.popular && (
           <div className="popular">

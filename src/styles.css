@@ -6209,3 +6209,69 @@ details summary {
   flex: 1;
   min-width: 0;
 }
+
+.foryou {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 16px;
+}
+.foryou ul {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.foryou-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.foryou-mod {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  padding: 0;
+  cursor: pointer;
+}
+.foryou-mod img {
+  width: 64px;
+  height: 44px;
+  object-fit: cover;
+  border-radius: 10px;
+}
+.foryou-mod span {
+  display: grid;
+  min-width: 0;
+}
+.foryou-mod b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.foryou-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.own-preview {
+  max-width: 320px;
+  border-radius: 14px;
+  margin-top: 10px;
+}
+.btn.is-off {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.tile-broken {
+  color: #ff8a8a;
+  font-size: 0.78rem;
+  font-weight: 600;
+}

@@ -301,3 +301,25 @@ pub async fn import_profile(state: State<'_, AppState>, path: String) -> Result<
     let file = profiles::parse_profile_file(&bytes)?;
     Ok(Imported { id: store_imported(&state, file).await?, left_out: LeftOut::default() })
 }
+
+const MOVE_MAX_BYTES: u64 = 4 << 20;
+
+/// The "move to another computer" file: only this kind of file is written or read, at the place the player picked.
+fn move_file(path: &str) -> Result<PathBuf, String> {
+    let p = PathBuf::from(path);
+    if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("kaemove")) { Ok(p) } else { Err("not_a_move_file".into()) }
+}
+
+#[tauri::command]
+pub fn move_save(path: String, text: String) -> Result<(), String> {
+    std::fs::write(move_file(&path)?, text).map_err(err)
+}
+
+#[tauri::command]
+pub fn move_read(path: String) -> Result<String, String> {
+    let p = move_file(&path)?;
+    if std::fs::metadata(&p).map_err(err)?.len() > MOVE_MAX_BYTES {
+        return Err("file_too_large".into());
+    }
+    std::fs::read_to_string(p).map_err(err)
+}

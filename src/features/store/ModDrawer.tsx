@@ -13,11 +13,11 @@ import Icon from "../../components/Icons";
 import { SoundPic, SoundVolume } from "./SoundPic";
 import { cover } from "../../lib/nsfw";
 import { favMods, toggleFavMod } from "../../lib/favs";
-import { catName, fileExt, formatBytes, htmlToText, humanizeError, isInstallable, isKindCategory } from "../../lib/format";
+import { catName, fileExt, formatBytes, htmlToText, humanizeError, isInstallable } from "../../lib/format";
 
+import { dressesHero } from "../../lib/dresses";
 const TryOn = lazy(() => import("./TryOn")); // brings the 3D engine
 /** Categories besides the heroes' own whose files may dress a hero. */
-const SKIN_KINDS = ["skins", "model-replacement"];
 
 type Props = {
   mod: Mod;
@@ -95,7 +95,7 @@ export default function ModDrawer({ mod, installed, queued, busy, has, onOpen, o
   const audio = d?.summary.audio ?? mod.audio;
   const image = shots[Math.min(shot, Math.max(0, shots.length - 1))] ?? null;
   const kind = d?.summary.category ?? mod.category;
-  const dresses = !audio && !!kind && (!isKindCategory(kind) || SKIN_KINDS.includes(kind.toLowerCase().replace(/\s+/g, "-")));
+  const dresses = !audio && dressesHero(kind);
 
   return (
     <>

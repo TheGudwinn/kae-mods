@@ -2,6 +2,7 @@
 mod abilities;
 mod capture;
 mod city;
+mod ownsound;
 mod creeps;
 mod community;
 mod hero_art;
@@ -28,6 +29,7 @@ mod updates;
 pub use abilities::*;
 pub use capture::*;
 pub use city::*;
+pub use ownsound::*;
 pub use creeps::*;
 pub use community::*;
 pub use hero_art::*;

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { call, type AddonContent, type Finding, type InstalledMod, type UpdateReport } from "../../lib/api";
 import Bisect from "./Bisect";
 import ErrorFix from "./ErrorFix";
+import Tidy from "./Tidy";
 import type { BisectApi } from "../../lib/bisect";
 import { groupTitle, type ForeignGroup } from "../../lib/foreign";
 import type { CachedMod } from "../../lib/modcache";
@@ -23,6 +24,8 @@ type Props = {
   onUpdateMany: (ids: number[]) => void;
   /** Switches the mods off in one go (journaled, so the library undo button brings them back). */
   onDisable: (ids: number[]) => void;
+  onSwitch: (ids: number[], groups: ForeignGroup[], enabled: boolean) => void;
+  onRemove: (ids: number[]) => void;
   gameRunning: boolean;
   onPlay: () => void;
   bisect: BisectApi;
@@ -205,7 +208,7 @@ function CompatPanel({ compat, nameOf, onOff }: { compat: Compat; nameOf: (file:
   );
 }
 
-function PatchPanel({ game, mods, contents, report, checking, busy, onCheckUpdates, onUpdate, onUpdateMany, onDisable }: Omit<Props, "compat" | "onChanged" | "gameRunning" | "onPlay" | "bisect" | "groups" | "known">) {
+function PatchPanel({ game, mods, contents, report, checking, busy, onCheckUpdates, onUpdate, onUpdateMany, onDisable }: Omit<Props, "compat" | "onChanged" | "gameRunning" | "onPlay" | "bisect" | "groups" | "known" | "onSwitch" | "onRemove">) {
   const { t } = useTranslation();
   const build = (game as { build_id?: string | null } | null | undefined)?.build_id ?? null;
   const acked = usePatchAcked(build);
@@ -262,7 +265,7 @@ function PatchPanel({ game, mods, contents, report, checking, busy, onCheckUpdat
   );
 }
 
-export default function Fixes({ game, compat, onChanged, gameRunning, onPlay, bisect, groups, known, ...patch }: Props) {
+export default function Fixes({ game, compat, onChanged, gameRunning, onPlay, bisect, groups, known, onSwitch, onRemove, ...patch }: Props) {
   const { t } = useTranslation();
   const nameOf = (file: string) => {
     const f = shortName(file);
@@ -379,6 +382,7 @@ export default function Fixes({ game, compat, onChanged, gameRunning, onPlay, bi
         ))}
       </ul>
       <p className="note">{t("fixes.undoNote")}</p>
+      <Tidy mods={patch.mods} groups={groups} contents={patch.contents} build={(game as { build_id?: string | null } | null)?.build_id ?? null} busy={patch.busy} onSwitch={onSwitch} onRemove={onRemove} />
       {bisect.search ? (
         <Bisect mods={patch.mods} groups={groups} known={known} busy={patch.busy} gameFound={!!game} gameRunning={gameRunning} bisect={bisect} onPlay={onPlay} />
       ) : (

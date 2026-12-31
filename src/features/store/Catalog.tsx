@@ -17,6 +17,13 @@ import { favMods, toggleFavMod } from "../../lib/favs";
 import { cover, nsfwMode } from "../../lib/nsfw";
 import EmptyState from "../../components/EmptyState";
 import i18n from "../../i18n";
+import { dressesHero } from "../../lib/dresses";
+import { brokenMods } from "../../lib/health";
+import { isInstallable } from "../../lib/format";
+import type { ModFile } from "../../lib/api";
+import { lazy, Suspense } from "react";
+
+const TryOn = lazy(() => import("./TryOn")); // brings the 3D engine
 
 type Props = {
   installedIds: Set<string>;
@@ -117,6 +124,23 @@ function TileReel({ id }: { id: string }) {
 export default function Catalog({ installedIds, queued, own, onToggle, busy, onOpen, onInstall, search, preset, onGoSettings }: Props) {
   const { t } = useTranslation();
   const [text, setText] = useState(search?.text ?? "");
+  // trying a skin on straight from its tile: the newest file that passed the virus check
+  const [trying, setTrying] = useState<{ mod: Mod; file: ModFile } | null>(null);
+  const [fetching, setFetching] = useState<string | null>(null);
+  const broken = brokenMods.use();
+  const tryOn = (m: Mod) => {
+    setFetching(m.id);
+    void call<ModDetails>("mod_details", { id: m.id })
+      .then(
+        (d) => {
+          const file = d.files.find((f) => f.av_clean && isInstallable(f.name));
+          if (file) setTrying({ mod: m, file });
+          else onOpen(m);
+        },
+        () => onOpen(m),
+      )
+      .finally(() => setFetching(null));
+  };
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<number | null>(null);
   const [sort, setSort] = useState<Sort>("newest");
@@ -412,6 +436,7 @@ export default function Catalog({ installedIds, queued, own, onToggle, busy, onO
                     </button>
                   )}
                   <div className="tile-body">
+                    {broken.includes(m.id) && <span className="tile-broken">{t("catalog.broken")}</span>}
                     <div className="tile-title" title={m.name}>
                       {m.audio ? <button type="button" className="tile-name" onClick={() => onOpen(m)}>{m.name}</button> : m.name}
                     </div>
@@ -439,9 +464,16 @@ export default function Catalog({ installedIds, queued, own, onToggle, busy, onO
                         {t("catalog.installed")}
                       </span>
                     ) : (
-                      <button className="btn btn-sm" disabled={busy} onClick={() => onInstall(m)}>
-                        {t("drawer.install")}
-                      </button>
+                      <>
+                        {!m.audio && dressesHero(m.category) && (
+                          <button type="button" className="btn btn-sm btn-ghost" title={t("tryOn.hint")} disabled={fetching === m.id} onClick={() => tryOn(m)}>
+                            {fetching === m.id ? "…" : t("tryOn.open")}
+                          </button>
+                        )}
+                        <button className="btn btn-sm" disabled={busy} onClick={() => onInstall(m)}>
+                          {t("drawer.install")}
+                        </button>
+                      </>
                     )}
                   </div>
                 </li>
@@ -463,6 +495,11 @@ export default function Catalog({ installedIds, queued, own, onToggle, busy, onO
       )}
       </div>
       </div>
+      {trying && (
+        <Suspense fallback={null}>
+          <TryOn modId={trying.mod.id} name={trying.mod.name} file={trying.file} onClose={() => setTrying(null)} onInstall={() => (setTrying(null), onInstall(trying.mod))} />
+        </Suspense>
+      )}
     </section>
   );
 }

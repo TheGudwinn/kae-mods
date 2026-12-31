@@ -3,6 +3,8 @@ import { useTranslation } from "react-i18next";
 import { call } from "../../lib/api";
 import { humanizeError } from "../../lib/format";
 import { useGamePrefs } from "../../lib/prefs";
+import { fromCode, toCode } from "../../lib/cfgcode";
+import { stored } from "../../lib/stored";
 
 /** Commands offered for a click. Every name was read from the game's own saved variables (`machine_convars.vcfg`). */
 const LIBRARY: { group: string; items: [name: string, value: string][] }[] = [
@@ -12,6 +14,9 @@ const LIBRARY: { group: string; items: [name: string, value: string][] }[] = [
   { group: "mouse", items: [["zoom_sensitivity_ratio", "1"], ["cl_citadel_zoom_is_toggle", "1"], ["cl_cursor_scale", "1"]] },
   { group: "game", items: [["citadel_quickbuy_enable", "1"], ["citadel_english_hero_names", "1"], ["citadel_english_mod_names", "1"], ["citadel_allow_opponent_text", "0"], ["citadel_allow_ally_voice", "1"], ["citadel_show_all_purchase_toasts", "0"], ["gameinstructor_enable", "0"], ["deadlock_disable_post_match_survey", "1"], ["citadel_streaming_mode_enabled", "1"], ["hide_party_code", "1"]] },
 ];
+
+/** The config as it was before the last save, to go back after trying someone else's. */
+const before = stored<string | null>("kae.cfgBefore", null, (v): v is string | null => v === null || typeof v === "string");
 
 /** Kept while the app is open, so leaving the page does not lose the text. */
 let draft: { text: string; was: string } | null = null;
@@ -24,6 +29,9 @@ export default function Autoexec() {
   const [note, setNote] = useState(false);
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState("");
+  const [code, setCode] = useState("");
+  const [said, setSaid] = useState("");
+  const old = before.use();
   const box = useRef<HTMLTextAreaElement>(null);
   const { prefs, save } = useGamePrefs();
 
@@ -53,6 +61,7 @@ export default function Autoexec() {
     setBusy(true);
     try {
       const now = await call<string>("autoexec_write", { text, was });
+      before.set(was);
       draft = null;
       setWas(now);
       setText(now);
@@ -108,6 +117,32 @@ export default function Autoexec() {
             </button>
           )}
           {note && <span className="note" role="status">{t("autoexec.saved")}</span>}
+          {old !== null && was !== null && old !== was && text === was && (
+            <button type="button" className="btn btn-ghost" onClick={() => put(old)}>
+              {t("autoexec.back")}
+            </button>
+          )}
+        </div>
+        <div className="row">
+          <button type="button" className="btn btn-sm" disabled={!text?.trim()} onClick={() => void navigator.clipboard.writeText(toCode(text)).then(() => setSaid(t("autoexec.copied")), (e) => setSaid(String(e)))}>
+            {t("autoexec.share")}
+          </button>
+          <input className="field" value={code} placeholder={t("autoexec.paste")} aria-label={t("autoexec.paste")} onChange={(e) => setCode(e.target.value)} />
+          <button
+            type="button"
+            className="btn btn-sm"
+            disabled={!code.trim() || was === null}
+            onClick={() => {
+              const got = fromCode(code);
+              if (got === null) return setSaid(t("autoexec.badCode"));
+              put(got);
+              setCode("");
+              setSaid(t("autoexec.pasted"));
+            }}
+          >
+            {t("autoexec.take")}
+          </button>
+          {said && <span className="note" role="status">{said}</span>}
         </div>
         {prefs && (
           <label className="check">

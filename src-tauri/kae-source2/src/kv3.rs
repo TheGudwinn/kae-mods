@@ -379,6 +379,9 @@ struct Seek {
     /// Every number read so far inside the value being looked at.
     numbers: Vec<(i64, Option<(usize, u8)>)>,
     colours: Vec<Colour>,
+    /// Names whose numbers are to be found, and where those stand: name, type and address.
+    wanted: Vec<String>,
+    found: Vec<(String, u8, usize)>,
 }
 
 /// Whether a member of an effect holds a colour.
@@ -428,6 +431,41 @@ pub fn recolour(data: &[u8], change: impl Fn([u8; 3]) -> [u8; 3]) -> Result<Opti
     if done == 0 {
         return Ok(None);
     }
+    Ok(Some((repack(data, &h, &buffers)?, done, stuck)))
+}
+
+/// Writes new values over the named numbers where they stand. A number noted only in its type takes no room and
+/// cannot be given another value: that is an error, as is a name the document does not hold.
+pub fn set_numbers(data: &[u8], changes: &[(&str, f64)]) -> Result<Vec<u8>> {
+    let h = header(data)?;
+    if h.version < 4 || h.blobs > 0 {
+        return Err(bad("this kind of document cannot be changed"));
+    }
+    let wanted = changes.iter().map(|c| c.0.to_string()).collect();
+    let (root, seek, mut buffers) = read(data, Some(Seek { wanted, ..Seek::default() }))?;
+    let found = seek.map(|s| s.found).unwrap_or_default();
+    for (name, value) in changes {
+        let mine: Vec<_> = found.iter().filter(|f| f.0 == *name).collect();
+        let [(_, kind, at)] = mine.as_slice() else { return Err(bad(format!("{name}: {} places", mine.len()))) };
+        let bytes: Vec<u8> = match kind {
+            3 => (*value as i64).to_le_bytes().to_vec(),
+            4 => (*value as u64).to_le_bytes().to_vec(),
+            5 => value.to_le_bytes().to_vec(),
+            11 => (*value as i32).to_le_bytes().to_vec(),
+            12 => (*value as u32).to_le_bytes().to_vec(),
+            19 => (*value as f32).to_le_bytes().to_vec(),
+            _ => return Err(bad(format!("{name} has no room of its own"))),
+        };
+        let split = buffers.first.len();
+        let place = if *at < split { &mut buffers.first[*at..] } else { &mut buffers.second[*at - split..] };
+        place.get_mut(..bytes.len()).ok_or_else(cut)?.copy_from_slice(&bytes);
+    }
+    drop(root);
+    repack(data, &h, &buffers)
+}
+
+/// The document again with changed buffers; everything around them stays.
+fn repack(data: &[u8], h: &Header, buffers: &Buffers) -> Result<Vec<u8>> {
     let pack = |raw: &[u8]| -> Result<Vec<u8>> {
         Ok(match h.packing {
             Packing::None => raw.to_vec(),
@@ -451,7 +489,7 @@ pub fn recolour(data: &[u8], change: impl Fn([u8; 3]) -> [u8; 3]) -> Result<Opti
     out.extend(one);
     out.extend(two);
     out.extend_from_slice(data.get(old..).unwrap_or_default());
-    Ok(Some((out, done, stuck)))
+    Ok(out)
 }
 
 fn read(data: &[u8], seek: Option<Seek>) -> Result<(Kv, Option<Seek>, Buffers)> {
@@ -499,6 +537,9 @@ fn read(data: &[u8], seek: Option<Seek>) -> Result<(Kv, Option<Seek>, Buffers)> 
     let (one, two) = (first.as_ptr_range(), second.as_ptr_range());
     for (_, at) in seek.iter_mut().flat_map(|s| &mut s.colours).flatten() {
         let Some((at, _)) = at else { continue };
+        *at = if (one.start as usize..one.end as usize).contains(at) { *at - one.start as usize } else { *at - two.start as usize + first.len() };
+    }
+    for (_, _, at) in seek.iter_mut().flat_map(|s| &mut s.found).filter(|f| f.2 != 0) {
         *at = if (one.start as usize..one.end as usize).contains(at) { *at - one.start as usize } else { *at - two.start as usize + first.len() };
     }
     Ok((root, seek, Buffers { first, second }))
@@ -618,6 +659,15 @@ impl Reader<'_> {
                     let kind = self.kind()?;
                     let name = self.string()?;
                     let from = self.seek.as_ref().map_or(0, |s| s.numbers.len());
+                    let (by8, by4) = (self.main.by8.as_ptr() as usize, self.main.by4.as_ptr() as usize);
+                    if let Some(seek) = self.seek.as_mut().filter(|s| s.wanted.contains(&name)) {
+                        let at = match kind {
+                            3..=5 => by8,
+                            11 | 12 | 19 => by4,
+                            _ => 0,
+                        };
+                        seek.found.push((name.clone(), kind, at));
+                    }
                     let value = self.value(kind, false, depth + 1)?;
                     if names_colour(&name) {
                         self.keep_colour(from, &value);

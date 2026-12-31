@@ -101,6 +101,10 @@ pub async fn friends_api(state: State<'_, AppState>, method: String, path: Strin
 fn squad_path(path: &str) -> bool {
     let (path, query) = path.split_once('?').unwrap_or((path, ""));
     // `rev=` of the squad, `after=` of its chat
+    if path == "/api/health/" {
+        // which mods the current game build breaks
+        return query.is_empty() || query.strip_prefix("build=").is_some_and(|b| !b.is_empty() && b.len() < 16 && b.bytes().all(|c| c.is_ascii_digit()));
+    }
     let number = |n: &str| !n.is_empty() && n.len() < 16 && n.bytes().all(|b| b.is_ascii_digit());
     let rev = query.is_empty() || query.strip_prefix("rev=").or_else(|| query.strip_prefix("after=")).is_some_and(number);
     let rest = path.strip_prefix("/api/squads/").filter(|r| r.is_empty() || r.ends_with('/'));

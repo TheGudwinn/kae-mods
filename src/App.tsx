@@ -50,7 +50,11 @@ import Icon from "./components/Icons";
 import Select from "./components/Select";
 import Confirm, { type ConfirmState } from "./components/Confirm";
 import History, { type HistoryItem } from "./components/History";
-import SetupNav, { type Section, type SetupPage } from "./features/settings/SetupNav";
+import SetupNav, { SECTIONS, type Section, type SetupPage } from "./features/settings/SetupNav";
+import OwnFiles from "./features/city/OwnFiles";
+import { fetchBroken, shareHealth, tellBroken } from "./lib/health";
+import MovePc from "./features/settings/MovePc";
+import HeavyMods from "./features/performance/HeavyMods";
 import Compare from "./features/store/Compare";
 import TopFriends from "./features/squad/TopFriends";
 import DownloadsPop from "./features/downloads/DownloadsPop";
@@ -66,6 +70,7 @@ import TopAccount from "./features/account/TopAccount";
 import LinkInstall from "./features/community/LinkInstall";
 import SquadGate, { squadNews, type News } from "./features/squad/SquadGate";
 import { tellSquad, useSquadPlays } from "./features/squad/useSquadPlays";
+import { snapshots, takeSnapshot } from "./lib/snapshots";
 import { openSquad, teamMode, useMail } from "./features/squad/squad";
 import RailFriends, { useInvites } from "./features/squad/RailFriends";
 import HomeFriends from "./features/squad/HomeFriends";
@@ -1279,6 +1284,19 @@ export default function App() {
   const riskyMods = findSuspects(installed, contents, patchBuild, modReport).filter((x) => x.risk !== "low");
   const patchAcked = usePatchAcked(patchBuild);
   const patchBadge = patchAcked ? 0 : riskyMods.length;
+  useEffect(() => {
+    if (patchBuild) void fetchBroken(patchBuild).catch(() => {});
+  }, [patchBuild]);
+  const sharing = shareHealth.use();
+  useEffect(() => {
+    // fails quietly when the player is not signed in or the site does not know this yet
+    if (sharing && patchBuild && installed && compat.report) void tellBroken(patchBuild, installed, compat.report).catch(() => {});
+  }, [sharing, patchBuild, compat.report]);
+  // what was on is noted at the first start on a new game build, to be brought back in one click
+  useEffect(() => {
+    if (!patchBuild || !installed || installed.length === 0) return;
+    if (!snapshots.get().some((s) => s.build === patchBuild)) takeSnapshot(installed, groups, patchBuild, true);
+  }, [patchBuild, !installed]);
   // the first launcher start on a new game build repairs on its own and says what it did
   const patchFixing = useRef(false);
   useEffect(() => {
@@ -1620,6 +1638,7 @@ export default function App() {
           <Minecraft page={mcPage} onGo={(p) => crossfade(() => setMcPage(p))} />
         ) : view === "home" ? (
           <Home
+            contents={contents}
             onImportOwn={() => setDmmOpen(true)}
             onInvite={(text) => {
               const squad = squadLink(text);
@@ -1675,7 +1694,7 @@ export default function App() {
             historyKey={historyKey}
           />
         ) : view === "settings" ? (
-          setup(<Settings
+          setup(<>{section === SECTIONS[0] && <MovePc />}<Settings
             tab={section}
             game={game}
             onCheckUpdate={checkUpdate}
@@ -1684,11 +1703,11 @@ export default function App() {
               void detectGame();
               void refresh();
             }}
-          />)
+          /></>)
         ) : view === "skins" || view === "friends" ? (
           <Suspense fallback={null}><Skins key={view} team={view === "friends"} mods={installed} groups={groups} known={known} contents={contents} gameFound={!!game} onToggle={toggle} onToggleForeign={toggleForeign} onAlbum={() => setView("album")} onCity={() => setView("city")} onCreeps={() => setView("creeps")} onGoCatalog={() => setView("catalog")} onFind={(text) => { setSearch((x) => ({ text, n: x.n + 1 })); setView("catalog"); }} onChanged={() => (markChanged(), void refresh())} /></Suspense>
         ) : view === "city" ? (
-          <Suspense fallback={null}><City onBack={() => setView("skins")} /></Suspense>
+          <Suspense fallback={null}><><City onBack={() => setView("skins")} /><OwnFiles /></></Suspense>
         ) : view === "creeps" ? (
           <Suspense fallback={null}><Creeps mods={installed} foreign={foreign} onBack={() => setView("skins")} onInstallFile={installFromFile} onChanged={() => { markChanged(); void refresh(); }} /></Suspense>
         ) : view === "album" ? (
@@ -1700,10 +1719,12 @@ export default function App() {
         ) : view === "moments" ? (
           setup(<MomentsPage gameFound={!!game} gameRunning={running} onModInstalled={() => (markChanged(), void refresh())} />)
         ) : view === "performance" ? (
-          setup(<Performance />)
+          setup(<><Performance /><HeavyMods mods={installed} busy={busy} onOff={(ids) => bulkToggle(ids, [], false)} /></>)
         ) : view === "fixes" ? (
           setup(
           <Fixes
+            onSwitch={bulkToggle}
+            onRemove={bulkRemove}
             game={game}
             compat={compat}
             mods={installed}

@@ -423,6 +423,18 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
       if (String(args?.path).endsWith("invites/")) return r(args?.method === "GET" ? { invites: [{ squad: "s1", name: "Night", count: 2, from: { id: 2, name: "Ember", avatar: null } }] } : { id: "s1" });
       if (String(args?.path).endsWith("invite/")) return r({ ok: true });
       return r({ builds: [{ id: "b1", title: "Neon Night", heroes: ["Haze", "Lash"], modCount: 6, likes: 4, installs: 12, cover: null }, { id: "b2", title: "Calm sounds", heroes: [], modCount: 3, likes: 1, installs: 2, cover: null }] });
+    case "move_save":
+      return r(null);
+    case "move_read":
+      return r(JSON.stringify({ kind: "kae-move", local: {}, builds: [], autoexec: "" }));
+    case "own_files":
+      return r({ sounds: [["death", false], ["enemy", true], ["ally", false]], backgrounds: [["abrams", null], ["haze", null]] });
+    case "own_save":
+      return r({});
+    case "autoexec_read":
+      return r("fps_max 240\n");
+    case "autoexec_write":
+      return r(String(args?.text ?? ""));
     case "shared_mods":
       return r([{ id: "600001", fileId: null, name: "Demon Coat", version: "1.2" }]);
     case "squad_api":

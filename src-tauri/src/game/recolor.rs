@@ -101,6 +101,8 @@ enum Make {
     City(Vec<(&'static str, PathBuf)>),
     /// A file of the creep mod or of the game remade with the player's colours: what it is made of, and how.
     Creep(String, super::creeps::Recipe),
+    Sound(PathBuf),
+    Picture(PathBuf),
 }
 
 pub struct Job {
@@ -115,6 +117,16 @@ impl Job {
     /// `to` in the package is the file `of` of an addon or, without one, of the game.
     pub fn copy(to: &str, of: &str, addon: Option<PathBuf>, sign: String) -> Job {
         Job { texture: to.into(), make: Make::Copy(of.into()), file: addon, sign }
+    }
+
+    /// The game's sound file `to` with the player's recording in it.
+    pub fn sound(to: &str, recording: PathBuf, addon: Option<PathBuf>, sign: String) -> Job {
+        Job { texture: to.into(), make: Make::Sound(recording), file: addon, sign }
+    }
+
+    /// The texture `to` with the player's picture on the whole of it.
+    pub fn picture(to: &str, picture: PathBuf, addon: Option<PathBuf>, sign: String) -> Job {
+        Job { texture: to.into(), make: Make::Picture(picture), file: addon, sign }
     }
 
     pub fn city(texture: &str, pictures: Vec<(&'static str, PathBuf)>, addon: Option<PathBuf>, sign: String) -> Job {
@@ -208,6 +220,8 @@ pub fn build(jobs: &[Job], built: &Built, package: &Path, game_pak: &Path) -> Re
             Make::Paint(tint) => read(&j.texture).and_then(|b| paint(&j.texture, b, *tint)),
             Make::Copy(of) => read(of),
             Make::City(pictures) => read(&j.texture).and_then(|b| super::city::apply(b, pictures)),
+            Make::Sound(own) => read(&j.texture).and_then(|b| super::ownsound::put(&b, &super::ownsound::mp3(&std::fs::read(own).map_err(|e| e.to_string())?)?)),
+            Make::Picture(own) => read(&j.texture).and_then(|b| super::ownsound::paint(b, own)),
             Make::Creep(of, recipe) => read(of).and_then(|b| {
                 let mask = recipe.mask.as_deref().map(read).transpose()?;
                 super::creeps::make(b, recipe, mask)

@@ -123,6 +123,7 @@
     "modsOn": "mods on: {{count}}"
   },
   "catalog": {
+    "broken": "Broken after the patch",
     "order": "Order",
     "filters": "Filters",
     "getting": "Downloading {{pct}}%",
@@ -580,6 +581,16 @@
     "restored": "Build “{{name}}” has its previous contents again."
   },
   "settings": {
+    "move": {
+      "title": "Moving to another computer",
+      "text": "One file: your builds, what is switched on now, favourites, crosshairs and autoexec. The mods themselves are downloaded from the catalog by the build.",
+      "save": "Save the file",
+      "open": "Open a file",
+      "now": "My mods",
+      "saved": "Saved. Builds in the file: {{count}}.",
+      "done": "Done. Builds added: {{count}}. Switch the one you want on in Builds.",
+      "doneNoCfg": "Builds added: {{count}}. autoexec could not be written: check the game folder."
+    },
     "all": "All settings",
     "groupApp": "Launcher",
     "groupGame": "Game",
@@ -807,6 +818,10 @@
     "firstTitle": "Install your first mod",
     "firstText": "You can switch a mod off or remove it at any time.",
     "firstPick": "Where to start",
+    "skinDay": "Skin of the day",
+    "skinSkip": "Skip",
+    "forHeroes": "New for {{names}}",
+    "newMark": "new",
     "haveAll": "You already have every popular mod"
   },
   "status": {
@@ -830,6 +845,11 @@
     "other": "Other"
   },
   "performance": {
+    "heavy": {
+      "title": "Heavy mods",
+      "text": "Mods switched on: {{count}}, {{size}} together. Large mods load longer and take more memory. The exact price in frames cannot be read from a file.",
+      "none": "No large mods among those switched on."
+    },
     "ask": "What is wrong?",
     "trouble_frames": "Low frame rate",
     "trouble_fights": "Stutter in fights",
@@ -905,6 +925,7 @@
     "added": "“{{name}}” was added"
   },
   "fixes": {
+    "health": "Tell the site which of my mods a patch broke (mod numbers only, sign-in needed)",
     "verdictBad_one": "{{count}} thing needs attention",
     "verdictBad_other": "{{count}} things need attention",
     "verdictBadText": "What is broken and how to fix it is below.",
@@ -930,6 +951,27 @@
       "tryIt": "Start the game and check. If it did not help, find the mod to blame.",
       "nothing": "Nothing known was found. Find the mod to blame: the launcher switches mods off by halves.",
       "search": "Find the mod to blame"
+    },
+    "snap": {
+      "title": "Mod snapshots",
+      "text": "Remembers which mods are on. A snapshot is made on its own after a game update; one button brings everything back.",
+      "take": "Take a snapshot",
+      "auto": "automatic, game build {{build}}",
+      "hand": "by hand",
+      "on": "on: {{count}}",
+      "same": "That is how it is now",
+      "back": "Bring back (changes: {{count}})"
+    },
+    "tidy": {
+      "title": "Clean-up",
+      "clean": "Nothing extra was found.",
+      "copies": "Copies: {{count}}",
+      "copies_text": "The same mod is installed more than once.",
+      "hidden": "Fully covered: {{count}}",
+      "hidden_text": "Switched on, but mods above replace every file of theirs: the game shows none of it.",
+      "off": "Switched off: {{count}}",
+      "off_text": "They take space and take no part in the game.",
+      "remove": "Delete"
     },
     "stillWrong": "Still something wrong in the game?",
     "compatFine": "Models and sounds: full check",
@@ -2173,6 +2215,13 @@
     "preset_blocks": "Blocks"
   },
   "autoexec": {
+    "back": "Bring the old one back",
+    "share": "Copy as a code",
+    "copied": "Code copied: send it to a friend.",
+    "paste": "Someone's config code",
+    "take": "Look",
+    "pasted": "The config is in the editor. Read it and press Save.",
+    "badCode": "This is not a config code.",
     "title": "Your commands",
     "text": "Commands from autoexec.cfg, one per line. The settings from the “Your settings” tab are kept in it separately and are not shown here.",
     "empty": "The file is empty for now",
@@ -2563,6 +2612,23 @@
     "switchOn": "Switch on"
   },
   "city": {
+    "own": {
+      "sounds": "Own sounds",
+      "soundsText": "Your MP3 instead of the game's sound. Up to 20 seconds. Only you hear it.",
+      "slot_death": "You died",
+      "slot_enemy": "An enemy died",
+      "slot_ally": "An ally died",
+      "mine": "Your sound",
+      "games": "The game's own",
+      "chooseSound": "Choose MP3",
+      "back": "As in the game",
+      "pictures": "Own background behind a hero",
+      "picturesText": "Your picture behind the hero in the menu and on the pick screen. The hero stays as is.",
+      "hero": "Hero",
+      "choosePicture": "Choose a picture",
+      "done": "Done: you will see it in the game after it starts.",
+      "removed": "Back to the game's own."
+    },
     "title": "My city",
     "subtitle": "Your pictures on the posters, billboards and banners of the map.",
     "back": "Back",
