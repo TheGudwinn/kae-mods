@@ -2,7 +2,7 @@
 
 <h1 align="center">Kae Mods</h1>
 
-<p align="center">A free, source-available mod manager for Valve's Deadlock.<br>Install mods in one click, keep them updated and find the one a game patch broke.</p>
+<p align="center">A free, source-available mod manager for Valve's Deadlock.<br>Install mods in one click, dress up together with your squad and find the mod a game patch broke.</p>
 
 <p align="center">
   <a href="https://github.com/TheGudwinn/kae-mods/releases/latest"><img src="https://img.shields.io/github/v/release/TheGudwinn/kae-mods?style=for-the-badge&label=release&color=1b1b1f" alt="Latest release"></a>
@@ -28,26 +28,47 @@
 |---|---|
 | ![3D preview of hero skins](docs/screenshots/heroes.jpg) | ![Mod builds](docs/screenshots/builds.jpg) |
 
+| My city | Comparing mods |
+|---|---|
+| ![Own pictures on the map](docs/screenshots/city.jpg) | ![Three mods side by side](docs/screenshots/compare.jpg) |
+
 ## What it does
 
+**With friends** (Steam sign-in)
+- Squad: a lasting group of up to 6 people, joined by link. Everyone's looks on one 3D scene, mod parcels, a theme of the week and a shared album
+- Finds which of your Steam friends use Kae Mods too, invites them into the squad and shows their builds
+
+**Your heroes and your map**
+- 3D preview of hero skins with ability animations, hero posters, recolouring
+- Hero looks you can save and share as a code, and a universe album that dresses a cast of heroes from one world
+- My city: your own pictures on the posters, billboards and banners of the map
+- Creeps: your own colours for the lane troopers, on top of the KaeMods coloured creeps mod
+
 **Mods**
-- GameBanana catalog with search, categories and sorting. It is cached and opens without a connection
+- GameBanana catalog with search, filters and comparison of up to three mods. It is cached and opens without a connection
+- Translated mod descriptions, with the original one click away
 - One-click install of `.zip`, `.7z`, `.rar` and `.vpk`, with a queue you can pause
-- Enable, disable, reorder and remove mods, undo the last action
-- Updates one by one or all at once, including mods installed by other managers
-- 3D preview of hero skins with ability animations
+- Enable or disable one mod or all of them, reorder, remove and bring back
+- Updates one by one or all at once, including mods installed by other managers, and a choice of the mod's version
+- Conflicts shown side by side: you pick which mod wins
 
 **After a game patch**
 - A list of risky mods, switched off with one button and offered back when the author updates them
 - A search for the broken mod by halves
-- A camera check for hero models
+- A repair of hero models with old game data, unless the author does not allow changing the mod
+
+**The game itself**
+- Crosshair editor with presets and share codes, your own `autoexec.cfg`, ready-made graphics configs
+- Kill clips saved on their own, and your match statistics
 
 **Sharing**
-- Profiles with a one-line share code
+- Builds with a one-line share code
 - Player builds on [kaemods.cc](https://kaemods.cc/en/builds/)
 
 **Restricted networks**
 - HTTP, HTTPS and SOCKS5 proxies, mirrors and step-by-step diagnostics
+
+The interface is in English and Russian.
 
 ## Installation
 
@@ -66,10 +87,11 @@ Portable versions are next to the installers. They run without installing and do
 
 ## Safety and privacy
 
-- No telemetry. Your library stays on your computer
+- No telemetry. If you sign in with Steam, the app sends the website the catalog numbers of your installed mods; this can be turned off
+- The friend search sends only Steam account numbers and can be turned off
 - Mods are never executed: only resources are extracted from archives, with zip-slip protection and size limits
 - `gameinfo.gi` is changed minimally and backed up first, every change is journaled
-- No account is needed to install mods. Steam sign-in is only for builds, comments and likes
+- No account is needed to install mods. Steam sign-in is for builds, comments, likes and the squad
 
 <details>
 <summary><b>Which hosts the app talks to</b></summary>
@@ -78,7 +100,9 @@ Portable versions are next to the installers. They run without installing and do
 |---|---|
 | `gamebanana.com`, `images.gamebanana.com` | Catalog and downloads |
 | `api.deadlock-api.com`, `assets-bucket.deadlock-api.com` | Heroes, pictures and statistics |
-| `kaemods.cc` | Player builds, news, sign-in and sync if you turn it on |
+| `kaemods.cc` | Player builds, news, sign-in, sync, squad and friends |
+| `clients5.google.com` | Translating mod descriptions; only the description is sent |
+| `avatars.steamstatic.com` | Pictures of Steam friends |
 | `github.com`, `raw.githubusercontent.com` | Updates (can be turned off), collections |
 | Modrinth, CurseForge, Mojang, Microsoft, mod loader and Java servers | Minecraft section of the full edition only |
 
