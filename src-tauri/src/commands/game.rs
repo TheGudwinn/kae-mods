@@ -216,7 +216,7 @@ fn load_keep(state: &AppState) -> crate::game::compat::Keep {
 /// Keeps the hero models of these addon files as the author made them (`on`), or lets them be repaired again.
 /// Only the choice is written; `repair_models` brings the package in line with it.
 #[tauri::command]
-pub async fn keep_original(state: State<'_, AppState>, files: Vec<String>, on: bool) -> Result<(), String> {
+pub async fn keep_original(state: State<'_, AppState>, files: Vec<String>, on: bool, part: Option<String>) -> Result<(), String> {
     let _guard = state.busy.lock().await;
     if game_running().await {
         return Err("game_running".into());
@@ -228,10 +228,29 @@ pub async fn keep_original(state: State<'_, AppState>, files: Vec<String>, on: b
         let names: std::collections::HashSet<String> = files.iter().map(|f| plain(f)).collect();
         let addons: Vec<_> = crate::library::scan::scan_addons(&g.addons_dir).map_err(err)?.into_iter().filter(|a| names.contains(&plain(&a.file_name))).collect();
         for m in crate::game::compat::model_marks(&addons) {
-            if on {
-                keep.insert(m);
-            } else {
-                keep.remove(&m);
+            match &part {
+                Some(p) if crate::game::compat::PARTS.contains(&p.as_str()) => {
+                    // one fix only; «all of them» written earlier becomes the single ones
+                    if keep.remove(&m) {
+                        keep.extend(crate::game::compat::PARTS.iter().map(|p| format!("{m}#{p}")));
+                    }
+                    if on {
+                        keep.insert(format!("{m}#{p}"));
+                    } else {
+                        keep.remove(&format!("{m}#{p}"));
+                    }
+                }
+                Some(_) => return Err("unknown part".into()),
+                None => {
+                    for p in crate::game::compat::PARTS {
+                        keep.remove(&format!("{m}#{p}"));
+                    }
+                    if on {
+                        keep.insert(m);
+                    } else {
+                        keep.remove(&m);
+                    }
+                }
             }
         }
         crate::install::gameinfo::write_atomic(&path, &serde_json::to_vec(&keep).map_err(err)?).map_err(err)
@@ -265,6 +284,63 @@ pub async fn scan_compat(state: State<'_, AppState>) -> Result<crate::game::comp
             rep.findings.push(crate::game::compat::CompatFinding { kind: "compat_stale".into(), severity: "warn", model: pkg.display().to_string(), mods: vec![] });
         }
         Ok(rep)
+    })
+    .await
+    .map_err(err)?
+}
+
+/// The newest repair that has not been taken back.
+fn last_repair(entries: &[crate::install::journal::Entry]) -> Option<String> {
+    entries.iter().rev().find(|e| !e.rolled_back && e.batch.starts_with("repair-camera-")).map(|e| e.batch.clone())
+}
+
+/// Whether there is a repair of the models and texts that can be taken back.
+#[tauri::command]
+pub async fn can_undo_repair(state: State<'_, AppState>) -> Result<bool, String> {
+    let _guard = state.busy.lock().await;
+    Ok(last_repair(&Journal::open(&dirs(&state).journal).entries().map_err(err)?).is_some())
+}
+
+/// Takes the newest repair back: the package and gameinfo.gi return to what they were before it.
+#[tauri::command]
+pub async fn undo_repair(state: State<'_, AppState>) -> Result<(), String> {
+    let _guard = state.busy.lock().await;
+    if game_running().await {
+        return Err("game_running".into());
+    }
+    let path = dirs(&state).journal;
+    tokio::task::spawn_blocking(move || {
+        let journal = Journal::open(path);
+        let batch = last_repair(&journal.entries().map_err(err)?).ok_or("nothing_to_undo")?;
+        journal.rollback_batch(&batch).map_err(err)?;
+        Ok::<_, String>(())
+    })
+    .await
+    .map_err(err)?
+}
+
+/// Uses the game's own sound list instead of the copy this mod file has at `path` (`on`), or the mod's again.
+#[tauri::command]
+pub async fn use_game_sounds(state: State<'_, AppState>, file: String, path: String, on: bool) -> Result<(), String> {
+    let _guard = state.busy.lock().await;
+    if game_running().await {
+        return Err("game_running".into());
+    }
+    let g = game(&state)?;
+    let (keep_file, mut keep) = (keep_path(&state), load_keep(&state));
+    tokio::task::spawn_blocking(move || {
+        let addons = crate::library::scan::scan_addons(&g.addons_dir).map_err(err)?;
+        let addon = addons.iter().find(|a| a.file_name == file).ok_or("no such mod file")?;
+        let data = crate::install::vpk::read_vpk_entries(&addon.path)?;
+        let entry = data.entries.iter().find(|e| e.path == path).ok_or("no such file in the mod")?;
+        let bytes = crate::install::vpk::read_entry(&addon.path, &data, entry)?;
+        let mark = crate::game::overlay::game_mark(&crate::install::journal::content_hash(&bytes));
+        if on {
+            keep.insert(mark);
+        } else {
+            keep.remove(&mark);
+        }
+        crate::install::gameinfo::write_atomic(&keep_file, &serde_json::to_vec(&keep).map_err(err)?).map_err(err)
     })
     .await
     .map_err(err)?

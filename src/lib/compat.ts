@@ -16,12 +16,18 @@ export type CompatReport = {
   off: FixedMod[];
   /** Mods only their author can bring up to date. */
   stuck: FixedMod[];
+  /** The fixes each mod's models need, one by one, and whether each is switched on. */
+  parts: { file: string; part: FixPart; on: boolean }[];
+  /** Texts, sound lists and layouts of the enabled mods that are older than the game's. */
+  data: DataFix[];
   details: { mods_scanned: number; mods_unreadable: string[]; hero_models: number; models_looked_into: number; skipped: [string, string, string][] };
 };
+export type FixPart = "camera" | "sound" | "limbs";
+export type DataFix = { file: string; path: string; kind: "text_old" | "events_old" | "hud_old"; missing: number; state: "needs" | "fixed" | "offered" };
 export type RepairResult = { fixed: string[]; skipped: [string, string][]; /** Nothing was repaired, the package was only switched back on. */ reconnected?: boolean };
 
 /** Findings about a model itself: its camera or its movement sounds. */
-export const isModelFault = (kind: string) => kind.startsWith("camera_") || kind === "sound_tags_old";
+export const isModelFault = (kind: string) => kind.startsWith("camera_") || kind === "sound_tags_old" || kind === "sound_tags_missing";
 
 export type ModRepair = { name: string; state: "needs" | "off" | "stuck" | "fixed" | "kept"; files: string[]; kinds: string[]; models: string[] };
 
@@ -80,14 +86,19 @@ export type Compat = {
   scan: () => Promise<void>;
   repair: () => Promise<void>;
   fix: () => Promise<AutoFix>;
-  /** Keeps the models of these files as the author made them, or allows the repair again. */
-  keep: (files: string[], on: boolean) => Promise<void>;
+  /** Keeps the models of these files as the author made them, or allows the repair again; `part`: one fix only. */
+  keep: (files: string[], on: boolean, part?: FixPart) => Promise<void>;
+  /** Uses the game's sound list instead of the mod's older copy, or the mod's again. */
+  gameSounds: (file: string, path: string, on: boolean) => Promise<void>;
+  /** Takes the newest repair back and stops repairing without a click, so it does not come back. */
+  undoRepair: () => Promise<void>;
+  canUndo: boolean;
 };
 
 export const shortName = (n: string) => n.replace(/\.disabled$/i, "");
 
 /** Findings the repair can act on. */
-export const isFixable = (f: CompatFinding) => isModelFault(f.kind) || f.kind === "package_inactive" || f.kind === "compat_stale";
+export const isFixable = (f: CompatFinding) => isModelFault(f.kind) || f.kind === "text_old" || f.kind === "events_old" || f.kind === "package_inactive" || f.kind === "compat_stale";
 
 /** Whether the mod made of these files (names as in the addons folder) needs the repair or has had it; null when it is fine. */
 export function camStateOf(report: CompatReport | null, files: string[]): CamState | null {
@@ -119,6 +130,7 @@ export function useCompat(): Compat {
   const [repairing, setRepairing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<RepairResult | null>(null);
+  const [canUndo, setCanUndo] = useState(false);
   const running = useRef(false);
   const again = useRef(false);
   const cleaned = useRef(false); // an out-of-date package was already cleaned automatically for this state
@@ -140,6 +152,7 @@ export function useCompat(): Compat {
         });
         const r = await call<CompatReport>("scan_compat");
         setReport(r);
+        setCanUndo(await call<boolean>("can_undo_repair").catch(() => false));
         // a package made from mods that have changed since overrides the real models and shows up as red shapes
         // in the game: rebuild it at once, without waiting for a click
         // the same when the game was updated or another manager's search path put the package out of play
@@ -181,7 +194,7 @@ export function useCompat(): Compat {
 
   /** Looks now and repairs what can be repaired. */
   const fix = useCallback(async (): Promise<AutoFix> => {
-    const faulty = (r: CompatReport) => r.findings.filter((f) => isModelFault(f.kind)).flatMap((f) => f.mods);
+    const faulty = (r: CompatReport) => r.findings.filter((f) => isModelFault(f.kind) || f.kind === "text_old" || f.kind === "events_old").flatMap((f) => f.mods);
     let r = await call<CompatReport>("scan_compat");
     let fixed: string[] = [];
     if (r.findings.some(isFixable)) {
@@ -196,14 +209,14 @@ export function useCompat(): Compat {
     return { fixed, stuck: r.stuck.map((x) => x.file).filter((f) => !/\.disabled$/i.test(f)) };
   }, []);
 
-  const keep = useCallback(async (files: string[], on: boolean) => {
+  const keep = useCallback(async (files: string[], on: boolean, part?: FixPart) => {
     setRepairing(true);
     setError(null);
     setDone(null);
     try {
-      await call("keep_original", { files, on });
-      // the repaired copy has to leave the package for the original to show
-      if (on) await call("repair_models", { auto: true });
+      await call("keep_original", { files, on, part });
+      // the repaired copy has to leave the package for the original to show, or be made again with one fix less
+      await call("repair_models", { auto: !(part && !on) });
       await scan();
     } catch (e) {
       setError(humanizeError(t, e));
@@ -211,6 +224,39 @@ export function useCompat(): Compat {
       setRepairing(false);
     }
   }, [scan, t]);
+
+  const change = useCallback(
+    async (run: () => Promise<unknown>) => {
+      setRepairing(true);
+      setError(null);
+      setDone(null);
+      try {
+        await run();
+        await scan();
+      } catch (e) {
+        setError(humanizeError(t, e));
+      } finally {
+        setRepairing(false);
+      }
+    },
+    [scan, t],
+  );
+  const gameSounds = useCallback(
+    (file: string, path: string, on: boolean) =>
+      change(async () => {
+        await call("use_game_sounds", { file, path, on });
+        await call("repair_models", { auto: false });
+      }),
+    [change],
+  );
+  const undoRepair = useCallback(
+    () =>
+      change(async () => {
+        autoFix.set(false);
+        await call("undo_repair");
+      }),
+    [change],
+  );
 
   // The game updates while the launcher is open or closed: scan at start and when the window is used again
   // (at most every ten minutes), so a package an update put out of play is rebuilt without a click.
@@ -226,5 +272,5 @@ export function useCompat(): Compat {
     return () => window.removeEventListener("focus", onFocus);
   }, [scan]);
 
-  return { report, scanning, repairing, error, done, scan, repair, fix, keep };
+  return { report, scanning, repairing, error, done, scan, repair, fix, keep, gameSounds, undoRepair, canUndo };
 }

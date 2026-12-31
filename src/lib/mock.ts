@@ -385,7 +385,7 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
     case "sync_recolors":
       return r({ changed: false, shown: [], skipped: [] });
     case "scan_compat":
-      return r({ findings: [{ kind: "sound_tags_old", severity: "warn", model: "models/heroes_wip/necro/necro.vmdl_c", mods: ["pak05_dir.vpk"] }], fixed: [{ file: "pak07_dir.vpk", models: ["models/heroes_staging/archer/archer.vmdl_c"] }], kept: [{ file: "pak02_dir.vpk", models: ["models/heroes_wip/ivy/ivy.vmdl_c"] }], off: [], stuck: [], details: { mods_scanned: 4, hero_models: 1, models_looked_into: 1, mods_unreadable: [], skipped: [] } });
+      return r({ findings: [{ kind: "sound_tags_old", severity: "warn", model: "models/heroes_wip/necro/necro.vmdl_c", mods: ["pak05_dir.vpk"] }], fixed: [{ file: "pak07_dir.vpk", models: ["models/heroes_staging/archer/archer.vmdl_c"] }], kept: [{ file: "pak02_dir.vpk", models: ["models/heroes_wip/ivy/ivy.vmdl_c"] }], off: [], stuck: [], parts: [{ file: "pak07_dir.vpk", part: "camera" as const, on: true }, { file: "pak07_dir.vpk", part: "sound" as const, on: true }], data: [{ file: "pak03_dir.vpk", path: "resource/localization/citadel_heroes/citadel_heroes_english.txt", kind: "text_old" as const, missing: 25, state: "needs" as const }, { file: "pak04_dir.vpk", path: "soundevents/ui.vsndevts_c", kind: "events_old" as const, missing: 3, state: "offered" as const }, { file: "pak05_dir.vpk", path: "panorama/layout/hud.vxml_c", kind: "hud_old" as const, missing: 4, state: "needs" as const }], details: { mods_scanned: 4, hero_models: 1, models_looked_into: 1, mods_unreadable: [], skipped: [] } });
     case "describe_installed":
       return r([...CONTENTS, ...albumContents()]);
     case "portable_code":

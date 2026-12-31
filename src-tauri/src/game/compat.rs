@@ -14,7 +14,8 @@
 //! It also reports hero models several enabled mods replace, and models this reader cannot look into
 //! (scan details only). A finding is a hint, not proof of a defect; the page says so.
 use super::kv3::Kv3;
-use super::resource::{block, block_table, contains, data_block, key_values, kv3_strings, replace_block_at, with_key_values};
+use super::overlay::{self, DataFix};
+use super::resource::{add_reference, block, block_table, contains, data_block, key_values, kv3_strings, replace_block_at, with_key_values};
 use super::rig::{self, Basis};
 use crate::install::journal::content_hash;
 use crate::install::vpk::{read_entry, read_vpk_entries, VpkData};
@@ -53,6 +54,13 @@ pub struct FixedMod {
     pub models: Vec<String>,
 }
 
+#[derive(Debug, Clone, Serialize, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Part {
+    pub file: String,
+    pub part: &'static str,
+    pub on: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Default)]
 pub struct CompatReport {
     pub findings: Vec<CompatFinding>,
@@ -64,6 +72,10 @@ pub struct CompatReport {
     pub off: Vec<FixedMod>,
     /// Mods with models that are out of date and that the repair cannot change: only the author can.
     pub stuck: Vec<FixedMod>,
+    /// The fixes each mod's models need, one by one, and whether each is switched on.
+    pub parts: Vec<Part>,
+    /// Texts, sound lists and layouts the enabled mods carry that are older than the game's.
+    pub data: Vec<DataFix>,
     pub details: ScanDetails,
 }
 
@@ -93,32 +105,41 @@ pub struct Analysis {
     pub ik_bones: usize,
     /// The movement sounds are listed under the name the game no longer reads.
     pub sound: bool,
+    /// The model lists no movement sounds at all, though the game's model does.
+    pub silent: bool,
     /// Why the camera points could not be compared, when they could not.
     pub note: Option<String>,
 }
 
 impl Analysis {
     pub fn needs_repair(&self) -> bool {
-        self.cam != Cam::Ok || self.basis == Basis::Rotated || self.ik_bones > 0 || self.sound
+        self.cam != Cam::Ok || self.basis == Basis::Rotated || self.ik_bones > 0 || self.sound || self.silent
     }
 }
 
 /// Findings the repair can act on.
 pub fn is_repairable(kind: &str) -> bool {
-    kind.starts_with("camera_") || kind == SOUND_KIND
+    kind.starts_with("camera_") || kind == SOUND_KIND || kind == SILENT_KIND || kind == "text_old" || kind == "events_old"
 }
 
 const SOUND_KIND: &str = "sound_tags_old";
+const SILENT_KIND: &str = "sound_tags_missing";
+/// The fixes a player can switch off one by one.
+pub const PARTS: [&str; 3] = ["camera", "sound", "limbs"];
 const SOUND_OLD: &str = "\n\tCitadelTaggedSoundSettings_t =";
 const SOUND_NEW: &str = "\n\tTaggedSoundSettings_t =";
 
 /// The sound tables a model lists under the old name. `None` unless the text has that one block, no block of the
 /// new name, and nothing in it but table references: anything else is not understood well enough to touch.
 fn old_sound_tables(kv: &str) -> Option<Vec<String>> {
+    sound_tables(kv, SOUND_OLD)
+}
+
+fn sound_tables(kv: &str, mark: &str) -> Option<Vec<String>> {
     if kv.matches("TaggedSoundSettings_t").count() != 1 {
         return None;
     }
-    let body = &kv[kv.find(SOUND_OLD)? + SOUND_OLD.len()..];
+    let body = &kv[kv.find(mark)? + mark.len()..];
     let body = body[..body.find("\n\t}")?].trim().strip_prefix('{')?.trim().strip_prefix("m_taggedSounds")?;
     let list = body.trim().strip_prefix('=')?.trim().strip_prefix('[')?.strip_suffix(']')?;
     let mut out = Vec::new();
@@ -144,6 +165,35 @@ fn sound_fix(model: &[u8], kv: &str, game_kv: &str) -> Option<Vec<String>> {
     }
     let loaded = block(model, *b"RERL")?;
     old_sound_tables(kv).filter(|t| t.iter().all(|p| contains(loaded, p.as_bytes())))
+}
+
+/// The resources a model needs, as its `RERL` block lists them: (id, path).
+fn references(res: &[u8]) -> Vec<(u64, String)> {
+    let Some(list) = block(res, *b"RERL") else { return vec![] };
+    let word = |o: usize| list.get(o..o + 4).map(|b| u32::from_le_bytes(b.try_into().unwrap()) as usize);
+    let (Some(first), Some(count)) = (word(0), word(4)) else { return vec![] };
+    (0..count.min(100_000))
+        .filter_map(|i| {
+            let e = first + i * 16;
+            let id = u64::from_le_bytes(list.get(e..e + 8)?.try_into().ok()?);
+            let tail = list.get(e + 8 + word(e + 8)?..)?;
+            Some((id, String::from_utf8(tail[..tail.iter().position(|c| *c == 0)?].to_vec()).ok()?))
+        })
+        .collect()
+}
+
+/// The sound block of the game's model, for a model that lists no sounds at all: the block's text and the resources
+/// it names.
+fn silent_fix(model: &[u8], kv: &str, game: &[u8], game_kv: &str) -> Option<(String, Vec<(u64, String)>)> {
+    if kv.contains("TaggedSoundSettings_t") || block(model, *b"RERL").is_none() {
+        return None;
+    }
+    let tables = sound_tables(game_kv, SOUND_NEW)?;
+    let from = game_kv.find(SOUND_NEW)? + 1;
+    let to = from + game_kv[from..].find("\n\t}")? + 3;
+    let known = references(game);
+    let refs = tables.iter().map(|t| known.iter().find(|r| r.1 == *t).cloned()).collect::<Option<Vec<_>>>()?;
+    Some((format!("{}\n", &game_kv[from..to]), refs))
 }
 
 /// Names listed by a camera block.
@@ -189,7 +239,8 @@ pub fn analyze(model: &[u8], game: &[u8]) -> Result<Analysis, String> {
         (_, Err(e)) => (Basis::Unknown, Some(format!("game mesh data: {e}"))),
     };
     let ik_bones = ik_fixes_of(model, game).map(|f| f.len()).unwrap_or(0);
-    Ok(Analysis { cam, basis, ik_bones, sound, note })
+    let silent = silent_fix(model, &kv, game, &game_kv).is_some();
+    Ok(Analysis { cam, basis, ik_bones, sound, silent, note })
 }
 
 /// Opens the game's `pak01_dir.vpk` for comparisons.
@@ -230,6 +281,25 @@ fn drop_unused(by_model: &BTreeMap<String, Vec<String>>, found: &mut BTreeMap<(S
     by_model.keys().filter(|m| winner(m).is_some_and(|w| covered.contains(&(m.to_string(), w.clone())))).cloned().collect()
 }
 
+/// The analysis without the fixes the player switched off for this model. `None`: the whole model stays as it is.
+/// The second value lists the parts the model needs and whether each is on.
+fn chosen(mut an: Analysis, hash: &str, keep: &Keep) -> (Option<Analysis>, Vec<(&'static str, bool)>) {
+    let needs = [an.cam != Cam::Ok || an.basis == Basis::Rotated, an.sound || an.silent, an.ik_bones > 0];
+    let all = keep.contains(hash);
+    let parts: Vec<(&'static str, bool)> = PARTS.iter().zip(needs).filter(|(_, n)| *n).map(|(p, _)| (*p, !all && !keep.contains(&format!("{hash}#{p}")))).collect();
+    for (part, on) in &parts {
+        if !on {
+            match *part {
+                "camera" => (an.cam, an.basis) = (Cam::Ok, Basis::Unknown),
+                "sound" => (an.sound, an.silent) = (false, false),
+                _ => an.ik_bones = 0,
+            }
+        }
+    }
+    let any = parts.iter().any(|p| p.1);
+    (any.then_some(an), parts)
+}
+
 /// Which models are not to be repaired: SHA-256 of the model as the mod has it. A new version of the mod is a new
 /// model, so it is offered the repair again.
 pub type Keep = BTreeSet<String>;
@@ -262,7 +332,7 @@ pub fn scan(addons: &[ExistingAddon], package: Option<&Path>, game_pak: Option<&
     let mut pkg: BTreeMap<String, Vec<u8>> = BTreeMap::new();
     if let Some(p) = package.filter(|p| p.exists()) {
         if let Ok(d) = read_vpk_entries(p) {
-            for e in d.entries.iter().filter(|e| is_hero_model(&e.path)) {
+            for e in &d.entries {
                 if let Ok(b) = read_entry(p, &d, e) {
                     pkg.insert(e.path.clone(), b);
                 }
@@ -304,10 +374,18 @@ pub fn scan(addons: &[ExistingAddon], package: Option<&Path>, game_pak: Option<&
             // against the game's own model when it is available
             if let Some((games, g)) = game.as_ref().and_then(|g| g.model(&e.path).map(|m| (g, m))) {
                 match games.analyze(&bytes, &g, &data) {
-                    Ok(an) if an.needs_repair() && !keep.is_empty() && keep.contains(&content_hash(&bytes)) => {
-                        kept.entry(a.file_name.clone()).or_default().insert(e.path.clone());
-                    }
                     Ok(an) => {
+                        let an = if an.needs_repair() {
+                            let (left, parts) = chosen(an.clone(), &content_hash(&bytes), keep);
+                            rep.parts.extend(parts.into_iter().map(|(part, on)| Part { file: a.file_name.clone(), part, on }));
+                            let Some(left) = left else {
+                                kept.entry(a.file_name.clone()).or_default().insert(e.path.clone());
+                                continue;
+                            };
+                            left
+                        } else {
+                            an
+                        };
                         if an.needs_repair() {
                             match patch_model(&bytes, &g, &an) {
                                 Ok(b) => {
@@ -336,6 +414,9 @@ pub fn scan(addons: &[ExistingAddon], package: Option<&Path>, game_pak: Option<&
                         if an.sound {
                             found.entry((e.path.clone(), SOUND_KIND)).or_default().push(a.file_name.clone());
                         }
+                        if an.silent {
+                            found.entry((e.path.clone(), SILENT_KIND)).or_default().push(a.file_name.clone());
+                        }
                         if an.ik_bones > 0 {
                             found.entry((e.path.clone(), "camera_skeleton_ik")).or_default().push(a.file_name.clone());
                         }
@@ -363,9 +444,13 @@ pub fn scan(addons: &[ExistingAddon], package: Option<&Path>, game_pak: Option<&
             if !an.needs_repair() {
                 continue;
             }
-            let list = if keep.contains(&content_hash(&bytes)) {
-                &mut kept
-            } else if patch_model(&bytes, &g, &an).is_ok() {
+            let (left, parts) = chosen(an, &content_hash(&bytes), keep);
+            rep.parts.extend(parts.into_iter().map(|(part, on)| Part { file: a.file_name.clone(), part, on }));
+            let Some(an) = left else {
+                kept.entry(a.file_name.clone()).or_default().insert(e.path.clone());
+                continue;
+            };
+            let list = if patch_model(&bytes, &g, &an).is_ok() {
                 &mut off
             } else {
                 &mut stuck
@@ -388,9 +473,27 @@ pub fn scan(addons: &[ExistingAddon], package: Option<&Path>, game_pak: Option<&
         }
     }
     // a model in the package that no mod needs any more would replace the real one in the game
-    for model in pkg.keys().filter(|m| !supported.contains(*m)) {
+    for model in pkg.keys().filter(|m| is_hero_model(m) && !supported.contains(*m)) {
         rep.findings.push(CompatFinding { kind: "compat_stale".into(), severity: "warn", model: model.clone(), mods: vec![] });
     }
+    if let Some(gp) = game_pak {
+        let (data, want) = overlay::scan(addons, gp, &pkg, keep);
+        for path in pkg.keys().filter(|p| !is_hero_model(p) && !want.contains_key(*p)) {
+            rep.findings.push(CompatFinding { kind: "compat_stale".into(), severity: "warn", model: path.clone(), mods: vec![] });
+        }
+        for d in &data {
+            match d.state {
+                "needs" => rep.findings.push(CompatFinding { kind: d.kind.into(), severity: "warn", model: d.path.clone(), mods: vec![d.file.clone()] }),
+                "fixed" => {
+                    fixed.entry(d.file.clone()).or_default().insert(d.path.clone());
+                }
+                _ => {}
+            }
+        }
+        rep.data = data;
+    }
+    rep.parts.sort();
+    rep.parts.dedup();
     rep.kept = kept.into_iter().map(|(file, models)| FixedMod { file, models: models.into_iter().collect() }).collect();
     rep.fixed = fixed.into_iter().map(|(file, models)| FixedMod { file, models: models.into_iter().collect() }).collect();
     for (model, mods) in by_model {
@@ -508,9 +611,21 @@ pub fn patch_model(model: &[u8], game: &[u8], an: &Analysis) -> Result<Vec<u8>, 
         let idx = block_table(&out).and_then(|t| t.iter().rposition(|b| b.0 == *b"DATA")).ok_or("no data block")?;
         out = replace_block_at(&out, idx, &new_blk)?;
     }
+    if an.silent {
+        let blk = data_block(&out).ok_or("no data block")?;
+        let kv = key_values(blk)?;
+        let (text, refs) = silent_fix(model, &kv_of(model)?, game, &kv_of(game)?).ok_or("the game's sounds cannot be taken over")?;
+        let close = kv.rfind('}').ok_or("text cannot take the sounds")?;
+        let new_blk = with_key_values(blk, &format!("{}{text}{}", &kv[..close], &kv[close..]))?;
+        let idx = block_table(&out).and_then(|t| t.iter().rposition(|b| b.0 == *b"DATA")).ok_or("no data block")?;
+        out = replace_block_at(&out, idx, &new_blk)?;
+        for (id, path) in refs {
+            out = add_reference(out, id, &path)?;
+        }
+    }
     // read it back the way the game will
     let again = analyze(&out, game)?;
-    if again.cam != Cam::Ok || again.basis == Basis::Rotated || again.ik_bones > 0 || (an.sound && (again.sound || !kv_of(&out)?.contains(SOUND_NEW))) {
+    if again.cam != Cam::Ok || again.basis == Basis::Rotated || again.ik_bones > 0 || (an.sound && (again.sound || !kv_of(&out)?.contains(SOUND_NEW))) || (an.silent && (again.silent || !kv_of(&out)?.contains(SOUND_NEW))) {
         return Err(format!("the result does not read back ({again:?})"));
     }
     Ok(out)
@@ -563,7 +678,10 @@ pub fn repair_models(game_pak: &Path, addons: &[ExistingAddon], only: Option<&BT
                 continue;
             }
         };
-        let result = games.analyze(&m_bytes, &g_bytes, &data).and_then(|an| if an.needs_repair() { patch_model(&m_bytes, &g_bytes, &an) } else { Err("nothing to repair".into()) });
+        let result = games.analyze(&m_bytes, &g_bytes, &data).and_then(|an| match chosen(an, &content_hash(&m_bytes), keep).0 {
+            Some(an) if an.needs_repair() => patch_model(&m_bytes, &g_bytes, &an),
+            _ => Err("nothing to repair".into()),
+        });
         match result {
             Ok(bytes) => {
                 files.push((model.to_string(), bytes));
@@ -571,6 +689,12 @@ pub fn repair_models(game_pak: &Path, addons: &[ExistingAddon], only: Option<&BT
             }
             Err(why) => skip(&mut rep, &why),
         }
+    }
+    // completed texts, and the game's sound lists where the player asked for them
+    let (_, want) = overlay::scan(addons, game_pak, &BTreeMap::new(), keep);
+    for (path, bytes) in want.into_iter().filter(|(p, _)| only.is_none_or(|o| o.contains(p))) {
+        rep.fixed.push(path.clone());
+        files.push((path, bytes));
     }
     files.sort_by(|a, b| a.0.cmp(&b.0));
     Ok((files, rep))
@@ -721,6 +845,7 @@ mod tests {
     /// Repairs the real mods into a package under `REPAIR_OUT`; the game folder is only read.
     #[test]
     fn real_repair() {
+        let squash = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
         let (Ok(dir), Ok(out)) = (std::env::var("DEADLOCK_ADDONS"), std::env::var("REPAIR_OUT")) else { return };
         let addons_dir = PathBuf::from(dir);
         let game_pak = addons_dir.parent().unwrap().join("pak01_dir.vpk");
@@ -739,14 +864,21 @@ mod tests {
         assert_eq!(left.iter().filter(|f| f.kind == "compat_stale").count(), 0);
         let no_camera = |kv: &str| camera_block(kv).map_or(kv.to_string(), |b| kv.replacen(&b, "", 1));
         let mut renamed = 0;
-        for (model, bytes) in &files {
+        let no_sounds = |kv: &str| match kv.find("\n\tTaggedSoundSettings_t") {
+            Some(a) => kv[a..].find("\n\t}").map_or(kv.to_string(), |e| format!("{}{}", &kv[..a], &kv[a + e + 3..])),
+            None => kv.to_string(),
+        };
+        for (model, bytes) in files.iter().filter(|(p, _)| is_hero_model(p)) {
             let new = kv_of(bytes).unwrap();
             let same = addons.iter().filter(|a| !a.disabled).filter_map(|a| {
                 let d = read_vpk_entries(&a.path).ok()?;
                 kv_of(&read_entry(&a.path, &d, d.entries.iter().find(|e| e.path == *model)?).ok()?).ok()
             });
             let same: Vec<String> = same.collect();
-            assert!(same.iter().any(|old| no_camera(old) == no_camera(&new) || no_camera(&old.replacen(SOUND_OLD, SOUND_NEW, 1)) == no_camera(&new)), "{model}");
+            assert!(same.iter().any(|old| no_camera(old) == no_camera(&new) || no_camera(&old.replacen(SOUND_OLD, SOUND_NEW, 1)) == no_camera(&new) || (!old.contains("TaggedSoundSettings_t") && squash(&no_camera(old)) == squash(&no_camera(&no_sounds(&new))))), "{model}");
+            if same.iter().any(|old| !old.contains("TaggedSoundSettings_t")) && new.contains(SOUND_NEW) {
+                eprintln!("added sounds {model}: {}", &new[new.find("TaggedSoundSettings_t").unwrap_or(0)..]);
+            }
             if new.contains(SOUND_NEW) && same.iter().any(|old| old.contains(SOUND_OLD)) {
                 renamed += 1;
                 eprintln!("sounds {model}");
@@ -822,6 +954,12 @@ mod tests {
         }
         for s in &r.details.skipped {
             eprintln!("skipped {s:?}");
+        }
+        for d in &r.data {
+            eprintln!("data {d:?}");
+        }
+        for x in &r.stuck {
+            eprintln!("stuck {x:?}");
         }
         assert!(r.details.models_looked_into > 0);
     }

@@ -425,6 +425,43 @@ pub fn replace_block_at(res: &[u8], idx: usize, new: &[u8]) -> Result<Vec<u8>, S
     Ok(out)
 }
 
+/// The resource with `path` in its list of the files it needs (`RERL`), if it is not there already.
+pub fn add_reference(res: Vec<u8>, id: u64, path: &str) -> Result<Vec<u8>, String> {
+    let bad = || "reference list".to_string();
+    let t = block_table(&res).ok_or_else(bad)?;
+    let at = t.iter().position(|b| b.0 == *b"RERL").ok_or_else(bad)?;
+    let list = &res[t[at].1..t[at].1 + t[at].2];
+    let word = |o: usize| u32_at(list, o).map(|v| v as usize).ok_or_else(bad);
+    let (first, count) = (word(0)?, word(4)?);
+    let mut entries = Vec::with_capacity(count + 1);
+    for i in 0..count {
+        let e = first + i * 16;
+        let id = u64::from_le_bytes(list.get(e..e + 8).ok_or_else(bad)?.try_into().unwrap());
+        let name = e + 8 + word(e + 8)?;
+        let tail = list.get(name..).ok_or_else(bad)?;
+        let len = tail.iter().position(|c| *c == 0).ok_or_else(bad)?;
+        entries.push((id, tail[..len].to_vec()));
+    }
+    if entries.iter().any(|e| e.1 == path.as_bytes()) {
+        return Ok(res);
+    }
+    entries.push((id, path.as_bytes().to_vec()));
+    let mut out = Vec::new();
+    out.extend_from_slice(&8u32.to_le_bytes());
+    out.extend_from_slice(&(entries.len() as u32).to_le_bytes());
+    let mut name = 8 + entries.len() * 16;
+    for (i, (id, text)) in entries.iter().enumerate() {
+        out.extend_from_slice(&id.to_le_bytes());
+        out.extend_from_slice(&((name - (8 + i * 16 + 8)) as u64).to_le_bytes());
+        name += text.len() + 1;
+    }
+    for (_, text) in &entries {
+        out.extend_from_slice(text);
+        out.push(0);
+    }
+    replace_block_at(&res, at, &out)
+}
+
 pub fn contains(hay: &[u8], needle: &[u8]) -> bool {
     !needle.is_empty() && hay.windows(needle.len()).any(|w| w == needle)
 }

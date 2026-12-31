@@ -2,12 +2,13 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { call, type AddonContent, type Finding, type InstalledMod, type UpdateReport } from "../../lib/api";
 import Bisect from "./Bisect";
+import ErrorFix from "./ErrorFix";
 import type { BisectApi } from "../../lib/bisect";
 import { groupTitle, type ForeignGroup } from "../../lib/foreign";
 import type { CachedMod } from "../../lib/modcache";
 import { ackPatch, findSuspects, usePatchAcked } from "../../lib/patch";
 import { humanizeError } from "../../lib/format";
-import { autoFix, isFixable, isModelFault, modRepairs, repairTitle, type Compat } from "../../lib/compat";
+import { autoFix, isFixable, isModelFault, modRepairs, repairTitle, type Compat, type FixPart } from "../../lib/compat";
 
 type Props = {
   game: unknown;
@@ -34,7 +35,7 @@ type Props = {
 
 const shortName = (n: string) => n.replace(/\.disabled$/i, "");
 
-function CompatPanel({ compat, nameOf }: { compat: Compat; nameOf: (file: string) => string }) {
+function CompatPanel({ compat, nameOf, onOff }: { compat: Compat; nameOf: (file: string) => string; onOff?: (file: string) => void }) {
   const { t } = useTranslation();
   const { report: rep, scanning, repairing, error, done } = compat;
   const busy = scanning || repairing;
@@ -44,7 +45,14 @@ function CompatPanel({ compat, nameOf }: { compat: Compat; nameOf: (file: string
   const rows = rep ? modRepairs(rep, nameOf) : [];
   const broken = rows.filter((r) => r.state === "needs").length;
   // what is wrong with our own package or between mods, not with one mod
-  const general = rep?.findings.filter((f) => !(isModelFault(f.kind) && f.mods.length > 0)) ?? [];
+  const general = rep?.findings.filter((f) => !(isModelFault(f.kind) && f.mods.length > 0) && f.kind !== "text_old" && f.kind !== "events_old" && f.kind !== "hud_old") ?? [];
+  const data = rep?.data ?? [];
+  const partsOf = (files: string[]) => {
+    const names = new Set(files.map(shortName));
+    const found = new Map<FixPart, boolean>();
+    for (const p of rep?.parts ?? []) if (names.has(shortName(p.file))) found.set(p.part, (found.get(p.part) ?? false) || p.on);
+    return [...found];
+  };
 
   return (
     <section className="block">
@@ -59,6 +67,14 @@ function CompatPanel({ compat, nameOf }: { compat: Compat; nameOf: (file: string
         <input type="checkbox" checked={auto} onChange={(e) => (autoFix.set(e.target.checked), setAuto(e.target.checked))} />
         {t("fixes.compat.autoFix")}
       </label>
+      {compat.canUndo && (
+        <div className="row">
+          <button className="btn btn-sm" disabled={busy} onClick={() => void compat.undoRepair().then(() => setAuto(false))}>
+            {t("fixes.compat.undo")}
+          </button>
+          <span className="note">{t("fixes.compat.undoHint")}</span>
+        </div>
+      )}
       {error && <p className="form-error">{error}</p>}
       {done && (repairTitle(t, done) || done.skipped.length > 0) && (
         <div className="notice ok-notice" role="status">
@@ -80,7 +96,7 @@ function CompatPanel({ compat, nameOf }: { compat: Compat; nameOf: (file: string
       )}
       {rep && (
         <>
-          {general.length + rows.length === 0 && (
+          {general.length + rows.length + data.length === 0 && (
             <div className="notice ok-notice" role="status">
               <span>{t("fixes.compat.clean")}</span>
             </div>
@@ -121,10 +137,48 @@ function CompatPanel({ compat, nameOf }: { compat: Compat; nameOf: (file: string
                       ))}
                     </ul>
                   </details>
+                  {r.state !== "stuck" && partsOf(r.files).length > 1 && (
+                    <div className="row">
+                      {partsOf(r.files).map(([part, on]) => (
+                        <label key={part} className="check">
+                          <input type="checkbox" checked={on} disabled={busy} onChange={(e) => void compat.keep(r.files, !e.target.checked, part)} />
+                          {t(`fixes.compat.part_${part}`)}
+                        </label>
+                      ))}
+                    </div>
+                  )}
                 </div>
                 {r.state !== "stuck" && (
                   <button className="btn btn-sm" disabled={busy} title={r.state === "kept" ? undefined : t("library.keepOriginalHint")} onClick={() => void compat.keep(r.files, r.state !== "kept")}>
                     {t(r.state === "kept" ? "library.allowRepair" : "library.keepOriginal")}
+                  </button>
+                )}
+              </li>
+            ))}
+            {data.map((d) => (
+              <li key={d.file + d.path} className={`find find-${d.state === "needs" ? "warn" : "info"}`}>
+                <div className="find-main">
+                  <div className="find-title">{nameOf(d.file)}</div>
+                  <p className="find-text">
+                    <b>{t(`fixes.compat.data_${d.kind}`, { count: d.missing })}</b>
+                    {d.state === "fixed" && ` · ${t("fixes.compat.state_fixed")}`}
+                  </p>
+                  <details className="compat-details">
+                    <summary>{t("fixes.moreInfo")}</summary>
+                    <p className="note">{t(`fixes.compat.data_${d.kind}_text`)}</p>
+                    <ul className="find-items">
+                      <li>{d.path}</li>
+                    </ul>
+                  </details>
+                </div>
+                {d.kind === "events_old" && (
+                  <button className="btn btn-sm" disabled={busy} onClick={() => void compat.gameSounds(d.file, d.path, d.state === "offered")}>
+                    {t(d.state === "offered" ? "fixes.compat.useGameSounds" : "fixes.compat.useModSounds")}
+                  </button>
+                )}
+                {d.kind === "hud_old" && onOff && (
+                  <button className="btn btn-sm" disabled={busy} onClick={() => onOff(d.file)}>
+                    {t("fixes.fix_disable")}
                   </button>
                 )}
               </li>
@@ -219,6 +273,7 @@ export default function Fixes({ game, compat, onChanged, gameRunning, onPlay, bi
   const [error, setError] = useState<string | null>(null);
   const [working, setWorking] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [searching, setSearching] = useState(false);
 
   const scan = useCallback(async () => {
     setError(null);
@@ -250,6 +305,7 @@ export default function Fixes({ game, compat, onChanged, gameRunning, onPlay, bi
     }
   };
 
+  const switchOff = (file: string) => void call("apply_fix", { fix: "disable", items: [file] }).then(() => (onChanged(), compat.scan()), (e) => setError(humanizeError(t, e)));
   const compatBroken = compat.report?.findings.some(isFixable) ?? false;
   const problems = (findings?.filter((f) => f.severity !== "info").length ?? 0) + (compatBroken ? 1 : 0);
 
@@ -278,6 +334,16 @@ export default function Fixes({ game, compat, onChanged, gameRunning, onPlay, bi
       )}
 
       <PatchPanel game={game} {...patch} />
+
+      <ErrorFix
+        compat={compat}
+        nameOf={nameOf}
+        onChanged={() => (onChanged(), void scan())}
+        onSearch={() => {
+          setSearching(true);
+          requestAnimationFrame(() => document.getElementById("bisect-block")?.scrollIntoView({ behavior: "smooth" }));
+        }}
+      />
 
       {error && <p className="form-error">{error}</p>}
       {note && <p className="note">{note}</p>}
@@ -316,17 +382,17 @@ export default function Fixes({ game, compat, onChanged, gameRunning, onPlay, bi
       {bisect.search ? (
         <Bisect mods={patch.mods} groups={groups} known={known} busy={patch.busy} gameFound={!!game} gameRunning={gameRunning} bisect={bisect} onPlay={onPlay} />
       ) : (
-        <details className="fold-block block">
+        <details id="bisect-block" className="fold-block block" open={searching} onToggle={(e) => setSearching(e.currentTarget.open)}>
           <summary>{t("fixes.stillWrong")}</summary>
           <Bisect mods={patch.mods} groups={groups} known={known} busy={patch.busy} gameFound={!!game} gameRunning={gameRunning} bisect={bisect} onPlay={onPlay} />
         </details>
       )}
       {compatBroken ? (
-        <CompatPanel compat={compat} nameOf={nameOf} />
+        <CompatPanel compat={compat} nameOf={nameOf} onOff={switchOff} />
       ) : (
         <details className="fold-block block">
           <summary>{t("fixes.compatFine")}</summary>
-          <CompatPanel compat={compat} nameOf={nameOf} />
+          <CompatPanel compat={compat} nameOf={nameOf} onOff={switchOff} />
         </details>
       )}
     </section>

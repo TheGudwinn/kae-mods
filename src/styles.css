@@ -6123,3 +6123,13 @@ details summary {
 @keyframes mc-slide { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
 .mc-load-x { flex: none; width: 24px; height: 24px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: var(--ink-3); color: var(--muted); cursor: pointer; transition: color 0.2s var(--ease), background 0.2s var(--ease); }
 .mc-load-x:hover { color: var(--text); background: var(--ink-2); }
+
+/* "the game shows this": one button for each error */
+.by-error {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.by-error [aria-pressed="true"] {
+  border-color: var(--accent);
+}

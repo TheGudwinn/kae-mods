@@ -3,6 +3,7 @@ pub mod checks;
 pub mod city;
 pub mod creeps;
 pub mod compat;
+pub mod overlay;
 pub mod crosshair;
 pub mod kv3;
 pub mod moments;
