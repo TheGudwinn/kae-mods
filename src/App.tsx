@@ -65,6 +65,7 @@ import { useLibrarySync } from "./features/account/account";
 import TopAccount from "./features/account/TopAccount";
 import LinkInstall from "./features/community/LinkInstall";
 import SquadGate, { squadNews, type News } from "./features/squad/SquadGate";
+import { tellSquad, useSquadPlays } from "./features/squad/useSquadPlays";
 import { openSquad, teamMode, useMail } from "./features/squad/squad";
 import RailFriends, { useInvites } from "./features/squad/RailFriends";
 import HomeFriends from "./features/squad/HomeFriends";
@@ -1169,6 +1170,7 @@ export default function App() {
     const stuck = count(r.stuck);
     return [fixed > 0 && t("fixes.compat.autoFixed", { count: fixed }), stuck > 0 && t("fixes.compat.autoStuck", { count: stuck })].filter(Boolean).join(" ");
   };
+  useSquadPlays(true, (name) => setActivity({ kind: "ok", text: t("squad.chat.friendPlays", { name }), action: { label: t("squad.chat.open"), run: () => setView("friends") } }));
   const launchGame = async (anyway = false, asked = false) => {
     const problem = anyway ? null : await checkBlocked();
     if (problem) {
@@ -1194,6 +1196,7 @@ export default function App() {
       // models the game update broke are repaired first; a failure never holds the launch back
       const repaired = autoFix.on() && !running ? await compat.fix().then(autoFixLine, () => t("fixes.compat.autoFailed")) : "";
       const args = await call<string>("launch_game");
+      tellSquad();
       setPending(false);
       setLaunched(true);
       try {

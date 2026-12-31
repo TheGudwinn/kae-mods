@@ -423,6 +423,8 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
       if (String(args?.path).endsWith("invites/")) return r(args?.method === "GET" ? { invites: [{ squad: "s1", name: "Night", count: 2, from: { id: 2, name: "Ember", avatar: null } }] } : { id: "s1" });
       if (String(args?.path).endsWith("invite/")) return r({ ok: true });
       return r({ builds: [{ id: "b1", title: "Neon Night", heroes: ["Haze", "Lash"], modCount: 6, likes: 4, installs: 12, cover: null }, { id: "b2", title: "Calm sounds", heroes: [], modCount: 3, likes: 1, installs: 2, cover: null }] });
+    case "shared_mods":
+      return r([{ id: "600001", fileId: null, name: "Demon Coat", version: "1.2" }]);
     case "squad_api":
       return r(squadMock(String(args?.method), String(args?.path), (args?.body ?? null) as Record<string, unknown> | null));
     case "account_link":

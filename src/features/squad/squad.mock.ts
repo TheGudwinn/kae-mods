@@ -31,6 +31,11 @@ const make = (name: string, owner: number) => ({
 });
 let squad: ReturnType<typeof make> | null = null;
 
+const chat: { n: number; member: number; at: number; kind: string; text: string; mods?: unknown }[] = [
+  { n: 1, member: 502, at: Math.floor(Date.now() / 1000) - 400, kind: "text", text: "вечером играем?" },
+  { n: 2, member: 502, at: Math.floor(Date.now() / 1000) - 300, kind: "mods", text: "", mods: [{ id: "600001", fileId: null, name: "Demon Coat", version: "1.2" }, { id: "600002", fileId: null, name: "Deep Voice", version: null }] },
+];
+
 export function squadMock(method: string, path: string, body: Record<string, unknown> | null): unknown {
   const p = path.replace("/api/squads/", "").replace(/\?.*/, "");
   const say = () => ({ ...squad!, rev: ++squad!.rev });
@@ -42,6 +47,11 @@ export function squadMock(method: string, path: string, body: Record<string, unk
     return say();
   }
   const [, part, which] = p.split("/");
+  if (part === "chat") {
+    if (body) chat.push({ n: chat.length + 1, member: 1, at: Math.floor(Date.now() / 1000), kind: String(body.kind), text: String(body.text ?? ""), mods: body.mods });
+    const after = Number(/after=(\d+)/.exec(path)?.[1] ?? 0);
+    return { messages: chat.filter((m) => m.n > after) };
+  }
   if (part === "parcels") {
     if (method === "POST") squad.parcels.push({ id: `p${squad.rev}`, from: 1, to: Number(body!.to), at: Math.floor(Date.now() / 1000), state: "sealed", text: String(body!.text), look: body!.look as Look });
     else squad.parcels = squad.parcels.map((x) => (x.id === which ? { ...x, state: body!.state as ParcelState } : x));

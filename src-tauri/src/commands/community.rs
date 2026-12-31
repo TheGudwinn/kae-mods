@@ -100,7 +100,9 @@ pub async fn friends_api(state: State<'_, AppState>, method: String, path: Strin
 /// `/api/squads/…` of the squads API (see `memory/squad-api.md`), with a trailing slash and at most `?rev=12`.
 fn squad_path(path: &str) -> bool {
     let (path, query) = path.split_once('?').unwrap_or((path, ""));
-    let rev = query.is_empty() || query.strip_prefix("rev=").is_some_and(|n| !n.is_empty() && n.len() < 16 && n.bytes().all(|b| b.is_ascii_digit()));
+    // `rev=` of the squad, `after=` of its chat
+    let number = |n: &str| !n.is_empty() && n.len() < 16 && n.bytes().all(|b| b.is_ascii_digit());
+    let rev = query.is_empty() || query.strip_prefix("rev=").or_else(|| query.strip_prefix("after=")).is_some_and(number);
     let rest = path.strip_prefix("/api/squads/").filter(|r| r.is_empty() || r.ends_with('/'));
     rev && rest.is_some_and(|r| r.len() < 80 && r.trim_end_matches('/').split('/').all(|p| p.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')))
 }
@@ -320,6 +322,22 @@ pub struct PackInstall {
     pub already: usize,
     /// Mods that could not be queued (removed from GameBanana, unsupported archive).
     pub failed: Vec<String>,
+}
+
+/// The catalog mods behind these installed ones, with the exact files, to be shared with the squad.
+#[tauri::command]
+pub async fn shared_mods(state: State<'_, AppState>, ids: Vec<i64>) -> Result<Vec<PackMod>, String> {
+    let pool = &state.db().await?.pool;
+    let mut out = Vec::new();
+    for m in store::list_mods(pool).await.map_err(err)? {
+        let (Some(source), Some(remote_id)) = (m.source, m.remote_id) else { continue };
+        if source != SOURCE || !ids.contains(&m.id) || out.len() >= 200 {
+            continue;
+        }
+        let file_id = store::install_meta(pool, m.id).await.map_err(err)?.file_id;
+        out.push(PackMod { id: remote_id, file_id, name: m.name, version: m.version });
+    }
+    Ok(out)
 }
 
 /// Saves the build as a local one and queues the mods that are not installed, with the author's file choice.

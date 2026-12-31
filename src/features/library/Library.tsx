@@ -1,3 +1,4 @@
+import { addToGroup, dropGroup, groupList, takeFromGroup } from "./groups";
 import { useEffect, useMemo, useState, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { call, type AddonContent, type ConflictPair, type Content, type InstalledMod, type LastAction, type Mod, type ModUpdate, type UpdateReport } from "../../lib/api";
@@ -125,6 +126,11 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
   const [kind, setKind] = useState("");
   const [hero, setHero] = useState("");
   const [sort, setSort] = useState<Sort>("load");
+  const myGroups = groupList.use();
+  const [group, setGroup] = useState("");
+  const [grouping, setGrouping] = useState(false);
+  const [newGroup, setNewGroup] = useState("");
+  const inGroup = myGroups.find((g) => g.name === group);
 
   const pick = (key: string) =>
     setPicked((prev) => {
@@ -254,7 +260,8 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
         (!q || hay(i).includes(q)) &&
         (status === "all" || (status === "conflicts" ? clashes.has(i.key) : status === "updates" ? !!i.update || !!i.newer : status === "on" ? i.state !== "off" : i.state === "off")) &&
         (!kind || i.kinds.includes(kind)) &&
-        (!hero || i.hero === hero),
+        (!hero || i.hero === hero) &&
+        (!inGroup || inGroup.keys.includes(i.key)),
     );
     // mods the catalog does not know go after the ones it knows
     const known1 = (a: Item, b: Item) => Number(b.found) - Number(a.found);
@@ -264,7 +271,7 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
     else if (sort === "state") out.sort((a, b) => Number(b.state !== "off") - Number(a.state !== "off") || byName(a, b));
     else out.sort((a, b) => a.order - b.order);
     return out;
-  }, [items, q, status, kind, hero, sort, clashes, t]);
+  }, [items, q, status, kind, hero, sort, clashes, inGroup, t]);
 
   // the quick buttons take what the list shows: with a filter on, only the mods found
   const toTurnOn = visible.filter((i) => i.state !== "on");
@@ -279,7 +286,7 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
     updates: items.filter((i) => !!i.update || !!i.newer).length,
     conflicts: clashes.size,
   };
-  const filtered = !!q || status !== "all" || !!kind || !!hero;
+  const filtered = !!q || status !== "all" || !!kind || !!hero || !!inGroup;
   const total = items.length;
   const totals = useMemo(
     () => ({ count: items.length, enabled: items.filter((i) => i.state !== "off").length, bytes: items.reduce((s, i) => s + i.size, 0) }),
@@ -302,6 +309,7 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
     setQuery("");
     setStatus("all");
     setKind("");
+    setGroup("");
     setHero("");
   };
 
@@ -570,6 +578,24 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
           </div>
         </div>
       )}
+      {total > 0 && myGroups.length > 0 && (
+        <div className="lib-groups" role="group" aria-label={t("library.groups")}>
+          <button type="button" className="chip" aria-pressed={!inGroup} onClick={() => setGroup("")}>
+            {t("library.groupAll")}
+          </button>
+          {myGroups.map((g) => (
+            <button key={g.name} type="button" className="chip" aria-pressed={group === g.name} onClick={() => setGroup(group === g.name ? "" : g.name)}>
+              {g.name}
+              <span className="seg-count">{items.filter((i) => g.keys.includes(i.key)).length}</span>
+            </button>
+          ))}
+          {inGroup && (
+            <button type="button" className="btn btn-sm btn-quiet" onClick={() => (dropGroup(inGroup.name), setGroup(""))}>
+              {t("library.groupDelete")}
+            </button>
+          )}
+        </div>
+      )}
       {total > 0 && (
         <Fold open={tune}>
           <div className="filters-row">
@@ -621,6 +647,37 @@ export default function Library({ mods, groups, known, contents, last, busy, onT
         <div className="bulkbar" role="region" aria-label={t("library.bulk")}>
           <span className="bulk-count">{t("library.picked", { count: picked.size })}</span>
           <div className="bulk-actions">
+            {grouping ? (
+              <form
+                className="bulk-group"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  addToGroup(newGroup, [...picked]);
+                  setNewGroup("");
+                  setGrouping(false);
+                  setPicked(new Set());
+                }}
+              >
+                {myGroups.map((g) => (
+                  <button key={g.name} type="button" className="chip" onClick={() => (addToGroup(g.name, [...picked]), setGrouping(false), setPicked(new Set()))}>
+                    {g.name}
+                  </button>
+                ))}
+                <input autoFocus value={newGroup} maxLength={32} placeholder={t("library.groupName")} aria-label={t("library.groupName")} onChange={(e) => setNewGroup(e.target.value)} />
+                <button className="btn btn-sm" type="submit" disabled={!newGroup.trim()}>
+                  {t("library.groupCreate")}
+                </button>
+              </form>
+            ) : (
+              <button className="btn btn-sm" onClick={() => setGrouping(true)}>
+                {t("library.groupAdd")}
+              </button>
+            )}
+            {inGroup && (
+              <button className="btn btn-sm" onClick={() => (takeFromGroup(inGroup.name, [...picked]), setPicked(new Set()))}>
+                {t("library.groupTake")}
+              </button>
+            )}
             <button className="btn btn-sm" disabled={busy} onClick={() => bulk(true)}>
               {t("library.bulkEnable")}
             </button>

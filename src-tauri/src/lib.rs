@@ -266,6 +266,7 @@ pub fn run() {
             commands::repair_models,
             commands::keep_original,
             commands::use_game_sounds,
+            commands::shared_mods,
             commands::can_undo_repair,
             commands::undo_repair,
             commands::apply_fix,

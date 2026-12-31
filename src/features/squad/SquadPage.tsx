@@ -22,6 +22,7 @@ import { saveCapture } from "../skins/viewerConfig";
 import TeamScene, { type SceneHero, type TeamSceneHandle } from "../party/TeamScene";
 import { choices, fresh, inviteCode, sealedFor, theirs, type Member, type Shared } from "./model";
 import Parcels from "./Parcels";
+import SquadChat from "./SquadChat";
 import type { PartProps } from "./parts";
 import TeamAlbum from "./TeamAlbum";
 import Week from "./Week";
@@ -35,7 +36,7 @@ const keyOf = (m: Member, s: Shared) => `${m.id}:${s.look.hero}:${s.at}`;
 type Ask = "create" | "join" | "add" | "rename" | "leave" | "delete" | { kick: Member };
 
 type Props = { byHero: Map<string, Skin[]>; mods: InstalledMod[] | null; groups: ForeignGroup[]; onChanged: () => void; onAlbum: () => void; under: HTMLElement | null };
-type Tab = "team" | "parcels" | "week" | "album";
+type Tab = "team" | "chat" | "parcels" | "week" | "album";
 
 export default function SquadPage({ byHero, mods, groups, onChanged, onAlbum, under }: Props) {
   const { t, i18n } = useTranslation();
@@ -215,7 +216,7 @@ export default function SquadPage({ byHero, mods, groups, onChanged, onAlbum, un
   const disputed = shared.filter((c) => c.from.length > 1);
   const locked = busy || !!job.step;
   // an older site does not send some of them
-  const tabs = squad ? (["team", "parcels", "week", "album"] as const).filter((x) => x === "team" || squad[x]) : [];
+  const tabs = squad ? (["team", "chat", "parcels", "week", "album"] as const).filter((x) => x === "team" || x === "chat" || squad[x]) : [];
   const now = tabs.find((x) => x === tab) ?? "team";
   const part: PartProps | null = squad && { squad, onSquad: setSquad, byHero, locked, busy, error, run, onNote: setNote, onChanged };
 
@@ -368,6 +369,8 @@ export default function SquadPage({ byHero, mods, groups, onChanged, onAlbum, un
           ))}
         </div>
       )}
+
+      {squad && now === "chat" && <SquadChat squad={squad.id} me={squad.me} members={squad.members} mods={mods} onError={fail} onChanged={onChanged} />}
 
       {squad && now === "team" && (
         <ul className="sq-list">
