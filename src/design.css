@@ -4467,7 +4467,8 @@ input.range.range:disabled { opacity: 0.4; cursor: default; }
 .shell > .rail button.rail-logo { padding: 0; border: 0; background: transparent; color: var(--text); font: inherit; cursor: pointer; }
 .shell > .rail button.rail-logo:hover { opacity: 0.75; }
 /* the two games share one capsule in the closed panel as well */
-.shell > .rail.rail-closed .rail-games { gap: 2px; padding: 4px; border-radius: 999px; background: var(--ink-2); }
+/* a narrow capsule round the two games, not a blot across the whole panel */
+.shell > .rail.rail-closed .rail-games { align-self: center; width: 52px; margin-inline: auto; gap: 6px; padding: 6px; border-radius: 999px; background: var(--ink-2); }
 /* a new version: one thin line */
 .curtain .update { padding: 6px 8px 6px 12px; margin-bottom: 8px; border-radius: 999px; }
 .curtain .update-ico { width: 30px; height: 30px; }
