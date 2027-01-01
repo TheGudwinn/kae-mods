@@ -4485,3 +4485,15 @@ input.range.range:disabled { opacity: 0.4; cursor: default; }
 .sq-cfg { max-height: 160px; overflow: auto; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .sq-roulette { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
 .sq-roulette > div { flex: 1; min-width: 200px; display: flex; flex-direction: column; gap: 2px; }
+
+/* ---- plates and messages: the words keep their width, buttons that do not fit go below ---- */
+.view .attention { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+.view .attention > b { flex: 1 1 320px; min-width: 0; }
+.view .attention > .row { flex-wrap: wrap; gap: 8px; margin: 0; }
+.view .attention > .row > .btn { flex: none; white-space: nowrap; }
+.view .attention > .notice-close { top: 10px; transform: none; }
+.activity-row { position: relative; flex-wrap: wrap; justify-content: flex-end; gap: 10px 8px; padding-right: 40px; }
+.activity-row > div { flex: 1 1 200px; overflow-wrap: anywhere; }
+.activity .activity-row > .btn-quiet { white-space: nowrap; padding-inline: 14px; }
+.activity .activity-row > .activity-close { position: absolute; top: 50%; right: -6px; translate: 0 -50%; }
+.activity .activity-row:has(> .btn-quiet) > .activity-close { top: 0; translate: 0; }
