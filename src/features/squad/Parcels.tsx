@@ -8,6 +8,7 @@ import { useModInfo } from "../../lib/thumbs";
 import { heroByCode, toDownload, wornBy } from "../party/apply";
 import { skinId, type Parcel } from "./model";
 import { LookCard, Over, PickLook, useTry, type PartProps } from "./parts";
+import { endSurprise, surprise } from "./roulette";
 import { inspect, keepParcel, putOn, returnParcel, squads, wornParcel } from "./squad";
 
 export default function Parcels({ squad, onSquad, byHero, locked, busy, error, run, onNote, onChanged }: PartProps) {
@@ -19,7 +20,9 @@ export default function Parcels({ squad, onSquad, byHero, locked, busy, error, r
   const [just, setJust] = useState<string | null>(null);
   const [tryOn, tryView] = useTry(run);
   const all = [...(squad.parcels ?? [])].sort((a, b) => b.at - a.at);
-  const sealed = all.filter((p) => p.to === squad.me && p.state === "sealed");
+  const sealed = all.filter((p) => p.to === squad.me && p.state === "sealed" && !p.secret);
+  const secrets = all.filter((p) => p.to === squad.me && p.state === "sealed" && p.secret);
+  const playing = surprise.use();
   const opened = all.filter((p) => p.to === squad.me && (p.state === "opened" || p.state === "kept"));
   const sent = all.filter((p) => p.from === squad.me);
   // the picture of a sealed parcel is not even asked for
@@ -57,6 +60,27 @@ export default function Parcels({ squad, onSquad, byHero, locked, busy, error, r
       await answer(p, "kept");
       onNote(t("squad.parcels.kept"));
     });
+  /** One of the surprises at random goes on, unseen, until the match is over. */
+  const spin = () =>
+    void run(async () => {
+      const able: Parcel[] = [];
+      for (const p of secrets) {
+        const s = await inspect(p.look).catch(() => null);
+        if (s && !s.mods.some((m) => m.forbidden)) able.push(p);
+      }
+      const p = able[Math.floor(Math.random() * able.length)];
+      if (!p) return onNote(t("squad.roulette.none"));
+      if (!(await wear(p))?.good) return;
+      surprise.set({ squad: squad.id, parcel: p.id, from: name(p.from), look: p.look, ran: false });
+      onNote(t("squad.roulette.ready"));
+    });
+  const stop = () =>
+    void run(async () => {
+      const said = await endSurprise(t);
+      onChanged();
+      if (said) onNote(said);
+      onSquad(await squads.get(squad.id));
+    });
   const giveBack = (p: Parcel) =>
     void run(async () => {
       if (marks[p.look.hero] === p.id) {
@@ -76,6 +100,25 @@ export default function Parcels({ squad, onSquad, byHero, locked, busy, error, r
         ))}
       </div>
       {!friends.length && <p className="note">{t("squad.parcels.alone")}</p>}
+
+      {(secrets.length > 0 || playing?.squad === squad.id) && (
+        <div className="block sq-roulette">
+          <Icon name="dice" size={28} />
+          <div>
+            <b>{t("squad.roulette.title", { count: secrets.length })}</b>
+            <span className="note">{t(playing ? "squad.roulette.on" : "squad.roulette.text")}</span>
+          </div>
+          {playing ? (
+            <button type="button" className="btn" disabled={locked} onClick={stop}>
+              {t("squad.roulette.stop")}
+            </button>
+          ) : (
+            <button type="button" className="btn btn-primary" disabled={locked} onClick={spin}>
+              {t("squad.roulette.spin")}
+            </button>
+          )}
+        </div>
+      )}
 
       {(sealed.length > 0 || opened.length > 0) && (
         <div className="sq-cards">
@@ -166,13 +209,14 @@ export default function Parcels({ squad, onSquad, byHero, locked, busy, error, r
             text={t("squad.parcels.askText")}
             ok={t("squad.parcels.send")}
             withText={t("squad.parcels.words")}
+            withSecret={t("squad.roulette.tick")}
             byHero={byHero}
             busy={busy}
             error={error}
             onClose={() => setTo(null)}
-            onDone={(make, words) =>
+            onDone={(make, words, secret) =>
               void run(async () => {
-                onSquad(await squads.send(squad.id, to, await make(), words));
+                onSquad(await squads.send(squad.id, to, await make(), words, secret));
                 setTo(null);
                 onNote(t("squad.parcels.gone"));
               })

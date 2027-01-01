@@ -4481,3 +4481,7 @@ input.range.range:disabled { opacity: 0.4; cursor: default; }
 }
 /* a liked build: the heart is filled */
 .cm-like[aria-pressed="true"] svg { fill: currentColor; }
+/* squad: a config on show, and the roulette */
+.sq-cfg { max-height: 160px; overflow: auto; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.sq-roulette { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+.sq-roulette > div { flex: 1; min-width: 200px; display: flex; flex-direction: column; gap: 2px; }

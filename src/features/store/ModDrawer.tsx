@@ -10,6 +10,7 @@ import { compare } from "./compareList";
 import { autoTranslate, useTranslated } from "../../lib/translate";
 import type { GroupState } from "../../lib/foreign";
 import Icon from "../../components/Icons";
+import Gift from "../squad/Gift";
 import { SoundPic, SoundVolume } from "./SoundPic";
 import { cover } from "../../lib/nsfw";
 import { favMods, toggleFavMod } from "../../lib/favs";
@@ -141,6 +142,7 @@ export default function ModDrawer({ mod, installed, queued, busy, has, onOpen, o
 <Icon name="layers" size={14} /> {t(picks.list.some((x) => x.id === mod.id) ? "compare.added" : "compare.start")}
 </button>
               )}
+              {/^s?\d+$/.test(mod.id) && <Gift id={mod.id} name={mod.name} />}
               <button className="btn-icon modal-close" onClick={close} autoFocus aria-label={t("drawer.close")} title={t("drawer.close")}>
                 <Icon name="close" size={18} />
               </button>

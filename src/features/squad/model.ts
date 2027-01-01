@@ -5,7 +5,7 @@ export type Shared = { at: number; look: Look };
 export type Member = { id: number; name: string; avatar: string | null; joined: number; shown: string | null; looks: Shared[] };
 export type Squad = { id: string; name: string; rev: number; owner: number; me: number; max: number; invite: { code: string; expires: number }; site: string; members: Member[]; /** Absent while the site does not know them yet. */ parcels?: Parcel[]; week?: Week; album?: TeamAlbum };
 export type ParcelState = "sealed" | "opened" | "kept" | "returned";
-export type Parcel = { id: string; from: number; to: number; at: number; state: ParcelState; text: string; look: Look };
+export type Parcel = { id: string; from: number; to: number; at: number; state: ParcelState; text: string; look: Look; /** Put on unseen, for one match. */ secret?: boolean };
 /** A look handed in for the theme; whose it is stays unknown until the week ends. */
 export type Entry = { id: string; mine: boolean; look: Look };
 export type Past = { ends: number; theme: string; winners: { name: string; look: Look }[] };

@@ -2690,9 +2690,16 @@
       "open": "To the squad"
     },
     "loading": "Loading the squad…",
-    "how": {
+    "how": { "sounds": "Upload a short mp3 (up to 500 KB). Your friends can hear it at this moment of a match.",
       "chat": "The squad chat. Show your mods here and take the ones friends share.","parcels": "A surprise for a friend from your skins: press “Send”, pick a skin and add a few words. What is inside shows only when unpacked. What is sent to you appears here too.", "week": "One theme a week. 1) Dress a hero to fit it. 2) Press “Hand in a look”. 3) When everyone has, vote for the best.", "album": "Collect the heroes of one world together: 1) pick a world, 2) take a hero, 3) dress it in the skin. When every place is taken you get a shared poster."},
-    "tabs": { "chat": "Chat", "team": "Members", "parcels": "Parcels", "week": "Theme of the week", "album": "Shared album" },
+    "tabs": {
+      "chat": "Chat",
+      "team": "Members",
+      "parcels": "Parcels",
+      "week": "Theme of the week",
+      "album": "Shared album",
+      "sounds": "Sounds"
+    },
     "pick": {
       "skin": "Skin",
       "now": "What the hero wears now: skin and sounds",
@@ -2865,6 +2872,54 @@
       "worn_other": "This hero wears a friend's look now. Bring yours back and share it.",
       "local_mod": "The skin or a sound of this hero was installed from a file and has no page. Friends could not download it.",
       "clipboard": "Could not copy the link."
+    },
+    "copiedKit": "Link copied. A newcomer gets your mods, crosshair and config in the squad chat.",
+    "kit": {
+      "tick": "With my mods, crosshair and config",
+      "tickTip": "The squad sees them in the chat, the config too. Leave it off if it holds anything private.",
+      "title": "Kit for a newcomer",
+      "mods_one": "{{count}} mod",
+      "mods_other": "{{count}} mods",
+      "crosshair": "crosshair",
+      "cfg": "config",
+      "take": "Set up",
+      "showCfg": "Show the config",
+      "setCfg": "Replace my autoexec with this",
+      "cfgSet": "Config set"
+    },
+    "gift": {
+      "send": "To a friend",
+      "all": "The whole squad",
+      "sent": "Sent",
+      "failed": "Not sent",
+      "forAll": "for the squad",
+      "forYou": "for you",
+      "for": "for {{name}}",
+      "have": "Already installed",
+      "queued": "«{{mod}}» is downloading",
+      "got": "{{name}} sent you «{{mod}}»"
+    },
+    "roulette": {
+      "title_one": "Roulette: {{count}} surprise",
+      "title_other": "Roulette: {{count}} surprises",
+      "text": "A random one goes on for one match. You learn what it is in the game.",
+      "on": "The surprise is on. Start the game: everything comes back after you quit.",
+      "spin": "Wear for a match",
+      "stop": "Take it off now",
+      "ready": "Done. Start the game.",
+      "none": "Nothing to wear now: the authors forbid these mods.",
+      "was": "That was a surprise from {{name}}: «{{look}}». Everything is back.",
+      "tick": "Roulette: your friend will not see what is inside"
+    },
+    "sounds": {
+      "mine": "My sound",
+      "again": "Replace mine",
+      "take": "Use {{name}}'s",
+      "remove": "Remove mine",
+      "shared": "Sent to the squad",
+      "removed": "Removed",
+      "on": "Set. You will hear it in the next match.",
+      "large": "The file is over 500 KB."
     }
   },
   "friends": {

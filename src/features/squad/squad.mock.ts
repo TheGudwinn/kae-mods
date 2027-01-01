@@ -12,6 +12,7 @@ const extras = () => ({
   parcels: [
     { id: "p1", from: 502, to: 1, at: t0 - 60, state: "sealed", text: "Угадай, кто это", look: skin("haze", "698883", "Heavy") },
     { id: "p2", from: 1, to: 503, at: t0 - 3600, state: "kept", text: "", look: skin("ghost", "652007", "Medic") },
+    { id: "p3", from: 503, to: 1, at: t0 - 30, state: "sealed", secret: true, text: "", look: skin("haze", "698883", "Heavy") },
   ] as Parcel[],
   week: {
     theme: "winter", opens: voting ? t0 - 3600 : t0 + 2 * day, ends: voting ? t0 + day : t0 + 3 * day, open: voting, sent: [502, 503], mine: null, vote: null,
@@ -31,9 +32,12 @@ const make = (name: string, owner: number) => ({
 });
 let squad: ReturnType<typeof make> | null = null;
 
-const chat: { n: number; member: number; at: number; kind: string; text: string; mods?: unknown }[] = [
+const sounds: { member: number; slot: string; at: number }[] = [{ member: 502, slot: "death", at: 0 }];
+const chat: { n: number; member: number; at: number; kind: string; text: string; mods?: unknown; crosshair?: string; cfg?: string; to?: number }[] = [
   { n: 1, member: 502, at: Math.floor(Date.now() / 1000) - 400, kind: "text", text: "вечером играем?" },
   { n: 2, member: 502, at: Math.floor(Date.now() / 1000) - 300, kind: "mods", text: "", mods: [{ id: "600001", fileId: null, name: "Demon Coat", version: "1.2" }, { id: "600002", fileId: null, name: "Deep Voice", version: null }] },
+  { n: 3, member: 502, at: Math.floor(Date.now() / 1000) - 200, kind: "kit", text: "", crosshair: "", cfg: "fps_max 240", mods: [{ id: "600001", fileId: null, name: "Demon Coat", version: null }] },
+  { n: 4, member: 503, at: Math.floor(Date.now() / 1000) - 100, kind: "gift", text: "", to: 1, mods: [{ id: "600009", fileId: null, name: "Funny Horn", version: null }] },
 ];
 
 export function squadMock(method: string, path: string, body: Record<string, unknown> | null): unknown {
@@ -47,8 +51,17 @@ export function squadMock(method: string, path: string, body: Record<string, unk
     return say();
   }
   const [, part, which] = p.split("/");
+  if (part === "sounds") {
+    if (which) return { data: "SUQz" };
+    if (method === "PUT") {
+      const slot = String(body!.slot);
+      for (let i = sounds.length - 1; i >= 0; i--) if (sounds[i]!.member === 1 && sounds[i]!.slot === slot) sounds.splice(i, 1);
+      if (body!.data) sounds.push({ member: 1, slot, at: 0 });
+    }
+    return { sounds };
+  }
   if (part === "chat") {
-    if (body) chat.push({ n: chat.length + 1, member: 1, at: Math.floor(Date.now() / 1000), kind: String(body.kind), text: String(body.text ?? ""), mods: body.mods });
+    if (body) chat.push({ n: chat.length + 1, member: 1, at: Math.floor(Date.now() / 1000), kind: String(body.kind), text: String(body.text ?? ""), mods: body.mods as unknown, crosshair: body.crosshair as string, cfg: body.cfg as string, to: body.to as number });
     const after = Number(/after=(\d+)/.exec(path)?.[1] ?? 0);
     return { messages: chat.filter((m) => m.n > after) };
   }

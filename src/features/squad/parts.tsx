@@ -75,7 +75,7 @@ export function LookCard({ look, info, title, sub, className = "", children }: {
 const inCatalog = (s: Skin) => /^\d{1,12}$/.test(s.rid);
 
 /** Chooses a hero and one of the player's skins for it. */
-export function PickLook({ title, text, ok, byHero, busy, error, withText, onClose, onDone }: { title: string; text: string; ok: string; byHero: PartProps["byHero"]; busy: boolean; error: string; withText?: string; onClose: () => void; onDone: (make: () => Promise<Look>, words: string) => void }) {
+export function PickLook({ title, text, ok, byHero, busy, error, withText, withSecret, onClose, onDone }: { title: string; text: string; ok: string; byHero: PartProps["byHero"]; busy: boolean; error: string; withText?: string; withSecret?: string; onClose: () => void; onDone: (make: () => Promise<Look>, words: string, secret: boolean) => void }) {
   const { t } = useTranslation();
   const portrait = useHeroPortraits();
   const heroes = useMemo(() => HEROES.filter((h) => (byHero.get(h.name) ?? []).some(inCatalog)), [byHero]);
@@ -83,6 +83,7 @@ export function PickLook({ title, text, ok, byHero, busy, error, withText, onClo
   const skins = [...new Map((byHero.get(hero) ?? []).filter(inCatalog).map((s) => [s.rid, s])).values()];
   const [rid, setRid] = useState("");
   const [words, setWords] = useState("");
+  const [secret, setSecret] = useState(false);
   const chosen = rid === "now" ? null : (skins.find((s) => s.rid === rid) ?? skins[0] ?? null);
   const make = async () => {
     const code = heroByCode(HEROES.find((h) => h.name === hero)!.codes[0])!.codes[0];
@@ -98,7 +99,7 @@ export function PickLook({ title, text, ok, byHero, busy, error, withText, onClo
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          onDone(make, words.trim());
+          onDone(make, words.trim(), secret);
         }}
       >
         <p className="note">{heroes.length ? text : t("squad.pick.none")}</p>
@@ -107,6 +108,12 @@ export function PickLook({ title, text, ok, byHero, busy, error, withText, onClo
             <Select value={hero} label={t("party.hero")} options={heroes.map((h) => ({ value: h.name, label: h.name, icon: portrait(h.name) ?? undefined }))} onChange={(v) => (setHero(v), setRid(""))} />
             <Select value={chosen?.rid ?? "now"} label={t("squad.pick.skin")} options={[...skins.map((s) => ({ value: s.rid, label: s.title })), { value: "now", label: t("squad.pick.now") }]} onChange={setRid} />
             {withText && <input className="field" aria-label={withText} placeholder={withText} value={words} maxLength={140} onChange={(e) => setWords(e.target.value)} />}
+            {withSecret && (
+              <label className="check">
+                <input type="checkbox" checked={secret} onChange={(e) => setSecret(e.target.checked)} />
+                {withSecret}
+              </label>
+            )}
           </>
         )}
         {error && (

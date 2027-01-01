@@ -42,7 +42,7 @@ export const squads = {
   leave: (id: string) => ask<void>("POST", `${id}/leave/`, {}),
   kick: (id: string, member: number) => whole(ask("POST", `${id}/kick/`, { member })),
   invite: (id: string) => whole(ask("POST", `${id}/invite/`, {})),
-  send: (id: string, to: number, look: Look, text: string) => whole(ask("POST", `${id}/parcels/`, { to, look, text })),
+  send: (id: string, to: number, look: Look, text: string, secret = false) => whole(ask("POST", `${id}/parcels/`, { to, look, text, secret })),
   answer: (id: string, parcel: string, state: ParcelState) => whole(ask("PUT", `${id}/parcels/${parcel}/`, { state })),
   week: (id: string, look: Look | null) => whole(ask("PUT", `${id}/week/`, { look })),
   vote: (id: string, entry: string) => whole(ask("PUT", `${id}/vote/`, { entry })),

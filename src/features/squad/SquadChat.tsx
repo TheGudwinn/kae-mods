@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { call, type InstalledMod } from "../../lib/api";
 import { chatSince, say, tellOnPlay, type Message, type SharedMod } from "./chat";
 import type { Member } from "./model";
+import { fromCode } from "../../lib/crosshair";
 import Icon from "../../components/Icons";
 
 type Props = { squad: string; me: number; members: Member[]; mods: InstalledMod[] | null; onError: (e: unknown) => void; onChanged: () => void };
@@ -23,8 +24,8 @@ export default function SquadChat({ squad, me, members, mods, onError, onChanged
     // a newer list of mods replaces the member's earlier one, as on the site
     setList((old) => {
       const fresh = next.filter((m) => !old.some((o) => o.n === m.n));
-      const replaced = new Set(fresh.filter((m) => m.kind === "mods").map((m) => m.member));
-      return [...old.filter((m) => !(m.kind === "mods" && replaced.has(m.member))), ...fresh];
+      const replaced = new Set(fresh.filter((m) => m.kind === "mods" || m.kind === "kit").map((m) => `${m.kind}:${m.member}`));
+      return [...old.filter((m) => !replaced.has(`${m.kind}:${m.member}`)), ...fresh];
     });
   }, []);
 
@@ -68,6 +69,35 @@ export default function SquadChat({ squad, me, members, mods, onError, onChanged
       onChanged();
     });
 
+  const takeKit = (from: string, m: Message) =>
+    run(async () => {
+      const done: string[] = [];
+      const crosshair = m.crosshair ? fromCode(m.crosshair) : null;
+      if (crosshair) {
+        await call("crosshair_apply", { crosshair });
+        done.push(t("squad.kit.crosshair"));
+      }
+      if (m.mods?.length) {
+        const r = await call<{ profile: string; queued: number }>("pack_install", { name: t("squad.chat.buildName", { name: from }), mods: m.mods });
+        done.push(t("squad.chat.installed", { name: r.profile, count: r.queued }));
+        onChanged();
+      }
+      setNote(done.join(" · "));
+    });
+  // a config is console commands: it is shown first and set by its own button
+  const takeConfig = (cfg: string) =>
+    run(async () => {
+      const was = await call<string>("autoexec_read");
+      await call("autoexec_write", { text: cfg, was });
+      setNote(t("squad.kit.cfgSet"));
+    });
+  const takeGift = (mod: SharedMod) =>
+    run(async () => {
+      await call("enqueue_install", { modId: mod.id, fileId: mod.fileId });
+      setNote(t("squad.gift.queued", { mod: mod.name || mod.id }));
+      onChanged();
+    });
+
   const name = (id: number) => members.find((m) => m.id === id)?.name ?? "…";
   const time = (at: number) => new Date(at * 1000).toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit" });
   const have = new Set((mods ?? []).map((m) => m.remote_id));
@@ -83,6 +113,37 @@ export default function SquadChat({ squad, me, members, mods, onError, onChanged
             </small>
             {m.kind === "text" && <p>{m.text}</p>}
             {m.kind === "play" && <p className="note">{t("squad.chat.played")}</p>}
+            {m.kind === "kit" && (
+              <div className="sq-shared">
+                <b>{t("squad.kit.title")}</b>
+                <span className="note">{[m.mods?.length ? t("squad.kit.mods", { count: m.mods.length }) : "", m.crosshair ? t("squad.kit.crosshair") : "", m.cfg ? t("squad.kit.cfg") : ""].filter(Boolean).join(" · ")}</span>
+                {m.member !== me && (
+                  <button type="button" className="btn btn-sm btn-primary" disabled={busy || (!m.mods?.length && !m.crosshair)} onClick={() => void takeKit(name(m.member), m)}>
+                    {t("squad.kit.take")}
+                  </button>
+                )}
+                {m.member !== me && m.cfg && (
+                  <details>
+                    <summary>{t("squad.kit.showCfg")}</summary>
+                    <pre className="sq-cfg">{m.cfg}</pre>
+                    <button type="button" className="btn btn-sm" disabled={busy} onClick={() => void takeConfig(m.cfg!)}>
+                      {t("squad.kit.setCfg")}
+                    </button>
+                  </details>
+                )}
+              </div>
+            )}
+            {m.kind === "gift" && m.mods?.[0] && (
+              <div className="sq-shared">
+                <b>{m.mods[0].name || m.mods[0].id}</b>
+                <span className="note">{!m.to ? t("squad.gift.forAll") : m.to === me ? t("squad.gift.forYou") : t("squad.gift.for", { name: name(m.to) })}</span>
+                {m.member !== me && (!m.to || m.to === me) && (
+                  <button type="button" className="btn btn-sm" disabled={busy || have.has(m.mods[0].id)} onClick={() => void takeGift(m.mods![0]!)}>
+                    {t(have.has(m.mods[0].id) ? "squad.gift.have" : "squad.chat.install")}
+                  </button>
+                )}
+              </div>
+            )}
             {m.kind === "mods" && m.mods && (
               <div className="sq-shared">
                 <b>{t("squad.chat.shared", { count: m.mods.length })}</b>

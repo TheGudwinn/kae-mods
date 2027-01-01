@@ -22,6 +22,10 @@ import TeamScene, { type SceneHero, type TeamSceneHandle } from "../party/TeamSc
 import { choices, fresh, inviteCode, sealedFor, theirs, type Member, type Shared } from "./model";
 import Parcels from "./Parcels";
 import SquadChat from "./SquadChat";
+import SquadSounds from "./SquadSounds";
+import { stored } from "../../lib/stored";
+import { chatSince, say } from "./chat";
+import { myKit, withKit } from "./kit";
 import type { PartProps } from "./parts";
 import TeamAlbum from "./TeamAlbum";
 import Week from "./Week";
@@ -35,7 +39,9 @@ const keyOf = (m: Member, s: Shared) => `${m.id}:${s.look.hero}:${s.at}`;
 type Ask = "create" | "join" | "add" | "rename" | "leave" | "delete" | { kick: Member };
 
 type Props = { byHero: Map<string, Skin[]>; mods: InstalledMod[] | null; groups: ForeignGroup[]; onChanged: () => void; onAlbum: () => void };
-type Tab = "team" | "chat" | "parcels" | "week" | "album";
+type Tab = "team" | "chat" | "parcels" | "week" | "album" | "sounds";
+/** Squads whose kit for newcomers was already brought to the player's eyes. */
+const greeted = stored<string[]>("kae.squadGreeted", [], (v): v is string[] => Array.isArray(v));
 
 export default function SquadPage({ byHero, mods, groups, onChanged, onAlbum }: Props) {
   const { t, i18n } = useTranslation();
@@ -58,6 +64,7 @@ export default function SquadPage({ byHero, mods, groups, onChanged, onAlbum }: 
   const [found, setFound] = useState<Record<string, Inspect>>({});
   /** Whose other hero is looked at: the player's number to the hero. */
   const [viewed, setViewed] = useState<Record<number, string>>({});
+  const kit = withKit.use();
 
   const installedIds = useMemo(() => new Set([...(mods ?? []).map((m) => m.remote_id), ...groups.map((g) => g.id)].filter((x): x is string => !!x)), [mods, groups]);
 
@@ -114,6 +121,19 @@ export default function SquadPage({ byHero, mods, groups, onChanged, onAlbum }: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [squad?.id, mods, groups, job.step]);
 
+  // whoever came by an invitation is shown what waits for them in the chat
+  useEffect(() => {
+    if (!squad || squad.owner === squad.me || greeted.get().includes(squad.id)) return;
+    const { id: at, me: mine_ } = squad;
+    void chatSince(at, 0).then(
+      (list) => {
+        greeted.set((g) => [...g.filter((x) => x !== at), at].slice(-20));
+        if (list.some((m) => m.kind === "kit" && m.member !== mine_)) setTab("chat");
+      },
+      () => {},
+    );
+  }, [squad?.id]);
+
   // what of each look is here; asked one after another, the catalog is a public site
   useEffect(() => {
     if (!squad || job.step) return;
@@ -167,7 +187,9 @@ export default function SquadPage({ byHero, mods, groups, onChanged, onAlbum }: 
       setSquad(s);
       if (s.invite.expires * 1000 < Date.now()) throw new Error("invite_old");
       await navigator.clipboard.writeText(`${s.site}/${i18n.language.startsWith("ru") ? "ru" : "en"}/squad/?code=${s.invite.code}`).catch(() => Promise.reject(new Error("clipboard")));
-      setNote(t("squad.copied"));
+      // what the newcomer gets with the invitation waits in the chat
+      if (kit) await say(s.id, { kind: "kit", ...(await myKit(mods ?? [])) }, Number.MAX_SAFE_INTEGER);
+      setNote(t(kit ? "squad.copiedKit" : "squad.copied"));
     });
 
   if (!me)
@@ -215,7 +237,7 @@ export default function SquadPage({ byHero, mods, groups, onChanged, onAlbum }: 
   const disputed = shared.filter((c) => c.from.length > 1);
   const locked = busy || !!job.step;
   // an older site does not send some of them
-  const tabs = squad ? (["team", "chat", "parcels", "week", "album"] as const).filter((x) => x === "team" || x === "chat" || squad[x]) : [];
+  const tabs = squad ? (["team", "chat", "parcels", "week", "album", "sounds"] as const).filter((x) => x === "team" || x === "chat" || x === "sounds" || squad[x]) : [];
   const now = tabs.find((x) => x === tab) ?? "team";
   const part: PartProps | null = squad && { squad, onSquad: setSquad, byHero, locked, busy, error, run, onNote: setNote, onChanged };
 
@@ -300,6 +322,7 @@ export default function SquadPage({ byHero, mods, groups, onChanged, onAlbum }: 
           {note && <p className="note" role="status">{note}</p>}
         </header>
       )}
+      {squad && now === "sounds" && <SquadSounds key={squad.id} squad={squad.id} me={squad.me} members={squad.members} />}
       {part && now === "parcels" && <Parcels key={squad!.id} {...part} />}
       {part && now === "week" && <Week key={squad!.id} {...part} week={squad!.week!} />}
       {part && now === "album" && <TeamAlbum key={squad!.id} {...part} album={squad!.album!} installed={installedIds} onAlbum={onAlbum} />}
@@ -342,6 +365,10 @@ export default function SquadPage({ byHero, mods, groups, onChanged, onAlbum }: 
             <button type="button" className="btn" disabled={locked || squad.members.length >= squad.max} onClick={() => void invite()}>
 <Icon name="link" size={14} /> {t("squad.invite")}
 </button>
+            <label className="check" title={t("squad.kit.tickTip")}>
+              <input type="checkbox" checked={kit} onChange={(e) => withKit.set(e.target.checked)} />
+              {t("squad.kit.tick")}
+            </label>
             <button type="button" className="btn" disabled={locked || (mineNow?.looks.length ?? 0) >= LOOKS} onClick={() => setAsk("add")}>
 <Icon name="share" size={14} /> {t("squad.share")}
 </button>

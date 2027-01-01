@@ -70,6 +70,7 @@ import TopAccount from "./features/account/TopAccount";
 import LinkInstall from "./features/community/LinkInstall";
 import SquadGate, { squadNews, type News } from "./features/squad/SquadGate";
 import { tellSquad, useSquadPlays } from "./features/squad/useSquadPlays";
+import { useRoulette } from "./features/squad/roulette";
 import { snapshots, takeSnapshot } from "./lib/snapshots";
 import { openSquad, teamMode, useMail } from "./features/squad/squad";
 import RailFriends, { useInvites } from "./features/squad/RailFriends";
@@ -1175,7 +1176,13 @@ export default function App() {
     const stuck = count(r.stuck);
     return [fixed > 0 && t("fixes.compat.autoFixed", { count: fixed }), stuck > 0 && t("fixes.compat.autoStuck", { count: stuck })].filter(Boolean).join(" ");
   };
-  useSquadPlays(true, (name) => setActivity({ kind: "ok", text: t("squad.chat.friendPlays", { name }), action: { label: t("squad.chat.open"), run: () => setView("friends") } }));
+  useSquadPlays(true, (name) => setActivity({ kind: "ok", text: t("squad.chat.friendPlays", { name }), action: { label: t("squad.chat.open"), run: () => setView("friends") } }), (name, mod) =>
+    setActivity({ kind: "ok", text: t("squad.gift.got", { name, mod: mod.name || mod.id }), action: { label: t("squad.chat.install"), run: () => void call("enqueue_install", { modId: mod.id, fileId: mod.fileId }).catch((e) => setActivity({ kind: "error", text: humanizeError(t, e) })) } }),
+  );
+  useRoulette(running, t, (text) => {
+    setActivity({ kind: "ok", text });
+    void refresh();
+  });
   const launchGame = async (anyway = false, asked = false) => {
     const problem = anyway ? null : await checkBlocked();
     if (problem) {
