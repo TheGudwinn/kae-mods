@@ -920,6 +920,7 @@ dependencies = [
  "image",
  "kae-source2",
  "md-5",
+ "meshopt",
  "minisign-verify",
  "postgresql_embedded",
  "reqwest",

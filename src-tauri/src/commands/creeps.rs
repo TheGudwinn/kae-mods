@@ -43,6 +43,16 @@ pub async fn creeps_state(state: State<'_, AppState>) -> Result<Creeps, String> 
     .map_err(err)?
 }
 
+#[tauri::command]
+pub fn creeps_hats() -> Result<serde_json::Value, String> {
+    serde_json::from_str(crate::game::hats::CATALOGUE).map_err(err)
+}
+
+#[tauri::command]
+pub fn creeps_hat(id: String) -> Result<tauri::ipc::Response, String> {
+    crate::game::hats::model(&id).map(|b| tauri::ipc::Response::new(b.to_vec())).ok_or_else(|| "bad_hat".into())
+}
+
 /// One trooper as the mod draws it, as a binary glTF. The page puts the player's colours on it.
 #[tauri::command]
 pub async fn creeps_model(state: State<'_, AppState>, kind: String, side: String) -> Result<tauri::ipc::Response, String> {
@@ -66,8 +76,8 @@ pub async fn creeps_model(state: State<'_, AppState>, kind: String, side: String
         let (addon, _) = creeps::found(&all).ok_or("no_mod")?;
         let base = Arc::new(VpkArchive::open(&g.citadel_dir.join("pak01_dir.vpk")).map_err(err)?);
         let own = VpkArchive::open(&addon.path).map_err(err)?.then_look_in(vec![base.clone()]);
-        let out = kae_source2::model_as_glb(&own, &entry).map_err(err)?;
-        Ok(kae_source2::stand_in(out, &base, &own, &entry, &idle).glb)
+        let glb = kae_source2::model_as_glb(&own, &entry).map(|out| kae_source2::stand_in(out, &base, &own, &entry, &idle).glb).map_err(err);
+        glb
     })
     .await
     .map_err(err)??;
@@ -80,6 +90,9 @@ pub async fn creeps_save(state: State<'_, AppState>, mut choices: Choices) -> Re
     choices.retain(|kind, c| creeps::KINDS.contains(&kind.as_str()) && *c != Default::default());
     if choices.values().flat_map(|c| [&c.friend, &c.enemy, &c.body, &c.extra]).flatten().any(|c| creeps::rgb(c).is_none()) {
         return Err("bad_color".into());
+    }
+    if choices.values().filter_map(|c| c.hat.as_ref()).any(|h| !h.sane()) {
+        return Err("bad_hat".into());
     }
     let _guard = state.busy.lock().await;
     if super::game::game_running().await {

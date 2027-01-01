@@ -45,7 +45,7 @@ export function dress(root: THREE.Object3D, look: Look) {
   };
   root.traverse((o) => {
     const mesh = o as THREE.Mesh;
-    if (!mesh.isMesh) return;
+    if (!mesh.isMesh || mesh.userData.hat) return;
     const bits: number[] = Array.isArray(mesh.geometry.userData.meshGroups) ? mesh.geometry.userData.meshGroups : [];
     // the living body and the head of a healthy trooper; the other pieces are its wounds and its death
     mesh.visible = !bits.length || bits.includes(0) || bits.includes(2);

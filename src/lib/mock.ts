@@ -369,6 +369,8 @@ export async function mockInvoke<T>(cmd: string, args?: Record<string, unknown>)
     case "creeps_save":
       creeps = args?.choices ?? {};
       return r({ changed: true, shown: [], skipped: [] });
+    case "creeps_hats":
+      return r([]);
     case "creeps_model":
       return Promise.reject("no_model");
     case "city_state":

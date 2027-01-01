@@ -9,13 +9,29 @@ import { createStage, VIEW_FROM, type Stage } from "../skins/scene/stage";
 import { disposeTree } from "../skins/scene/modelSource";
 import { dress, type Look } from "./paint";
 import { standFlag } from "./flag";
+import { findHead, readHat, wear, type Hat, type Place } from "./hat";
 
-export default function CreepViewer({ kind, side, look }: { kind: string; side: string; look: Look }) {
+export default function CreepViewer({ kind, side, look, hat, place }: { kind: string; side: string; look: Look; hat?: Hat; place?: Place }) {
   const { t } = useTranslation();
   const host = useRef<HTMLDivElement>(null);
   const scene = useRef<{ stage: Stage; controls: OrbitControls } | null>(null);
   const [model, setModel] = useState<THREE.Object3D | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
+  const [shape, setShape] = useState<{ id: string; g: THREE.BufferGeometry } | null>(null);
+  const id = hat?.id;
+
+  useEffect(() => {
+    if (!id) return;
+    let gone = false;
+    call<ArrayBuffer | number[]>("creeps_hat", { id })
+      .then((raw) => {
+        if (!gone) setShape({ id, g: readHat(raw instanceof ArrayBuffer ? raw : new Uint8Array(raw).buffer) });
+      })
+      .catch((e) => console.error("creep hat", e));
+    return () => {
+      gone = true;
+    };
+  }, [id]);
 
   useEffect(() => {
     const el = host.current!;
@@ -59,7 +75,7 @@ export default function CreepViewer({ kind, side, look }: { kind: string; side: 
         // the medic is seen from the other side: its flag stands on this one and would hide the face
         const from = VIEW_FROM.clone();
         if (kind === "medic") from.z *= -1;
-        camera.position.copy(mid).addScaledVector(from, (r / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) * 1.3);
+        camera.position.copy(mid).addScaledVector(from, (r / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) * 1.6);
         camera.near = r / 100;
         camera.far = r * 100;
         camera.updateProjectionMatrix();
@@ -89,6 +105,23 @@ export default function CreepViewer({ kind, side, look }: { kind: string; side: 
     const frame = requestAnimationFrame(() => dress(model, look));
     return () => cancelAnimationFrame(frame);
   }, [model, look]);
+
+  useEffect(() => {
+    if (!model || !hat || !place || shape?.id !== hat.id) return;
+    let worn: THREE.SkinnedMesh | null = null;
+    // after the pieces that are shown have been chosen
+    const frame = requestAnimationFrame(() => {
+      const head = findHead(model);
+      if (head) worn = wear(head, shape.g, hat, place);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      if (!worn) return;
+      worn.removeFromParent();
+      worn.geometry.dispose();
+      (worn.material as THREE.Material).dispose();
+    };
+  }, [model, shape, hat, place]);
 
   return (
     <div className="skin-viewer">

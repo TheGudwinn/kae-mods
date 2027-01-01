@@ -2,6 +2,7 @@
 //! in a material (`our team ? friend : enemy`), bodies and weapons from the mod's textures. Three kinds share the
 //! head materials, so the melee trooper and the medic get copies of their own that their models are pointed to.
 //! Everything goes into the launcher's package, which the game reads before the mods.
+use super::{hats, wear};
 use super::kv3::Kv3;
 use super::recolor::{self, Job};
 use super::resource::{block_table, replace_block_at};
@@ -31,6 +32,27 @@ pub struct Colors {
     pub enemy: String,
 }
 
+/// The thing a trooper wears. Places are in model units from where the thing sits by default.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Hat {
+    pub id: String,
+    /// Forward, to the side, up.
+    pub x: f32,
+    pub y: f32,
+    pub z: f32,
+    /// Degrees.
+    pub turn: f32,
+    pub tilt: f32,
+    pub size: f32,
+}
+
+impl Hat {
+    pub fn sane(&self) -> bool {
+        let within = |v: f32, most: f32| v.is_finite() && v.abs() <= most;
+        super::hats::model(&self.id).is_some() && [self.x, self.y, self.z].into_iter().all(|v| within(v, 60.0)) && within(self.turn, 180.0) && within(self.tilt, 180.0) && (0.2..=4.0).contains(&self.size)
+    }
+}
+
 /// What the player chose for one kind; nothing = as the mod has it.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Choice {
@@ -43,6 +65,8 @@ pub struct Choice {
     /// The weapon of the melee trooper, the banner of the medic.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub extra: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hat: Option<Hat>,
 }
 
 /// Kind -> choice.
@@ -102,7 +126,7 @@ fn set_colors(mut material: Vec<u8>, colors: &Colors) -> Result<Vec<u8>, String>
 }
 
 /// The number Source 2 knows a resource path by (MurmurHash64B of the lower case path).
-fn resource_id(path: &str) -> u64 {
+pub(crate) fn resource_id(path: &str) -> u64 {
     const M: u32 = 0x5bd1_e995;
     let d = path.to_ascii_lowercase().into_bytes();
     let (mut h1, mut h2) = (0xEDAB_CDEFu32 ^ d.len() as u32, 0u32);
@@ -215,6 +239,7 @@ pub struct Recipe {
     pub paint: Option<[u8; 3]>,
     pub mask: Option<String>,
     pub renames: Vec<(String, String)>,
+    pub hat: Option<Hat>,
 }
 
 pub fn make(mut bytes: Vec<u8>, recipe: &Recipe, mask: Option<Vec<u8>>) -> Result<Vec<u8>, String> {
@@ -226,6 +251,12 @@ pub fn make(mut bytes: Vec<u8>, recipe: &Recipe, mask: Option<Vec<u8>>) -> Resul
     }
     for (from, to) in &recipe.renames {
         bytes = rename(bytes, from, to)?;
+    }
+    if let Some(hat) = &recipe.hat {
+        // a thing that left the catalogue is not worn
+        if let (Some(model), Some(place)) = (hats::model(&hat.id), hats::place(&hat.id)) {
+            bytes = wear::wear(bytes, model, hat, &place)?;
+        }
     }
     Ok(bytes)
 }
@@ -294,10 +325,10 @@ pub fn plan(choices: &Choices, original: &Colors) -> Vec<Made> {
         if own || body.is_some() {
             add(vtex(&skin_color), vtex(SKIN_COLOR), Recipe { paint: body, mask: body.map(|_| vtex(SKIN_MASK)), renames: refs(SKIN_COLOR, &skin_color, "vtex"), ..Default::default() });
         }
-        if own {
+        if own || choice.hat.is_some() {
             let [amber, sapphire] = models(kind);
-            add(amber.clone(), amber, Recipe { renames: refs(WAX, &wax, "vmat"), ..Default::default() });
-            add(sapphire.clone(), sapphire, Recipe { renames: refs(SKIN, &skin, "vmat"), ..Default::default() });
+            add(amber.clone(), amber, Recipe { renames: refs(WAX, &wax, "vmat"), hat: choice.hat.clone(), ..Default::default() });
+            add(sapphire.clone(), sapphire, Recipe { renames: refs(SKIN, &skin, "vmat"), hat: choice.hat.clone(), ..Default::default() });
         }
         if kind == "melee" {
             add(vmat(MELEE_HEAD), vmat(MELEE_HEAD), Recipe { colors: Some(colors(choice)), ..Default::default() });
@@ -345,7 +376,7 @@ pub fn jobs(path: &Path, addons: &[ExistingAddon], game_pak: &Path) -> Vec<Job> 
                 recolor::Source::Mod { crc, .. } => format!("{crc:08x}"),
                 recolor::Source::Game => stamp.clone(),
             };
-            Job::creep(&m.to, &m.of, m.recipe, top.map(|a| a.path.clone()), format!("creeps2|{from}|{chosen}"))
+            Job::creep(&m.to, &m.of, m.recipe, top.map(|a| a.path.clone()), format!("creeps12|{from}|{chosen}"))
         })
         .collect()
 }
@@ -398,7 +429,7 @@ mod tests {
         let own = VpkArchive::open(Path::new(&creeps)).unwrap().then_look_in(vec![game.clone()]);
         let colors = read(&own.read_file(&format!("{T}/{WAX}.vmat_c")).unwrap()).unwrap();
         assert_eq!(colors, original());
-        let all = Choice { friend: Some("#00c8ff".into()), enemy: Some("#ffd000".into()), body: Some("#406040".into()), extra: Some("#808080".into()) };
+        let all = Choice { friend: Some("#00c8ff".into()), enemy: Some("#ffd000".into()), body: Some("#406040".into()), extra: Some("#808080".into()), hat: None };
         let choices: Choices = KINDS.iter().map(|k| (k.to_string(), all.clone())).collect();
         let mut files = Vec::new();
         for m in plan(&choices, &colors) {

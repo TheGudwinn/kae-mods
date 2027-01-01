@@ -6,6 +6,8 @@ import { call } from "../../lib/api";
 import { humanizeError } from "../../lib/format";
 import type { ForeignAddon, InstalledMod } from "../../lib/api";
 import ColorEditor from "./ColorEditor";
+import HatPanel, { type HatInfo } from "./HatPanel";
+import type { Hat } from "./hat";
 import "./creeps.css";
 
 const CreepViewer = lazy(() => import("./CreepViewer"));
@@ -14,7 +16,8 @@ const KINDS = ["ranged", "melee", "medic"] as const;
 const SIDES = ["amber", "sapphire"] as const;
 type Kind = (typeof KINDS)[number];
 type Part = "friend" | "enemy" | "body" | "extra";
-type Choices = Partial<Record<Kind, Partial<Record<Part, string>>>>;
+type Choice = Partial<Record<Part, string>> & { hat?: Hat; model?: string };
+type Choices = Partial<Record<Kind, Choice>>;
 
 interface State {
   addon: string | null;
@@ -33,7 +36,7 @@ const PAIRS: [string, string][] = [
   ["#00d9c0", "#ff2d8a"],
   ["#ffffff", "#ff2020"],
 ];
-const same = (a: Choices, b: Choices) => KINDS.every((k) => (["friend", "enemy", "body", "extra"] as const).every((p) => a[k]?.[p] === b[k]?.[p]));
+const same = (a: Choices, b: Choices) => KINDS.every((k) => (["friend", "enemy", "body", "extra"] as const).every((p) => a[k]?.[p] === b[k]?.[p]) && JSON.stringify(a[k]?.hat) === JSON.stringify(b[k]?.hat));
 
 interface Props {
   /** A change in either means the mod may have come or gone. */
@@ -56,6 +59,8 @@ export default function Creeps({ mods, foreign, onBack, onInstallFile, onChanged
   const [open, setOpen] = useState<Part | null>(null);
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
+  const [hats, setHats] = useState<HatInfo[]>([]);
+  useEffect(() => void call<HatInfo[]>("creeps_hats").then(setHats, (e) => console.error("creep hats", e)), []);
 
   const fail = useCallback((e: unknown) => setError(t(`creeps.err.${String(e).split(":")[0]}`, { defaultValue: humanizeError(t, e) })), [t]);
   const load = useCallback(
@@ -128,14 +133,28 @@ export default function Creeps({ mods, foreign, onBack, onInstallFile, onChanged
       return next;
     });
   };
+  const dressUp = (hat: Hat | undefined) => {
+    setNote("");
+    setDraft((d) => {
+      const own = { ...d[kind], hat };
+      if (!hat) delete own.hat;
+      const next = { ...d, [kind]: own };
+      if (!Object.keys(own).length) delete next[kind];
+      return next;
+    });
+  };
+  const worn = draft[kind]?.hat;
+  const place = hats.find((h) => h.id === worn?.id)?.place;
   const original = state?.original;
   const head = draft[kind]?.[team] ?? original?.[team] ?? "#ffffff";
   const body = draft[kind]?.body ?? null;
   const extra = draft[kind]?.extra ?? null;
   const look = useMemo(() => ({ head, body, extra }), [head, body, extra]);
-  const used = [...new Set(Object.values(draft).flatMap((c) => Object.values(c ?? {})))].slice(0, 12);
+  const used = [...new Set(Object.values(draft).flatMap((c) => Object.values(c ?? {}).filter((v): v is string => typeof v === "string")))].slice(0, 12);
   const parts: Part[] = kind === "ranged" ? ["friend", "enemy", "body"] : ["friend", "enemy", "body", "extra"];
   const changed = !!state && !same(draft, state.mine);
+  // the last "apply" or "as in the mod" went through and nothing was touched since
+  const ready = !busy && !changed && !!note;
 
   const seg = <T extends string>(label: string, value: T, all: readonly T[], pick: (v: T) => void) => (
     <div className="seg" role="radiogroup" aria-label={label}>
@@ -163,12 +182,12 @@ export default function Creeps({ mods, foreign, onBack, onInstallFile, onChanged
               {t("creeps.reset")}
             </button>
           )}
-          <button type="button" className="btn btn-primary" disabled={busy || !changed || !state?.addon} onClick={() => void save(draft)}>
-            {busy ? t("creeps.saving") : t("creeps.save")}
+          <button type="button" className="btn btn-primary" disabled={busy || !changed || !state?.addon} data-ready={ready || undefined} onClick={() => void save(draft)}>
+            {busy ? t("creeps.saving") : ready ? t("creeps.ready") : t("creeps.save")}
           </button>
         </div>
       </div>
-      <p className="note" role="status">
+      <p className={ready ? "note creeps-ready" : "note"} role="status">
         {state && !state.addon ? "" : note || t("creeps.hint")}
       </p>
       {state && !state.addon && (
@@ -204,7 +223,7 @@ export default function Creeps({ mods, foreign, onBack, onInstallFile, onChanged
                 {seg(t("creeps.teamLabel"), team, ["friend", "enemy"] as const, setTeam)}
               </div>
               <Suspense fallback={<div className="skin-viewer" />}>
-                <CreepViewer kind={kind} side={side} look={look} />
+                <CreepViewer kind={kind} side={side} look={look} hat={worn} place={place} />
               </Suspense>
             </aside>
             <section className="block">
@@ -258,6 +277,7 @@ export default function Creeps({ mods, foreign, onBack, onInstallFile, onChanged
                   {t("creeps.resetKind")}
                 </button>
               </div>
+              <HatPanel list={hats} value={worn} disabled={busy} onChange={dressUp} />
               <h3 className="creeps-sub">{t("creeps.pairs")}</h3>
               <div className="creeps-pairs">
                 {PAIRS.map(([friend, enemy]) => (

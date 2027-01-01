@@ -24,6 +24,8 @@ type Props = {
   label: string;
   disabled?: boolean;
   className?: string;
+  /** Added to the menu, which lives outside the button and cannot be styled through it. */
+  menuClass?: string;
   /** A quiet word before the chosen value, when the value alone does not say what it is. */
   prefix?: string;
   /** Commands under the options, for example to make a new one. */
@@ -31,7 +33,7 @@ type Props = {
 };
 
 /** A listbox that looks like the rest of the app. The menu is drawn in a portal, so scroll containers and labels around the button cannot clip or re-trigger it. */
-export default function Select({ value, options, onChange, label, disabled, className = "", prefix, actions = [] }: Props) {
+export default function Select({ value, options, onChange, label, disabled, className = "", menuClass = "", prefix, actions = [] }: Props) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const [q, setQ] = useState("");
@@ -212,7 +214,7 @@ export default function Select({ value, options, onChange, label, disabled, clas
       {menuOn &&
         pos &&
         createPortal(
-          <div ref={menuBox} className={`select-menu ${closing ? "is-closing" : ""}`} style={{ left: pos.left, top: pos.top, bottom: pos.bottom, minWidth: pos.width, maxHeight: pos.max }}>
+          <div ref={menuBox} className={`select-menu ${menuClass} ${closing ? "is-closing" : ""}`} style={{ left: pos.left, top: pos.top, bottom: pos.bottom, minWidth: pos.width, maxHeight: pos.max }}>
             {searchable && (
               <input
                 className="select-search"

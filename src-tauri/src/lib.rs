@@ -178,6 +178,8 @@ pub fn run() {
             commands::creeps_state,
             commands::creeps_save,
             commands::creeps_model,
+            commands::creeps_hats,
+            commands::creeps_hat,
             commands::second_folder,
             commands::set_second_folder,
             background::set_background,

@@ -2,6 +2,8 @@
 pub mod checks;
 pub mod city;
 pub mod creeps;
+pub mod hats;
+pub mod wear;
 pub mod compat;
 pub mod overlay;
 pub mod ownsound;

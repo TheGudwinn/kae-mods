@@ -40,3 +40,16 @@
 .ce-label { margin: 0; color: var(--muted); }
 .creeps-need { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; max-width: 520px; margin-top: 4px; }
 .creeps-need > * { margin: 0; }
+.creeps-wear { width: 100%; }
+.creeps-wear .sel-ico { width: 32px; height: 32px; border-radius: 8px; background: var(--ink-3); }
+.creeps-wear-menu .sel-ico { width: 44px; height: 44px; border-radius: 10px; background: var(--ink-3); }
+.creeps-place { display: flex; flex-direction: column; align-items: stretch; gap: 8px; margin-top: 10px; }
+.creeps-place label { display: flex; align-items: center; gap: 10px; }
+.creeps-place label span { flex: 0 0 8.5em; color: var(--muted); }
+.creeps-place input { flex: 1; min-width: 0; accent-color: var(--text); }
+.creeps-place > .btn { align-self: flex-start; }
+.creeps-place .note { margin: 0; }
+
+/* "done" stays as bright as the button it replaces, though there is nothing left to press */
+.creeps .btn-primary[data-ready]:disabled { opacity: 1; }
+.creeps .creeps-ready { color: var(--text); font-weight: 600; }
