@@ -36,13 +36,17 @@
 
 **With friends** (Steam sign-in)
 - Squad: a lasting group of up to 6 people, joined by link. Everyone's looks on one 3D scene, mod parcels, a theme of the week and a shared album
+- Squad chat: a teammate's set of mods installs in one click
+- An invitation can bring your mods, crosshair and config
+- Send any mod to a friend, play roulette with a surprise skin for one match, share your death sounds
 - Finds which of your Steam friends use Kae Mods too, invites them into the squad and shows their builds
 
 **Your heroes and your map**
 - 3D preview of hero skins with ability animations, hero posters, recolouring
 - Hero looks you can save and share as a code, and a universe album that dresses a cast of heroes from one world
 - My city: your own pictures on the posters, billboards and banners of the map
-- Creeps: your own colours for the lane troopers, on top of the KaeMods coloured creeps mod
+- Creeps: hats and props for the lane troopers, and your own colours on top of the KaeMods coloured creeps mod
+- Skin of the day, new skins for your heroes and your own death sounds
 
 **Mods**
 - GameBanana catalog with search, filters and comparison of up to three mods. It is cached and opens without a connection
@@ -51,14 +55,20 @@
 - Enable or disable one mod or all of them, reorder, remove and bring back
 - Updates one by one or all at once, including mods installed by other managers, and a choice of the mod's version
 - Conflicts shown side by side: you pick which mod wins
+- Mod groups, snapshots of your setup, clean-up of duplicates and a list of heavy mods
+- Try a skin on the hero right from the catalog
+- Everything moves to another PC with one file
 
 **After a game patch**
+- Broken models are repaired by themselves before you press Play, and every mod shows its state
+- Fix by error: pick what the game shows. Every repair can be switched off and undone
 - A list of risky mods, switched off with one button and offered back when the author updates them
+- Mods that other players reported as broken are marked
 - A search for the broken mod by halves
-- A repair of hero models with old game data, unless the author does not allow changing the mod
+- Repairs of camera, footsteps, old texts and sound lists, unless the author does not allow changing the mod
 
 **The game itself**
-- Crosshair editor with presets and share codes, your own `autoexec.cfg`, ready-made graphics configs
+- Crosshair editor with presets and share codes, your own `autoexec.cfg` with a share code, ready-made graphics configs
 - Kill clips saved on their own, and your match statistics
 
 **Sharing**
@@ -89,6 +99,8 @@ Portable versions are next to the installers. They run without installing and do
 
 - No telemetry. If you sign in with Steam, the app sends the website the catalog numbers of your installed mods; this can be turned off
 - The friend search sends only Steam account numbers and can be turned off
+- What you share with the squad (chat, mod lists, crosshair and config, sounds) is kept on kaemods.cc for the squad. The config goes only when you tick the box
+- Reports about broken mods are off until you switch them on; they carry mod numbers only
 - Mods are never executed: only resources are extracted from archives, with zip-slip protection and size limits
 - `gameinfo.gi` is changed minimally and backed up first, every change is journaled
 - No account is needed to install mods. Steam sign-in is for builds, comments, likes and the squad
@@ -100,7 +112,7 @@ Portable versions are next to the installers. They run without installing and do
 |---|---|
 | `gamebanana.com`, `images.gamebanana.com` | Catalog and downloads |
 | `api.deadlock-api.com`, `assets-bucket.deadlock-api.com` | Heroes, pictures and statistics |
-| `kaemods.cc` | Player builds, news, sign-in, sync, squad and friends |
+| `kaemods.cc` | Player builds, news, sign-in, sync, squad, friends and reports of broken mods |
 | `clients5.google.com` | Translating mod descriptions; only the description is sent |
 | `avatars.steamstatic.com` | Pictures of Steam friends |
 | `github.com`, `raw.githubusercontent.com` | Updates (can be turned off), collections |
