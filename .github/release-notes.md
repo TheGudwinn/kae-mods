@@ -1,10 +1,11 @@
 Полная редакция: Deadlock и Minecraft.
 
-- Крипы: свой цвет головы, тела и оружия у стрелка, ближнего и медика, с 3D-просмотром. Раздел в «Героях». Нужен мод KaeMods на цветных крипов.
-- Библиотека: кнопки «Включить все» и «Выключить все». С фильтром или поиском они действуют только на найденное.
-- Исправлена ошибка «target already exists» при смене сборки. Уже испорченную пару файлов лаунчер разведёт сам.
-- Исправлено долгое ожидание при включении и установке модов после аварийного закрытия лаунчера.
-- Числа и даты пишутся на языке лаунчера, а не Windows.
+- Отряд: чат, моды тиммейта в один клик, приглашение с вашими модами, прицелом и конфигом, «Другу» на любом моде.
+- Рулетка: друг присылает скин-сюрприз на одну катку, после игры всё возвращается. Звуки друзей на гибель.
+- Починка после патчей: сама перед «Играть», статус у каждого мода, «Чинить по ошибке», новые виды починки с возможностью отменить.
+- Библиотека: группы модов, снимки набора, уборка дублей, список тяжёлых модов, примерка из каталога.
+- Скин дня и новые скины ваших героев, свои звуки и фоны, перенос на другой компьютер одним файлом, код конфига.
+- Экраны стали спокойнее: меньше кнопок и повторов, значки вместо лишних слов, исправлена вёрстка в маленьком окне.
 
 Установщик достаточно запустить один раз. Файл portable работает без установки и сам не обновляется.
 
@@ -12,10 +13,11 @@ English
 
 The full edition: Deadlock and Minecraft.
 
-- Creeps: your own colours for the head, body and weapon of the ranged, melee and medic troopers, with a 3D preview. Found in Heroes. It needs the KaeMods coloured creeps mod.
-- Library: Enable all and Disable all buttons. With a filter or a search they act only on what is shown.
-- Fixed the "target already exists" error when changing builds. The launcher repairs an already broken pair of files by itself.
-- Fixed a long wait when switching or installing mods after the launcher had been killed.
-- Numbers and dates follow the language of the launcher, not of Windows.
+- Squads: a chat, a teammate's mods in one click, an invitation that brings your mods, crosshair and config, and sending any mod to a friend.
+- Roulette: a friend sends a surprise skin for one match, and everything comes back after the game. Friends' sounds for deaths.
+- Repairs after patches: done by itself before Play, a status for every mod, "Fix by error", new kinds of repair that can be undone.
+- Library: mod groups, snapshots, clean-up of duplicates, a list of heavy mods, try-on from the catalog.
+- Skin of the day and new skins for your heroes, your own sounds and backgrounds, a file to move to another PC, a config code.
+- Calmer screens: fewer buttons and repeats, icons instead of needless words, layout fixed in a small window.
 
 Run the setup file once and later versions install by themselves. The portable exe runs without installing and does not update itself.
